@@ -538,24 +538,24 @@ run_test([
 
 // what stays unsupported says so
 run_test([
-  // Riccati
+  // Riccati whose linear equation u'' + x u = 0 is Airy's
   'dsolve(d(y(x),x)-x-y(x)^2,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
-  // x missing
-  'dsolve(d(y(x),x,2)=y(x)*d(y(x),x),y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  // x and y both, nonlinear
+  'dsolve(d(y(x),x,2)=x*y(x)*d(y(x),x),y(x))',
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   // Bessel-like, not Euler-Cauchy
   'dsolve(x*d(y(x),x,2)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   'dsolve(x^2*d(y(x),x,2)+x^2*d(y(x),x)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   // not exact, not homogeneous
   'dsolve(y(x)+(2*x+y(x)^2*exp(y(x)))*d(y(x),x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 ]);
 
 // the classes of tests/dsolve.ts keep their results
@@ -726,4 +726,69 @@ run_test([
 
   'dsolve([d(x(t),t)=y(t),d(y(t),t)=-x(t)],[x(t),y(t)],x(0)=0,x(pi)=1)',
   'Stop: dsolve: no solution satisfies the conditions',
+]);
+
+// variation of parameters of any order, Riccati, shifted Euler-Cauchy and
+// y'' = f(y, y'): every general solution substituted back into its equation
+run_test([
+  // the laplace transform of sec is not known: basis 1, cos(x), sin(x)
+  's=dsolve(d(y(x),x,3)+d(y(x),x)=sec(x),y(x))',
+  '',
+
+  // yp = log(sec(x)+tan(x)) - x cos(x) + sin(x) log(cos(x)), as in the
+  // textbooks; simplify does not see that the residual is 0, the digits do
+  's',
+  'C1+C2*cos(x)+C3*sin(x)+log(tan(1/2*x+1/4*pi))-x*cos(x)+log(cos(x))*sin(x)',
+
+  'abs(float(eval(d(s,x,3)+d(s,x)-sec(x),x,0.3)))<10^(-10)',
+  '1',
+
+  'abs(float(eval(d(s,x,3)+d(s,x)-sec(x),x,-1.1)))<10^(-10)',
+  '1',
+
+  // z = x+1: z^2 y'' - 3 z y' + 4 y, r^2-4r+4, y = (C1 + C2 log(x+1)) (x+1)^2
+  's=dsolve((x+1)^2*d(y(x),x,2)-3*(x+1)*d(y(x),x)+4*y(x)=0,y(x))',
+  '',
+
+  'simplify((x+1)^2*d(s,x,2)-3*(x+1)*d(s,x)+4*s)',
+  '0',
+
+  // (x+1)^2
+  'dsolve((x+1)^2*d(y(x),x,2)-3*(x+1)*d(y(x),x)+4*y(x)=0,y(x),y(0)=1,y\'(0)=2)',
+  'x^2+2*x+1',
+
+  // (2x-1)^2 y'' + 2(2x-1) y' - 4 y: z = x-1/2, 4z^2 y'' + 4z y' - 4y, r^2 = 1
+  's=dsolve((2*x-1)^2*d(y(x),x,2)+2*(2*x-1)*d(y(x),x)-4*y(x)=0,y(x))',
+  '',
+
+  'simplify((2*x-1)^2*d(s,x,2)+2*(2*x-1)*d(s,x)-4*s)',
+  '0',
+
+  // Riccati: y = -u'/u with u'' - 2u/x^2 = 0, u = C1 x^2 + 1/x
+  's=dsolve(d(y(x),x)=y(x)^2-2/x^2,y(x))',
+  '',
+
+  'simplify(d(s,x)-s^2+2/x^2)',
+  '0',
+
+  // C1 = 0: y' = -1/x^2 = 1/x^2 - 2/x^2
+  'dsolve(d(y(x),x)=y(x)^2-2/x^2,y(x),y(1)=1)',
+  '1/x',
+
+  // y'' = f(y, y'): p = y' as a function of y, p dp/dy = p^2/y, p = C y
+  's=dsolve(y(x)*d(y(x),x,2)=d(y(x),x)^2,y(x))',
+  '',
+
+  'simplify(s*d(s,x,2)-d(s,x)^2)',
+  '0',
+
+  'dsolve(y(x)*d(y(x),x,2)=d(y(x),x)^2,y(x),y(0)=1,d(y(x),x)(0)=2)',
+  'exp(2*x)',
+
+  // p dp/dy = y p: p = y^2/2 + C
+  's=dsolve(d(y(x),x,2)=y(x)*d(y(x),x),y(x))',
+  '',
+
+  'simplify(d(s,x,2)-s*d(s,x))',
+  '0',
 ]);

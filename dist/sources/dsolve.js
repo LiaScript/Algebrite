@@ -9,6 +9,7 @@ const add_1 = require("./add");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const coeff_1 = require("./coeff");
+const det_1 = require("./det");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const imag_1 = require("./imag");
@@ -22,6 +23,7 @@ const numerator_1 = require("./numerator");
 const power_1 = require("./power");
 const real_1 = require("./real");
 const roots_1 = require("./roots");
+const rref_1 = require("./rref");
 const scan_1 = require("./scan");
 const simplify_1 = require("./simplify");
 const solve_1 = require("./solve");
@@ -117,15 +119,15 @@ function dsolve(ode, Y, conds) {
     const sols = solveOrder(E, [y, ...ds], x, conds, [Y, ...dYs]);
     if (sols === null) {
         run_1.stop('dsolve: unsupported equation. Supported: first order separable, linear, ' +
-            "Bernoulli, homogeneous y'=F(y/x), exact; linear with constant " +
-            "coefficients; Euler-Cauchy; y''=f(x,y')");
+            "Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant " +
+            "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')");
     }
     return sols;
 }
 exports.dsolve = dsolve;
 // E = 0 in vars = [y, y', ..., y^(n)]; Ys are their names for messages
 function solveOrder(E, vars, x, conds, Ys) {
-    var _a;
+    var _a, _b;
     const n = vars.length - 1;
     if (n === 1) {
         const sols = firstOrder(E, vars[0], vars[1], x, conds, Ys[0]);
@@ -134,7 +136,8 @@ function solveOrder(E, vars, x, conds, Ys) {
         }
     }
     const lin = linearCoefficients(E, vars);
-    const sol = lin && ((_a = constantCoefficients(lin.a, lin.q, x)) !== null && _a !== void 0 ? _a : eulerCauchy(lin.a, lin.q, x));
+    const sol = lin &&
+        ((_b = (_a = constantCoefficients(lin.a, lin.q, x)) !== null && _a !== void 0 ? _a : eulerCauchy(lin.a, lin.q, x)) !== null && _b !== void 0 ? _b : shiftedEulerCauchy(lin.a, lin.q, x));
     if (sol) {
         return fitAll([sol], x, n, conds);
     }
@@ -151,6 +154,23 @@ function solveOrder(E, vars, x, conds, Ys) {
                 return add_1.add(I, constant(n));
             });
             return fitAll(sols, x, n, conds);
+        }
+    }
+    // without x, order 2: p = y' as a function of y, y'' = p dp/dy, first
+    // order in p; then the separable y' = p(y). The constant of p is C2.
+    if (n === 2 && !find_1.Find(E, x)) {
+        const [p, dp, Yv] = [symbol_1.usr_symbol('$p'), symbol_1.usr_symbol('$dp'), symbol_1.usr_symbol('$Y')];
+        const Ep = eval_1.Eval(subst_1.subst(subst_1.subst(subst_1.subst(E, vars[2], multiply_1.multiply(p, dp)), vars[1], p), vars[0], Yv));
+        const ps = firstOrder(Ep, p, dp, Yv, [], Ys[1]);
+        if (ps !== null) {
+            const sols = ps.reduce((acc, P) => {
+                var _a;
+                const f = eval_1.Eval(subst_1.subst(subst_1.subst(P, constant(1), constant(2)), Yv, vars[0]));
+                return acc.concat((_a = separable(f, vars[0], x, [], Ys[0])) !== null && _a !== void 0 ? _a : []);
+            }, []);
+            if (sols.length > 0) {
+                return fitAll(sols, x, n, conds);
+            }
         }
     }
     return null;
@@ -171,15 +191,60 @@ function order(p, Y, x) {
 }
 // ---------------------------------------------------------------- order 1
 function firstOrder(E, y, d1, x, conds, Y) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     const lin = laplace_1.linear(E, d1);
     if (lin === null || isZero(lin[0])) {
         return null;
     }
     const f = multiply_1.divide(multiply_1.negate(lin[1]), lin[0]); // y' = f(x, y)
     const tryExact = (l) => l && exact(l[1], l[0], y, x, conds, Y);
-    return ((_e = (_d = (_c = (_b = (_a = firstOrderLinear(f, y, x, conds)) !== null && _a !== void 0 ? _a : separable(f, y, x, conds, Y)) !== null && _b !== void 0 ? _b : bernoulli(f, y, x, conds)) !== null && _c !== void 0 ? _c : homogeneous(f, y, x, conds, Y)) !== null && _d !== void 0 ? _d : tryExact(lin)) !== null && _e !== void 0 ? _e : tryExact(laplace_1.linear(numerator_1.numerator(E), d1)) // with the denominators cleared
-    );
+    return ((_f = (_e = (_d = (_c = (_b = (_a = firstOrderLinear(f, y, x, conds)) !== null && _a !== void 0 ? _a : separable(f, y, x, conds, Y)) !== null && _b !== void 0 ? _b : bernoulli(f, y, x, conds)) !== null && _c !== void 0 ? _c : homogeneous(f, y, x, conds, Y)) !== null && _d !== void 0 ? _d : tryExact(lin)) !== null && _e !== void 0 ? _e : tryExact(laplace_1.linear(numerator_1.numerator(E), d1))) !== null && _f !== void 0 ? _f : riccati(f, y, x, conds));
+}
+// y' = q0 + q1 y + q2 y^2: y = -u'/(q2 u) for the linear
+// q2 u'' - (q1 q2 + q2') u' + q2^2 q0 u = 0. Only the ratio of the
+// constants of u = C1 u1 + C2 u2 matters: without a condition C2 = 1 (the
+// solution u = u2 alone, C1 -> inf, is not given), with y(x0) = y0 the
+// ratio from u'(x0) + q2(x0) y0 u(x0) = 0, which may need C2 = 0.
+function riccati(f, y, x, conds) {
+    if (!is_1.ispolyexpandedform(f, y)) {
+        return null;
+    }
+    const q = coeff_1.coeff(f, y);
+    if (q.length !== 3 || !freeOf(scan_1.build_tensor(q), y)) {
+        return null;
+    }
+    const [q0, q1, q2] = q;
+    const us = [symbol_1.usr_symbol('$u'), symbol_1.usr_symbol('$du'), symbol_1.usr_symbol('$d2u')];
+    const E = eval_1.Eval(add_1.add(add_1.add(multiply_1.multiply(q2, us[2]), multiply_1.multiply(multiply_1.negate(add_1.add(multiply_1.multiply(q1, q2), derivative_1.derivative(q2, x))), us[1])), multiply_1.multiply(multiply_1.multiply(q2, multiply_1.multiply(q2, q0)), us[0])));
+    let sols;
+    try {
+        sols = solveOrder(E, us, x, [], us);
+    }
+    catch (e) {
+        return null; // e.g. no roots of the characteristic polynomial
+    }
+    if (sols === null || sols.length !== 1) {
+        return null;
+    }
+    const [K1, K2] = [constant(1), constant(2)];
+    const y_ = (u) => simplify_1.simplify(multiply_1.divide(multiply_1.negate(derivative_1.derivative(u, x)), multiply_1.multiply(q2, u)));
+    let u = eval_1.Eval(subst_1.subst(sols[0], K2, defs_1.Constants.one));
+    if (conds.length === 0) {
+        return [y_(u)];
+    }
+    if (conds.length !== 1 || conds[0].order !== 0) {
+        run_1.stop('dsolve: a first-order equation takes one initial condition y(x0)=y0');
+    }
+    const { at: x0, value: y0 } = conds[0];
+    const eq = add_1.add(at_1.at(derivative_1.derivative(u, x), x, x0), multiply_1.multiply(multiply_1.multiply(at_1.at(q2, x, x0), y0), at_1.at(u, x, x0)));
+    const lin = laplace_1.linear(eval_1.Eval(eq), K1); // a C1 + b
+    if (lin === null) {
+        return null;
+    }
+    u = isZero(lin[0])
+        ? eval_1.Eval(subst_1.subst(subst_1.subst(sols[0], K2, defs_1.Constants.zero), K1, defs_1.Constants.one))
+        : eval_1.Eval(subst_1.subst(u, K1, multiply_1.divide(multiply_1.negate(lin[1]), lin[0])));
+    return [y_(u)];
 }
 // y' = a(x) y + b(x): y = (integral(mu b) + C1)/mu with mu = exp(-integral(a))
 function firstOrderLinear(f, y, x, conds) {
@@ -388,6 +453,26 @@ function eulerCauchy(a, q, x) {
     const sol = characteristic(P, r, n, qt, t, multiply_1.divide(q, lead));
     return eval_1.Eval(subst_1.subst(sol, t, makeCall(defs_1.LOG, x)));
 }
+// sum a_k (x-x0)^k y^(k) = q: Euler-Cauchy in z = x-x0, d/dz = d/dx. x0 is
+// the n-fold root of a_n = c (x-x0)^n, x - a_n^(n-1)/a_n^(n).
+function shiftedEulerCauchy(a, q, x) {
+    const n = a.length - 1;
+    const ds = [a[n]];
+    for (let k = 1; k <= n; k++) {
+        ds.push(derivative_1.derivative(ds[k - 1], x));
+    }
+    if (isZero(ds[n]) || !freeOf(ds[n], x)) {
+        return null;
+    }
+    const x0 = simplify_1.simplify(add_1.subtract(x, multiply_1.divide(ds[n - 1], ds[n])));
+    if (!freeOf(x0, x) || isZero(x0)) {
+        return null;
+    }
+    const z = symbol_1.usr_symbol('$z');
+    const shift = (p) => eval_1.Eval(subst_1.subst(p, x, add_1.add(z, x0)));
+    const sol = eulerCauchy(a.map(shift), shift(q), z);
+    return sol && eval_1.Eval(subst_1.subst(sol, z, add_1.subtract(x, x0)));
+}
 // general solution of P(d/dx) y = q for the polynomial P(r) of degree n:
 // exp(r x) for the roots r of P, times x^j for a root of multiplicity > j,
 // plus a particular solution from invlaplace(laplace(q)/P(s)) or, for
@@ -426,7 +511,7 @@ function characteristic(P, r, n, q, x, rightSide = q) {
     const s = symbol_1.usr_symbol('$s');
     let yp = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(q, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
     if (find_1.Find(yp, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(yp, symbol_1.symbol(defs_1.INVLAPLACE))) {
-        yp = n === 2 ? variationOfParameters(basis, multiply_1.divide(q, coeff_1.coeff(P, r)[2]), x) : null;
+        yp = variationOfParameters(basis, multiply_1.divide(q, coeff_1.coeff(P, r)[n]), x);
     }
     if (yp === null) {
         run_1.stop('dsolve: no particular solution for the right side ' + rightSide);
@@ -435,14 +520,26 @@ function characteristic(P, r, n, q, x, rightSide = q) {
     const particular = terms(yp).filter((t) => !basis.some((b) => freeOf(multiply_1.divide(t, b), x)));
     return particular.reduce(add_1.add, sol);
 }
-// y'' + ... = g: yp = -y1 integral(y2 g/W) + y2 integral(y1 g/W) with the
-// Wronskian W = y1 y2' - y2 y1'
-function variationOfParameters([y1, y2], g, x) {
-    const W = add_1.subtract(multiply_1.multiply(y1, derivative_1.derivative(y2, x)), multiply_1.multiply(y2, derivative_1.derivative(y1, x)));
-    const gW = multiply_1.divide(g, simplify_1.simplify(W));
-    const I1 = tryIntegral(simplify_1.simplify(multiply_1.multiply(y2, gW)), x);
-    const I2 = tryIntegral(simplify_1.simplify(multiply_1.multiply(y1, gW)), x);
-    return I1 && I2 && eval_1.Eval(add_1.subtract(multiply_1.multiply(y2, I2), multiply_1.multiply(y1, I1)));
+// y^(n) + ... = g: yp = sum y_i integral(W_i/W) with the Wronskian W of the
+// basis y_i and W_i the same determinant with column i replaced by
+// (0, ..., 0, g) (Cramer's rule for the u_i' of yp = sum u_i y_i)
+function variationOfParameters(basis, g, x) {
+    const n = basis.length;
+    const rows = [basis];
+    for (let k = 1; k < n; k++) {
+        rows.push(rows[k - 1].map((f) => derivative_1.derivative(f, x)));
+    }
+    const W = simplify_1.simplify(det_1.det(rref_1.matrix(rows)));
+    let yp = defs_1.Constants.zero;
+    for (let i = 0; i < n; i++) {
+        const Wi = rows.map((row, k) => row.map((f, j) => (j !== i ? f : k === n - 1 ? g : defs_1.Constants.zero)));
+        const I = tryIntegral(simplify_1.simplify(multiply_1.divide(det_1.det(rref_1.matrix(Wi)), W)), x);
+        if (I === null) {
+            return null;
+        }
+        yp = add_1.add(yp, multiply_1.multiply(basis[i], I));
+    }
+    return eval_1.Eval(yp);
 }
 // ---------------------------------------------------------------- systems
 // sum_j m_ij y_j' + a_ij y_j = q_i(t) with constant m_ij, a_ij. The laplace

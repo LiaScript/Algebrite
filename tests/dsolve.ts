@@ -118,8 +118,8 @@ run_test([
 ]);
 
 run_test([
-  'dsolve(d(y(x),x,2)=y(x)*d(y(x),x),y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact; linear with constant coefficients; Euler-Cauchy; y''=f(x,y')",
+  'dsolve(d(y(x),x,2)=x*y(x)*d(y(x),x),y(x))',
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   'dsolve(x^2,y(x))',
   'Stop: dsolve: 1st argument has no derivative of y(x)',

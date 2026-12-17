@@ -37,6 +37,7 @@ import { add, subtract } from './add';
 import { at, primeOrder } from './at';
 import { integer, rational } from './bignum';
 import { coeff } from './coeff';
+import { det } from './det';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { imag } from './imag';
@@ -50,6 +51,7 @@ import { numerator } from './numerator';
 import { power } from './power';
 import { real } from './real';
 import { equationToExpr, roots } from './roots';
+import { matrix } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
 import { solveLinearSystem } from './solve';
@@ -63,10 +65,13 @@ returns the right side y(x) = ..., with constants C1, C2, ...; several
 branches (y' = x/y) come as a list. Covered:
 
   first order, y' = f(x,y): linear, separable, Bernoulli, homogeneous
-    y' = F(y/x), exact M + N y' = 0
-  any order: linear with constant coefficients (forcing via laplace),
-    Euler-Cauchy sum a_k x^k y^(k) = q(x), and equations without y, which
-    are one order lower in y'
+    y' = F(y/x), exact M + N y' = 0, Riccati y' = q0 + q1 y + q2 y^2 (when
+    its linear second-order equation is solvable)
+  any order: linear with constant coefficients (forcing via laplace, else
+    variation of parameters), Euler-Cauchy sum a_k (x-x0)^k y^(k) = q(x),
+    and equations without y, which are one order lower in y'
+  order 2 without x, y'' = f(y, y'): first order in p = y' as a function
+    of y, then the separable y' = p(y)
 
 dsolve(ode, y(x), y(0)=1, y'(0)=0) fits the constants to initial or
 boundary values, given as further arguments or as a list; y'(0) can be
@@ -90,9 +95,9 @@ y(x0) = y0 asks for one; the general solution does not list them.
 The constants avoid the names C1, C2, ... that the equation or the
 conditions use themselves.
 
-ponytail: variation of parameters for order 2 only, no Riccati, no y'' = f(y, y'),
-no shifted Euler-Cauchy (a x + b)^k, conditions are solved one at a time
-for one constant each.
+ponytail: conditions are solved one at a time for one constant each, which
+is elimination for linear ones; constants coupled nonlinearly in every
+condition stop. Riccati needs its linear equation in a class above.
 
 */
 
@@ -193,8 +198,8 @@ export function dsolve(ode: U, Y: U, conds: Condition[]): U[] {
   if (sols === null) {
     stop(
       'dsolve: unsupported equation. Supported: first order separable, linear, ' +
-        "Bernoulli, homogeneous y'=F(y/x), exact; linear with constant " +
-        "coefficients; Euler-Cauchy; y''=f(x,y')"
+        "Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant " +
+        "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')"
     );
   }
   return sols;
@@ -210,7 +215,11 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
     }
   }
   const lin = linearCoefficients(E, vars);
-  const sol = lin && (constantCoefficients(lin.a, lin.q, x) ?? eulerCauchy(lin.a, lin.q, x));
+  const sol =
+    lin &&
+    (constantCoefficients(lin.a, lin.q, x) ??
+      eulerCauchy(lin.a, lin.q, x) ??
+      shiftedEulerCauchy(lin.a, lin.q, x));
   if (sol) {
     return fitAll([sol], x, n, conds);
   }
@@ -227,6 +236,22 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
         return add(I, constant(n));
       });
       return fitAll(sols, x, n, conds);
+    }
+  }
+  // without x, order 2: p = y' as a function of y, y'' = p dp/dy, first
+  // order in p; then the separable y' = p(y). The constant of p is C2.
+  if (n === 2 && !Find(E, x)) {
+    const [p, dp, Yv] = [usr_symbol('$p'), usr_symbol('$dp'), usr_symbol('$Y')];
+    const Ep = Eval(subst(subst(subst(E, vars[2], multiply(p, dp)), vars[1], p), vars[0], Yv));
+    const ps = firstOrder(Ep, p, dp, Yv, [], Ys[1]);
+    if (ps !== null) {
+      const sols = ps.reduce((acc: U[], P) => {
+        const f = Eval(subst(subst(P, constant(1), constant(2)), Yv, vars[0]));
+        return acc.concat(separable(f, vars[0], x, [], Ys[0]) ?? []);
+      }, []);
+      if (sols.length > 0) {
+        return fitAll(sols, x, n, conds);
+      }
     }
   }
   return null;
@@ -262,8 +287,63 @@ function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | nu
     bernoulli(f, y, x, conds) ??
     homogeneous(f, y, x, conds, Y) ??
     tryExact(lin) ??
-    tryExact(linear(numerator(E), d1)) // with the denominators cleared
+    tryExact(linear(numerator(E), d1)) ?? // with the denominators cleared
+    riccati(f, y, x, conds)
   );
+}
+
+// y' = q0 + q1 y + q2 y^2: y = -u'/(q2 u) for the linear
+// q2 u'' - (q1 q2 + q2') u' + q2^2 q0 u = 0. Only the ratio of the
+// constants of u = C1 u1 + C2 u2 matters: without a condition C2 = 1 (the
+// solution u = u2 alone, C1 -> inf, is not given), with y(x0) = y0 the
+// ratio from u'(x0) + q2(x0) y0 u(x0) = 0, which may need C2 = 0.
+function riccati(f: U, y: U, x: U, conds: Condition[]): U[] | null {
+  if (!ispolyexpandedform(f, y)) {
+    return null;
+  }
+  const q = coeff(f, y);
+  if (q.length !== 3 || !freeOf(build_tensor(q), y)) {
+    return null;
+  }
+  const [q0, q1, q2] = q;
+  const us = [usr_symbol('$u'), usr_symbol('$du'), usr_symbol('$d2u')];
+  const E = Eval(
+    add(
+      add(
+        multiply(q2, us[2]),
+        multiply(negate(add(multiply(q1, q2), derivative(q2, x))), us[1])
+      ),
+      multiply(multiply(q2, multiply(q2, q0)), us[0])
+    )
+  );
+  let sols: U[] | null;
+  try {
+    sols = solveOrder(E, us, x, [], us);
+  } catch (e) {
+    return null; // e.g. no roots of the characteristic polynomial
+  }
+  if (sols === null || sols.length !== 1) {
+    return null;
+  }
+  const [K1, K2] = [constant(1), constant(2)];
+  const y_ = (u: U) => simplify(divide(negate(derivative(u, x)), multiply(q2, u)));
+  let u = Eval(subst(sols[0], K2, Constants.one));
+  if (conds.length === 0) {
+    return [y_(u)];
+  }
+  if (conds.length !== 1 || conds[0].order !== 0) {
+    stop('dsolve: a first-order equation takes one initial condition y(x0)=y0');
+  }
+  const { at: x0, value: y0 } = conds[0];
+  const eq = add(at(derivative(u, x), x, x0), multiply(multiply(at(q2, x, x0), y0), at(u, x, x0)));
+  const lin = linear(Eval(eq), K1); // a C1 + b
+  if (lin === null) {
+    return null;
+  }
+  u = isZero(lin[0])
+    ? Eval(subst(subst(sols[0], K2, Constants.zero), K1, Constants.one))
+    : Eval(subst(u, K1, divide(negate(lin[1]), lin[0])));
+  return [y_(u)];
 }
 
 // y' = a(x) y + b(x): y = (integral(mu b) + C1)/mu with mu = exp(-integral(a))
@@ -480,6 +560,27 @@ function eulerCauchy(a: U[], q: U, x: U): U | null {
   return Eval(subst(sol, t, makeCall(LOG, x)));
 }
 
+// sum a_k (x-x0)^k y^(k) = q: Euler-Cauchy in z = x-x0, d/dz = d/dx. x0 is
+// the n-fold root of a_n = c (x-x0)^n, x - a_n^(n-1)/a_n^(n).
+function shiftedEulerCauchy(a: U[], q: U, x: U): U | null {
+  const n = a.length - 1;
+  const ds = [a[n]];
+  for (let k = 1; k <= n; k++) {
+    ds.push(derivative(ds[k - 1], x));
+  }
+  if (isZero(ds[n]) || !freeOf(ds[n], x)) {
+    return null;
+  }
+  const x0 = simplify(subtract(x, divide(ds[n - 1], ds[n])));
+  if (!freeOf(x0, x) || isZero(x0)) {
+    return null;
+  }
+  const z = usr_symbol('$z');
+  const shift = (p: U) => Eval(subst(p, x, add(z, x0)));
+  const sol = eulerCauchy(a.map(shift), shift(q), z);
+  return sol && Eval(subst(sol, z, subtract(x, x0)));
+}
+
 // general solution of P(d/dx) y = q for the polynomial P(r) of degree n:
 // exp(r x) for the roots r of P, times x^j for a root of multiplicity > j,
 // plus a particular solution from invlaplace(laplace(q)/P(s)) or, for
@@ -518,7 +619,7 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
   const s = usr_symbol('$s');
   let yp = invlaplace(divide(laplace(q, x, s), Eval(subst(P, r, s))), s, x);
   if (Find(yp, symbol(LAPLACE)) || Find(yp, symbol(INVLAPLACE))) {
-    yp = n === 2 ? variationOfParameters(basis, divide(q, coeff(P, r)[2]), x) : null;
+    yp = variationOfParameters(basis, divide(q, coeff(P, r)[n]), x);
   }
   if (yp === null) {
     stop('dsolve: no particular solution for the right side ' + rightSide);
@@ -528,14 +629,28 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
   return particular.reduce(add, sol);
 }
 
-// y'' + ... = g: yp = -y1 integral(y2 g/W) + y2 integral(y1 g/W) with the
-// Wronskian W = y1 y2' - y2 y1'
-function variationOfParameters([y1, y2]: U[], g: U, x: U): U | null {
-  const W = subtract(multiply(y1, derivative(y2, x)), multiply(y2, derivative(y1, x)));
-  const gW = divide(g, simplify(W));
-  const I1 = tryIntegral(simplify(multiply(y2, gW)), x);
-  const I2 = tryIntegral(simplify(multiply(y1, gW)), x);
-  return I1 && I2 && Eval(subtract(multiply(y2, I2), multiply(y1, I1)));
+// y^(n) + ... = g: yp = sum y_i integral(W_i/W) with the Wronskian W of the
+// basis y_i and W_i the same determinant with column i replaced by
+// (0, ..., 0, g) (Cramer's rule for the u_i' of yp = sum u_i y_i)
+function variationOfParameters(basis: U[], g: U, x: U): U | null {
+  const n = basis.length;
+  const rows = [basis];
+  for (let k = 1; k < n; k++) {
+    rows.push(rows[k - 1].map((f) => derivative(f, x)));
+  }
+  const W = simplify(det(matrix(rows)));
+  let yp: U = Constants.zero;
+  for (let i = 0; i < n; i++) {
+    const Wi = rows.map((row, k) =>
+      row.map((f, j) => (j !== i ? f : k === n - 1 ? g : Constants.zero))
+    );
+    const I = tryIntegral(simplify(divide(det(matrix(Wi)), W)), x);
+    if (I === null) {
+      return null;
+    }
+    yp = add(yp, multiply(basis[i], I));
+  }
+  return Eval(yp);
 }
 
 // ---------------------------------------------------------------- systems

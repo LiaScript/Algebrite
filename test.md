@@ -936,11 +936,14 @@ branches, as for `y' = x/y`, come as a list. Derivatives can be written as
 `d(y(x),x)`, `d(y(x),x,2)` or `y'(x)`. It covers:
 
 - first order, `y' = f(x,y)`: linear (integrating factor), separable,
-  Bernoulli, homogeneous `y' = F(y/x)` and exact equations
+  Bernoulli, homogeneous `y' = F(y/x)`, exact and Riccati equations
+  `y' = q0(x) + q1(x) y + q2(x) y^2` (when the linear equation of second
+  order they lead to is one of the classes below)
 - any order: linear equations with constant coefficients (a right side that
-  `laplace` cannot transform goes to variation of parameters for order 2),
-  Euler-Cauchy equations `a x^2 y'' + b x y' + c y = g(x)` and equations
-  without `y`, such as `y'' = f(x, y')`
+  `laplace` cannot transform goes to variation of parameters), Euler-Cauchy
+  equations `a x^2 y'' + b x y' + c y = g(x)`, also in `(x - x0)` instead of
+  `x`, and equations without `y`, such as `y'' = f(x, y')`
+- second order without `x`, `y'' = f(y, y')`
 - systems `dsolve([eq1, eq2], [x(t), y(t)])` of linear equations with constant
   coefficients; the constants are the values at `t = 0`
 
@@ -971,6 +974,14 @@ dsolve(d(y(x),x,2)+y(x)=0,y(x),y(0)=0,y(pi/2)=1)   # boundary values
 dsolve(d(y(x),x,2)+y(x)=1/cos(x),y(x))     # variation of parameters
 
 dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)-y(x)=0,y(x))    # Euler-Cauchy
+
+dsolve((x+1)^2*d(y(x),x,2)-3*(x+1)*d(y(x),x)+4*y(x)=0,y(x))  # in x+1
+
+dsolve(d(y(x),x)=y(x)^2-2/x^2,y(x),y(1)=2)       # Riccati
+
+dsolve(y(x)*d(y(x),x,2)=d(y(x),x)^2,y(x))         # y'' = f(y, y')
+
+dsolve(d(y(x),x,3)+d(y(x),x)=sec(x),y(x))         # variation of parameters
 
 dsolve(d(y(x),x)=(y(x)^2+x*y(x)+x^2)/x^2,y(x))     # homogeneous: y = v x
 
