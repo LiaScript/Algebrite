@@ -13857,6 +13857,115 @@ FACTOR=${p8}`);
         }
         return b.length ? c : mpMul(c, a);
       }
+      function heuGcd(f, g, n) {
+        if (!f.length || !g.length) {
+          return f.length ? f : g;
+        }
+        const zeros = f[0].e.map(() => 0);
+        const c = igcd(intContent(f), intContent(g));
+        if (n === 0) {
+          return [{ e: zeros, c: new defs_1.Num(c) }];
+        }
+        [f, g] = [f, g].map((p) => p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(c)) })));
+        const norm = (p) => p.reduce((m, t) => big_integer_1.default.max(m, t.c.a.abs()), big_integer_1.default.zero);
+        const [fn, gn] = [norm(f), norm(g)];
+        const B = big_integer_1.default.min(fn, gn).multiply(2).add(29);
+        let xi = big_integer_1.default.max(big_integer_1.default.min(B, isqrt(B).multiply(99)), big_integer_1.default.min(fn.divide(f[0].c.a.abs()), gn.divide(g[0].c.a.abs())).multiply(2).add(2));
+        const k = n - 1;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          run_1.check_esc_flag();
+          const [ff, gg] = [evalAt(f, k, xi), evalAt(g, k, xi)];
+          const h = ff.length && gg.length ? heuGcd(ff, gg, k) : void 0;
+          if (h) {
+            const H = intPrimitive(interpolate(h, k, xi));
+            if (H.every((t) => t.e.every((x) => x === 0))) {
+              return [{ e: zeros, c: new defs_1.Num(c) }];
+            }
+            if (divides0(H, f) && divides0(H, g)) {
+              return H.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.multiply(c)) }));
+            }
+          }
+          xi = xi.multiply(isqrt(isqrt(xi))).multiply(73794).divide(27011);
+        }
+        return void 0;
+      }
+      function igcd(a, b) {
+        a = a.abs();
+        b = b.abs();
+        while (!b.isZero()) {
+          [a, b] = [b, a.mod(b)];
+        }
+        return a;
+      }
+      var intContent = (p) => p.reduce((g, t) => g.isUnit() ? g : igcd(g, t.c.a), big_integer_1.default.zero);
+      function intPrimitive(p) {
+        const c = intContent(p);
+        const s = p[0].c.a.isNegative() ? c.negate() : c;
+        return p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(s)) }));
+      }
+      function isqrt(n) {
+        if (n.lesser(2)) {
+          return n;
+        }
+        let x = n;
+        let y = x.add(1).divide(2);
+        while (y.lesser(x)) {
+          x = y;
+          y = x.add(n.divide(x)).divide(2);
+        }
+        return x;
+      }
+      function intNormalize(p) {
+        const out = [];
+        for (const t of [...p].sort((s, t2) => ord(t2.e, s.e))) {
+          const last = out[out.length - 1];
+          if (last && ord(last.e, t.e) === 0) {
+            out[out.length - 1] = { e: last.e, c: new defs_1.Num(last.c.a.add(t.c.a)) };
+          } else {
+            out.push(t);
+          }
+        }
+        return out.filter((t) => !t.c.a.isZero());
+      }
+      var evalAt = (p, k, xi) => intNormalize(p.map((t) => ({ e: t.e.map((x, i) => i === k ? 0 : x), c: new defs_1.Num(t.c.a.multiply(xi.pow(t.e[k]))) })));
+      function interpolate(h, k, xi) {
+        const out = [];
+        const half = xi.divide(2);
+        for (let i = 0; h.length; i++) {
+          run_1.check_esc_flag();
+          const next = [];
+          for (const t of h) {
+            let r = t.c.a.mod(xi);
+            if (r.isNegative()) {
+              r = r.add(xi);
+            }
+            if (r.greater(half)) {
+              r = r.subtract(xi);
+            }
+            if (!r.isZero()) {
+              out.push({ e: t.e.map((x, j) => j === k ? i : x), c: new defs_1.Num(r) });
+            }
+            const q = t.c.a.subtract(r).divide(xi);
+            if (!q.isZero()) {
+              next.push({ e: t.e, c: new defs_1.Num(q) });
+            }
+          }
+          h = next;
+        }
+        return intNormalize(out);
+      }
+      function divides0(d, p) {
+        if (d[0].e.some((x, i) => x > Math.max(...p.map((t) => t.e[i])))) {
+          return false;
+        }
+        try {
+          mpDivExact(p, d);
+          return true;
+        } catch (error) {
+          run_1.check_esc_flag();
+          return false;
+        }
+      }
       function sortKey(v) {
         const i = ["x", "y", "z", "t", "s"].indexOf(v.toString());
         return i < 0 ? "1" + v : "0" + i;
@@ -13877,8 +13986,11 @@ FACTOR=${p8}`);
         let G;
         try {
           P = [p1, p2].map((p) => mpoly_1.toMPoly(p, vars, ord));
+          const [F0, F1] = P.map(mpoly_1.mpPrimitive);
+          work = Infinity;
+          const H = heuGcd(F0, F1, vars.length);
           work = WORK_LIMIT;
-          G = mpoly_1.mpPrimitive(mpGcd(mpoly_1.mpPrimitive(P[0]), mpoly_1.mpPrimitive(P[1]), 0));
+          G = mpoly_1.mpPrimitive(H !== null && H !== void 0 ? H : mpGcd(F0, F1, 0));
         } catch (error) {
           run_1.check_esc_flag();
           return;

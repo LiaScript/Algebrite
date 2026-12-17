@@ -188,3 +188,22 @@ run_test([
   'x/(x^2-1)',
 ]);
 
+
+// dense polynomials in three variables with a common factor of 15 terms:
+// the remainder sequence swelled into the time limit, and the fallback by
+// factoring as well; the heuristic gcd (evaluation at a large integer,
+// xi-adic reconstruction, trial division) finds it at once
+run_test([
+  'G=9-3*z^2+9*z^4+5*y-4*y^2+7*y^2*z-8*y^3*z+3*y^4-3*x*z^2+2*x*z^3-6*x*y^2-3*x^2*z+9*x^2*z^2+4*x^3+9*x^3*y',
+  '',
+
+  'P=expand(G*(-2+2*z^2-7*y*z-1*y^2-7*y^2*z^2+5*y^3-7*y^3*z+9*y^4+1*x*y-2*x*y*z+3*x*y*z^2+1*x*y^2-8*x*y^2*z+1*x*y^3-4*x^2*z^2))',
+  '',
+
+  'Q=expand(G*(1*z^2-9*z^4+4*y*z^2-5*y*z^3+3*y^2-1*y^3*z-4*y^4-7*x*z-9*x*y*z+2*x*y*z^2-1*x*y^2+4*x^2+8*x^2*y*z+1*x^3*z-5*x^4))',
+  '',
+
+  // positive leading coefficient 9*x^3*y, content 1: the gcd is G itself
+  'gcd(P,Q)-G',
+  '0',
+]);

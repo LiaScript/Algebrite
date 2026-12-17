@@ -48,10 +48,8 @@ Whatever still gets too big gives up after WORK_LIMIT term products, and gcd()
 falls back to comparing terms and factors.
 */
 const ord = ORDERS.lex;
-// ponytail: about a second, a term product costs some rational arithmetic.
-// Dense polynomials in five variables with a common factor need more; integer
-// instead of rational coefficients, then a modular gcd (Zippel's sparse
-// interpolation) are the upgrade path.
+// The heuristic gcd below goes first; this budget is for the remainder
+// sequence when it fails.
 const WORK_LIMIT = 5e4;
 const POINTS = [
   [3, 7, 11, 13, 17, 19, 23],
@@ -191,6 +189,144 @@ function mpGcd(f: MPoly, g: MPoly, k: number): MPoly {
   return b.length ? c : mpMul(c, a);
 }
 
+// ---------------------------------------------------------- heuristic gcd
+
+// Heuristic gcd (Char, Geddes, Gonnet; SymPy's default): the last variable is
+// set to an integer xi, the gcd of the images (recursively, down to integers)
+// is read back as a polynomial in that variable by its symmetric xi-adic
+// digits, and with xi > 2 min(|f|,|g|) + 2 a primitive candidate dividing
+// both is the gcd. Six values of xi, then undefined and the remainder
+// sequence below. Fast for dense polynomials, whose remainders swell.
+// f, g: integer coefficients, the variables from n on absent.
+function heuGcd(f: MPoly, g: MPoly, n: number): MPoly | undefined {
+  if (!f.length || !g.length) {
+    return f.length ? f : g;
+  }
+  const zeros = f[0].e.map(() => 0);
+  const c = igcd(intContent(f), intContent(g));
+  if (n === 0) {
+    return [{ e: zeros, c: new Num(c) }];
+  }
+  [f, g] = [f, g].map((p) => p.map((t) => ({ e: t.e, c: new Num(t.c.a.divide(c)) })));
+  const norm = (p: MPoly) => p.reduce((m, t) => bigInt.max(m, t.c.a.abs()), bigInt.zero);
+  const [fn, gn] = [norm(f), norm(g)];
+  const B = bigInt.min(fn, gn).multiply(2).add(29);
+  let xi = bigInt.max(
+    bigInt.min(B, isqrt(B).multiply(99)),
+    bigInt.min(fn.divide(f[0].c.a.abs()), gn.divide(g[0].c.a.abs())).multiply(2).add(2)
+  );
+  const k = n - 1;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    check_esc_flag();
+    const [ff, gg] = [evalAt(f, k, xi), evalAt(g, k, xi)];
+    const h = ff.length && gg.length ? heuGcd(ff, gg, k) : undefined;
+    if (h) {
+      const H = intPrimitive(interpolate(h, k, xi));
+      if (H.every((t) => t.e.every((x) => x === 0))) {
+        return [{ e: zeros, c: new Num(c) }];
+      }
+      if (divides0(H, f) && divides0(H, g)) {
+        return H.map((t) => ({ e: t.e, c: new Num(t.c.a.multiply(c)) }));
+      }
+    }
+    xi = xi.multiply(isqrt(isqrt(xi))).multiply(73794).divide(27011);
+  }
+  return undefined;
+}
+
+function igcd(a: bigInt.BigInteger, b: bigInt.BigInteger): bigInt.BigInteger {
+  a = a.abs();
+  b = b.abs();
+  while (!b.isZero()) {
+    [a, b] = [b, a.mod(b)];
+  }
+  return a;
+}
+
+const intContent = (p: MPoly) => p.reduce((g, t) => (g.isUnit() ? g : igcd(g, t.c.a)), bigInt.zero);
+
+function intPrimitive(p: MPoly): MPoly {
+  const c = intContent(p);
+  const s = p[0].c.a.isNegative() ? c.negate() : c;
+  return p.map((t) => ({ e: t.e, c: new Num(t.c.a.divide(s)) }));
+}
+
+function isqrt(n: bigInt.BigInteger): bigInt.BigInteger {
+  if (n.lesser(2)) {
+    return n;
+  }
+  let x = n;
+  let y = x.add(1).divide(2);
+  while (y.lesser(x)) {
+    x = y;
+    y = x.add(n.divide(x)).divide(2);
+  }
+  return x;
+}
+
+// integer polynomials sorted in lex, equal monomials summed
+function intNormalize(p: MPoly): MPoly {
+  const out: MPoly = [];
+  for (const t of [...p].sort((s, t) => ord(t.e, s.e))) {
+    const last = out[out.length - 1];
+    if (last && ord(last.e, t.e) === 0) {
+      out[out.length - 1] = { e: last.e, c: new Num(last.c.a.add(t.c.a)) };
+    } else {
+      out.push(t);
+    }
+  }
+  return out.filter((t) => !t.c.a.isZero());
+}
+
+// p with variable k set to xi
+const evalAt = (p: MPoly, k: number, xi: bigInt.BigInteger): MPoly =>
+  intNormalize(
+    p.map((t) => ({ e: t.e.map((x, i) => (i === k ? 0 : x)), c: new Num(t.c.a.multiply(xi.pow(t.e[k]))) }))
+  );
+
+// the polynomial in variable k whose value at xi is h, by the symmetric
+// remainders of the coefficients of h
+function interpolate(h: MPoly, k: number, xi: bigInt.BigInteger): MPoly {
+  const out: MPoly = [];
+  const half = xi.divide(2);
+  for (let i = 0; h.length; i++) {
+    check_esc_flag();
+    const next: MPoly = [];
+    for (const t of h) {
+      let r = t.c.a.mod(xi);
+      if (r.isNegative()) {
+        r = r.add(xi);
+      }
+      if (r.greater(half)) {
+        r = r.subtract(xi);
+      }
+      if (!r.isZero()) {
+        out.push({ e: t.e.map((x, j) => (j === k ? i : x)), c: new Num(r) });
+      }
+      const q = t.c.a.subtract(r).divide(xi);
+      if (!q.isZero()) {
+        next.push({ e: t.e, c: new Num(q) });
+      }
+    }
+    h = next;
+  }
+  return intNormalize(out);
+}
+
+// d divides p (exact division over Q, d primitive so over Z as well)
+function divides0(d: MPoly, p: MPoly): boolean {
+  if (d[0].e.some((x, i) => x > Math.max(...p.map((t) => t.e[i])))) {
+    return false;
+  }
+  try {
+    mpDivExact(p, d);
+    return true;
+  } catch (error) {
+    check_esc_flag();
+    return false;
+  }
+}
+
 // Symbols in the order x, y, z, t, s, then by name, so that the result does
 // not depend on the order of the arguments and gcd(a^2-x^2,x-a) is x-a.
 function sortKey(v: U): string {
@@ -226,8 +362,11 @@ export function gcdMultivariate(p1: U, p2: U): U | undefined {
   let G: MPoly;
   try {
     P = [p1, p2].map((p) => toMPoly(p, vars, ord));
+    const [F0, F1] = P.map(mpPrimitive);
+    work = Infinity; // the trial divisions of heuGcd
+    const H = heuGcd(F0, F1, vars.length);
     work = WORK_LIMIT;
-    G = mpPrimitive(mpGcd(mpPrimitive(P[0]), mpPrimitive(P[1]), 0));
+    G = mpPrimitive(H ?? mpGcd(F0, F1, 0));
   } catch (error) {
     // not polynomials, or too big; a time limit that has passed stops again
     check_esc_flag();
