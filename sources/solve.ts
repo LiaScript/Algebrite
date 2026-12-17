@@ -29,7 +29,7 @@ import { inner } from './inner';
 import { inv } from './inv';
 import { ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { multiply, negate } from './multiply';
-import { violatesAssumptions } from './assume';
+import { constantSign, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { cmp_expr } from './misc';
 import { resultant } from './resultant';
@@ -235,8 +235,6 @@ function cmpRows(a: U[], b: U[]): number {
 // is solved recursively, then each of its solutions is substituted back and
 // the roots in the last variable that satisfy every equation are kept:
 // the resultant can have roots that extend to no common solution.
-// ponytail: the back check needs simplify() to reach exactly 0, nested
-// radicals it can't denest drop real solutions; add a numeric check then.
 function solvePolySystem(eqs: U[], vars: U[]): U[][] {
   const v = vars[vars.length - 1];
   const rest = vars.slice(0, -1);
@@ -254,12 +252,21 @@ function solvePolySystem(eqs: U[], vars: U[]): U[][] {
       continue;
     }
     for (const r of rootsList(pivot, v)) {
-      if (sub.every((e) => isZeroAtomOrTensor(simplify(Eval(subst(e, v, r)))))) {
+      if (sub.every((e) => vanishes(Eval(subst(e, v, r))))) {
         rows.push([...partial, r]);
       }
     }
   }
   return rows;
+}
+
+// A real constant by its certified digits, simplify reaches 0 only for the
+// nested radicals it can denest. A wrong 0 would need an algebraic number of
+// the resultant's small degree within 10^-100 of 0. Complex values and
+// parameters: simplify.
+function vanishes(e: U): boolean {
+  const sign = hasSymbol(e) ? undefined : constantSign(e);
+  return sign !== undefined ? sign === 0 : isZeroAtomOrTensor(simplify(e));
 }
 
 function eliminate(eqs: U[], v: U): U[] {

@@ -185,8 +185,6 @@ function cmpRows(a, b) {
 // is solved recursively, then each of its solutions is substituted back and
 // the roots in the last variable that satisfy every equation are kept:
 // the resultant can have roots that extend to no common solution.
-// ponytail: the back check needs simplify() to reach exactly 0, nested
-// radicals it can't denest drop real solutions; add a numeric check then.
 function solvePolySystem(eqs, vars) {
     const v = vars[vars.length - 1];
     const rest = vars.slice(0, -1);
@@ -202,12 +200,20 @@ function solvePolySystem(eqs, vars) {
             continue;
         }
         for (const r of roots_1.rootsList(pivot, v)) {
-            if (sub.every((e) => is_1.isZeroAtomOrTensor(simplify_1.simplify(eval_1.Eval(subst_1.subst(e, v, r)))))) {
+            if (sub.every((e) => vanishes(eval_1.Eval(subst_1.subst(e, v, r))))) {
                 rows.push([...partial, r]);
             }
         }
     }
     return rows;
+}
+// A real constant by its certified digits, simplify reaches 0 only for the
+// nested radicals it can denest. A wrong 0 would need an algebraic number of
+// the resultant's small degree within 10^-100 of 0. Complex values and
+// parameters: simplify.
+function vanishes(e) {
+    const sign = assume_1.hasSymbol(e) ? undefined : assume_1.constantSign(e);
+    return sign !== undefined ? sign === 0 : is_1.isZeroAtomOrTensor(simplify_1.simplify(e));
 }
 function eliminate(eqs, v) {
     const pivot = pivotFor(eqs, v);

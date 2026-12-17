@@ -21828,12 +21828,16 @@ FACTOR=${p8}`);
             continue;
           }
           for (const r of roots_1.rootsList(pivot, v)) {
-            if (sub.every((e) => is_1.isZeroAtomOrTensor(simplify_1.simplify(eval_1.Eval(subst_1.subst(e, v, r)))))) {
+            if (sub.every((e) => vanishes(eval_1.Eval(subst_1.subst(e, v, r))))) {
               rows.push([...partial, r]);
             }
           }
         }
         return rows;
+      }
+      function vanishes(e) {
+        const sign = assume_1.hasSymbol(e) ? void 0 : assume_1.constantSign(e);
+        return sign !== void 0 ? sign === 0 : is_1.isZeroAtomOrTensor(simplify_1.simplify(e));
       }
       function eliminate(eqs, v) {
         const pivot = pivotFor(eqs, v);
