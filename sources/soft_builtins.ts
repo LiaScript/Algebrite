@@ -1,4 +1,5 @@
 import { U } from '../runtime/defs';
+import { Eval_arccot } from './arctan';
 import { Eval_fourier, Eval_fouriercoeff, Eval_fourierseries, Eval_invfourier } from './fourier';
 import { Eval_gamma } from './gamma';
 import {
@@ -41,6 +42,7 @@ export function softBuiltin(name: string): ((p1: U) => U) | undefined {
   if (!table) {
     // built on first use: the modules import each other in a cycle
     table = {
+      arccot: Eval_arccot,
       gamma: Eval_gamma,
       zeta: Eval_zeta,
       bernoulli: Eval_bernoulli,

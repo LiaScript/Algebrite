@@ -1,7 +1,7 @@
 import { run_test } from '../test-harness';
 
 // arcsec/arccsc/arccot rewrite to arccos(1/x), arcsin(1/x), arctan(1/x).
-// arccot(0) is not covered: 1/0 stops with "divide by zero".
+// arccot(0) is pi/2, the limit from both sides of arctan(1/x) is +-pi/2.
 run_test([
   'arcsec(2)',
   '1/3*pi',
@@ -80,6 +80,15 @@ run_test([
   // arccot(x) = arctan(1/x), so arccot of a negative number is negative
   'arccot(-1)',
   '-1/4*pi',
+
+  'arccot(0)',
+  '1/2*pi',
+
+  'arccot(0.0)',
+  '1.570796...',
+
+  'float(arccot(0))',
+  '1.570796...',
 
   'arccot(sqrt(3))',
   '1/6*pi',

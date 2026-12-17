@@ -66,6 +66,14 @@ run_test([
   'sum(k^3,k,1,n)',
   '1/4*n^2+1/2*n^3+1/4*n^4',
 
+  // degree 60: the binomials C(61,j) exceed 2^53, the differences must be n^60
+  'sum(k^60,k,1,n)-sum(k^60,k,1,n-1)-n^60',
+  '0',
+
+  // 1 + 2^60
+  'eval(sum(k^60,k,1,n),n,2)',
+  '1152921504606846977',
+
   'sum(k,k,0,n)',
   '1/2*n+1/2*n^2',
 

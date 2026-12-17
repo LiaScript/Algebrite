@@ -27,7 +27,7 @@ import { makeList } from './list';
 import { checkArgCount, equal } from './misc';
 import { divide, multiply } from './multiply';
 import { power } from './power';
-import { matrix } from './rref';
+import { eigenvalues, matrix, nullBasis, shift } from './rref';
 import { simplify } from './simplify';
 
 // Matrix helpers: rows of a square or rectangular rank-2 tensor.
@@ -180,10 +180,10 @@ export function Eval_cholesky(p1: U) {
   return matrix(L);
 }
 
-// exp(A): the finite series for a nilpotent A, otherwise P*exp(D)*inv(P)
-// from the eigenvalues and eigenvectors.
-// ponytail: a matrix that is neither nilpotent nor diagonalizable stops;
-// the Jordan form would cover it
+// exp(A): the finite series for a nilpotent A. Otherwise each vector v of a
+// generalized eigenspace ker (A-l*I)^k has exp(A)*v = exp(l)*sum_{j<k}
+// (A-l*I)^j*v/j!; with a basis P of such vectors exp(A) = Q*inv(P). k = 1
+// (eigenvectors) first, k = n only for a matrix that is not diagonalizable.
 export function matrixExponential(A: Tensor): U {
   if (A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
     stop('exp: square matrix expected');
@@ -198,21 +198,35 @@ export function matrixExponential(A: Tensor): U {
     }
     series = add(series, divide(term, factorial(integer(k))));
   }
-  const values = Eval(makeList(symbol('eigenvalues'), A));
-  const vectors = Eval(makeList(symbol('eigenvectors'), A));
-  if (!istensor(values) || !istensor(vectors) || vectors.dim[0] !== n) {
-    stop('exp: the matrix is not diagonalizable');
+  const values = eigenvalues(A);
+  for (const k of [1, n]) {
+    const P: U[][] = [];
+    const Q: U[][] = [];
+    for (const lambda of values) {
+      const N = shift(A, lambda);
+      let Nk: U = N;
+      for (let j = 1; j < k; j++) {
+        Nk = inner(Nk, N);
+      }
+      Nk = simplify(Nk);
+      const basis = istensor(Nk) ? nullBasis(Nk) : identity(n);
+      for (const v of basis) {
+        let t: U = matrix(v.map((e) => [e]));
+        let sum: U = t;
+        for (let j = 1; j < k; j++) {
+          t = divide(inner(N, t), integer(j));
+          sum = add(sum, t);
+        }
+        const q = multiply(power(symbol(E), lambda), sum);
+        P.push(v);
+        Q.push(istensor(q) ? q.elem : v.map(() => Constants.zero));
+      }
+    }
+    // vectors as columns
+    const cols = (rows: U[][]) => matrix(rows[0].map((_, i) => rows.map((r) => r[i])));
+    if (P.length === n && !isZeroAtomOrTensor(simplify(det(cols(P))))) {
+      return simplify(inner(cols(Q), inv(cols(P))));
+    }
   }
-  // eigenvectors come as rows, P needs them as columns
-  const vrows = rowsOf(vectors);
-  const P = matrix(vrows[0].map((_, i) => vrows.map((v) => v[i])));
-  if (isZeroAtomOrTensor(simplify(det(P)))) {
-    stop('exp: the matrix is not diagonalizable');
-  }
-  const D = matrix(
-    identity(n).map((r, i) =>
-      r.map((_, j) => (i === j ? power(symbol(E), values.elem[i]) : Constants.zero))
-    )
-  );
-  return simplify(inner(inner(P, D), inv(P)));
+  stop('exp: the eigenvalues of the matrix are not known');
 }

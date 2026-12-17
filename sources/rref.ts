@@ -42,7 +42,7 @@ export function Eval_nullspace(p1: U) {
   return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(Constants.zero)]);
 }
 
-function nullBasis(M: Tensor): U[][] {
+export function nullBasis(M: Tensor): U[][] {
   const n = M.dim[1];
   const [rows, pivots] = rowReduce(M);
   const basis: U[][] = [];
@@ -78,14 +78,14 @@ export function Eval_eigenvectors(p1: U) {
   );
 }
 
-function eigenvalues(M: Tensor): U[] {
+export function eigenvalues(M: Tensor): U[] {
   const x = symbol(SECRETX);
   const r = roots(det(shift(M, x)), x);
   return istensor(r) ? r.tensor.elem : [r];
 }
 
 // M - lambda*I
-function shift(M: Tensor, lambda: U): Tensor {
+export function shift(M: Tensor, lambda: U): Tensor {
   const n = M.dim[0];
   return matrix(
     Array.from({ length: n }, (_, i) =>

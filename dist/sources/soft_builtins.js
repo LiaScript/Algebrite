@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.softBuiltin = void 0;
+const arctan_1 = require("./arctan");
 const fourier_1 = require("./fourier");
 const gamma_1 = require("./gamma");
 const linalg_1 = require("./linalg");
@@ -19,6 +20,7 @@ function softBuiltin(name) {
     if (!table) {
         // built on first use: the modules import each other in a cycle
         table = {
+            arccot: arctan_1.Eval_arccot,
             gamma: gamma_1.Eval_gamma,
             zeta: zeta_1.Eval_zeta,
             bernoulli: zeta_1.Eval_bernoulli,

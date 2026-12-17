@@ -5610,7 +5610,7 @@
     "bazel-out/k8-fastbuild/bin/sources/arctan.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.arctan = exports.Eval_arctan = void 0;
+      exports.arctan = exports.Eval_arccot = exports.Eval_arctan = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
@@ -5629,6 +5629,15 @@
         return arctan(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(x)), "arctan"));
       }
       exports.Eval_arctan = Eval_arctan;
+      function Eval_arccot(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const x = quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "arccot");
+        if (is_1.isZeroAtomOrTensor(x)) {
+          return defs_1.isdouble(x) ? bignum_1.double(Math.PI / 2) : multiply_1.multiply(bignum_1.rational(1, 2), symbol_1.symbol(defs_1.PI));
+        }
+        return arctan(multiply_1.divide(defs_1.Constants.one, x));
+      }
+      exports.Eval_arccot = Eval_arccot;
       function arctan(x) {
         if (defs_1.car(x) === symbol_1.symbol(defs_1.TAN)) {
           return arctanOfTan(defs_1.cadr(x)) || list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), x);
@@ -16066,7 +16075,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/rref.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.matrix = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+      exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
       var defs_1 = require_defs();
       var alloc_1 = require_alloc();
       var run_1 = require_run();
@@ -16111,6 +16120,7 @@ FACTOR=${p8}`);
         }
         return basis;
       }
+      exports.nullBasis = nullBasis;
       function Eval_eigenvalues(p1) {
         return list(eigenvalues(squareArg(p1, "eigenvalues")));
       }
@@ -16125,10 +16135,12 @@ FACTOR=${p8}`);
         const r = roots_1.roots(det_1.det(shift(M, x)), x);
         return defs_1.istensor(r) ? r.tensor.elem : [r];
       }
+      exports.eigenvalues = eigenvalues;
       function shift(M, lambda) {
         const n = M.dim[0];
         return matrix(Array.from({ length: n }, (_, i) => M.elem.slice(i * n, (i + 1) * n).map((e, j) => i === j ? add_1.subtract(e, lambda) : e)));
       }
+      exports.shift = shift;
       function squareArg(p1, name) {
         const M = eval_1.Eval(defs_1.cadr(p1));
         if (!defs_1.istensor(M) || M.ndim !== 2 || M.dim[0] !== M.dim[1]) {
@@ -16359,18 +16371,36 @@ FACTOR=${p8}`);
           }
           series = add_1.add(series, multiply_1.divide(term, factorial_1.factorial(bignum_1.integer(k))));
         }
-        const values = eval_1.Eval(list_1.makeList(symbol_1.symbol("eigenvalues"), A));
-        const vectors = eval_1.Eval(list_1.makeList(symbol_1.symbol("eigenvectors"), A));
-        if (!defs_1.istensor(values) || !defs_1.istensor(vectors) || vectors.dim[0] !== n) {
-          run_1.stop("exp: the matrix is not diagonalizable");
+        const values = rref_1.eigenvalues(A);
+        for (const k of [1, n]) {
+          const P = [];
+          const Q = [];
+          for (const lambda of values) {
+            const N = rref_1.shift(A, lambda);
+            let Nk = N;
+            for (let j = 1; j < k; j++) {
+              Nk = inner_1.inner(Nk, N);
+            }
+            Nk = simplify_1.simplify(Nk);
+            const basis = defs_1.istensor(Nk) ? rref_1.nullBasis(Nk) : identity(n);
+            for (const v of basis) {
+              let t = rref_1.matrix(v.map((e) => [e]));
+              let sum2 = t;
+              for (let j = 1; j < k; j++) {
+                t = multiply_1.divide(inner_1.inner(N, t), bignum_1.integer(j));
+                sum2 = add_1.add(sum2, t);
+              }
+              const q = multiply_1.multiply(power_1.power(symbol_1.symbol(defs_1.E), lambda), sum2);
+              P.push(v);
+              Q.push(defs_1.istensor(q) ? q.elem : v.map(() => defs_1.Constants.zero));
+            }
+          }
+          const cols = (rows) => rref_1.matrix(rows[0].map((_, i) => rows.map((r) => r[i])));
+          if (P.length === n && !is_1.isZeroAtomOrTensor(simplify_1.simplify(det_1.det(cols(P))))) {
+            return simplify_1.simplify(inner_1.inner(cols(Q), inv_1.inv(cols(P))));
+          }
         }
-        const vrows = rowsOf(vectors);
-        const P = rref_1.matrix(vrows[0].map((_, i) => vrows.map((v) => v[i])));
-        if (is_1.isZeroAtomOrTensor(simplify_1.simplify(det_1.det(P)))) {
-          run_1.stop("exp: the matrix is not diagonalizable");
-        }
-        const D = rref_1.matrix(identity(n).map((r, i) => r.map((_, j) => i === j ? power_1.power(symbol_1.symbol(defs_1.E), values.elem[i]) : defs_1.Constants.zero)));
-        return simplify_1.simplify(inner_1.inner(inner_1.inner(P, D), inv_1.inv(P)));
+        run_1.stop("exp: the eigenvalues of the matrix are not known");
       }
       exports.matrixExponential = matrixExponential;
     }
@@ -16634,6 +16664,7 @@ FACTOR=${p8}`);
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.softBuiltin = void 0;
+      var arctan_1 = require_arctan();
       var fourier_1 = require_fourier();
       var gamma_1 = require_gamma();
       var linalg_1 = require_linalg();
@@ -16647,6 +16678,7 @@ FACTOR=${p8}`);
       function softBuiltin(name) {
         if (!table) {
           table = {
+            arccot: arctan_1.Eval_arccot,
             gamma: gamma_1.Eval_gamma,
             zeta: zeta_1.Eval_zeta,
             bernoulli: zeta_1.Eval_bernoulli,
@@ -23441,10 +23473,10 @@ FACTOR=${p8}`);
         const S = [];
         for (let p = 0; p <= maxP; p++) {
           let t = add_1.subtract(power_1.power(add_1.add(n, defs_1.Constants.one), bignum_1.integer(p + 1)), defs_1.Constants.one);
-          let binom = 1;
+          let binom = defs_1.Constants.one;
           for (let j = 0; j < p; j++) {
-            t = add_1.subtract(t, multiply_1.multiply(bignum_1.integer(binom), S[j]));
-            binom = binom * (p + 1 - j) / (j + 1);
+            t = add_1.subtract(t, multiply_1.multiply(binom, S[j]));
+            binom = multiply_1.divide(multiply_1.multiply(binom, bignum_1.integer(p + 1 - j)), bignum_1.integer(j + 1));
           }
           S.push(multiply_1.divide(t, bignum_1.integer(p + 1)));
         }
@@ -24161,7 +24193,6 @@ FACTOR=${p8}`);
         "cot(x)=cos(x)/sin(x)",
         "arcsec(x)=arccos(1/x)",
         "arccsc(x)=arcsin(1/x)",
-        "arccot(x)=arctan(1/x)",
         "heaviside(x)=(1+sgn(x))/2",
         "identity(n)=unit(n)",
         "trace(M)=contract(M)",
@@ -29603,6 +29634,7 @@ FACTOR=${p8}`);
         "arccosh",
         "arcsin",
         "arcsinh",
+        "arccot",
         "arctan",
         "arctanh",
         "arg",

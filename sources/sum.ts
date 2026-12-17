@@ -369,7 +369,6 @@ function geometricSum(t: U, x: U, a: U, b: U): U | null {
 
 // S[p] = sum_{i=1}^{n} i^p for p = 0..maxP, from the telescoping identity
 // (n+1)^(p+1) - 1 = sum_{j=0}^{p} C(p+1,j) * S[j].
-// ponytail: binomials as JS numbers, exact up to degree ~50; bigint if needed
 function powerSums(n: U, maxP: number): U[] {
   const S: U[] = [];
   for (let p = 0; p <= maxP; p++) {
@@ -377,10 +376,10 @@ function powerSums(n: U, maxP: number): U[] {
       power(add(n, Constants.one), integer(p + 1)),
       Constants.one
     );
-    let binom = 1; // C(p+1, j)
+    let binom: U = Constants.one; // C(p+1, j), exact: beyond 2^53 from degree 56 on
     for (let j = 0; j < p; j++) {
-      t = subtract(t, multiply(integer(binom), S[j]));
-      binom = (binom * (p + 1 - j)) / (j + 1);
+      t = subtract(t, multiply(binom, S[j]));
+      binom = divide(multiply(binom, integer(p + 1 - j)), integer(j + 1));
     }
     S.push(divide(t, integer(p + 1)));
   }

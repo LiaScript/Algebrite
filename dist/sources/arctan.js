@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.arctan = exports.Eval_arctan = void 0;
+exports.arctan = exports.Eval_arccot = exports.Eval_arctan = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -34,6 +34,16 @@ function Eval_arctan(x) {
     return arctan(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(x)), 'arctan'));
 }
 exports.Eval_arctan = Eval_arctan;
+// arccot(x) = arctan(1/x), so arccot(-1) = -pi/4; pi/2 at 0, where 1/x stops
+function Eval_arccot(p1) {
+    misc_1.checkArgCount(p1, 1);
+    const x = quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), 'arccot');
+    if (is_1.isZeroAtomOrTensor(x)) {
+        return defs_1.isdouble(x) ? bignum_1.double(Math.PI / 2) : multiply_1.multiply(bignum_1.rational(1, 2), symbol_1.symbol(defs_1.PI));
+    }
+    return arctan(multiply_1.divide(defs_1.Constants.one, x));
+}
+exports.Eval_arccot = Eval_arccot;
 function arctan(x) {
     if (defs_1.car(x) === symbol_1.symbol(defs_1.TAN)) {
         return arctanOfTan(defs_1.cadr(x)) || list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), x);

@@ -114,6 +114,7 @@ const builtin_fns = [
     'arccosh',
     'arcsin',
     'arcsinh',
+    'arccot',
     'arctan',
     'arctanh',
     'arg',

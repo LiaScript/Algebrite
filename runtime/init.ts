@@ -417,8 +417,6 @@ const defn_str = [
   'cot(x)=cos(x)/sin(x)',
   'arcsec(x)=arccos(1/x)',
   'arccsc(x)=arcsin(1/x)',
-  // ponytail: arccot(0) stops with divide-by-zero; real arccot.ts if needed
-  'arccot(x)=arctan(1/x)',
   // heaviside(0)=1/2; d(heaviside(x),x)=dirac(x) via the sgn derivative
   'heaviside(x)=(1+sgn(x))/2',
   'identity(n)=unit(n)',

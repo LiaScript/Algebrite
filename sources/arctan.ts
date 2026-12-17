@@ -9,13 +9,14 @@ import {
   isdouble,
   ismultiply,
   ispower,
+  PI,
   SIN,
   TAN,
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { symbol } from "../runtime/symbol";
-import { equal, length } from '../sources/misc';
+import { checkArgCount, equal, length } from '../sources/misc';
 import { double, integer, rational } from './bignum';
 import { denominator } from './denominator';
 import { Eval } from './eval';
@@ -23,7 +24,7 @@ import { equaln, equalq, isnegativeterm, isZeroAtomOrTensor, realconstant } from
 import { add, subtract } from './add';
 import { power } from './power';
 import { makeList } from './list';
-import { multiply, negate } from './multiply';
+import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { requireDimensionless } from './quantity';
 
@@ -44,6 +45,16 @@ Returns the inverse tangent of x.
 */
 export function Eval_arctan(x: U) {
     return arctan(requireDimensionless(Eval(cadr(x)), 'arctan'));
+}
+
+// arccot(x) = arctan(1/x), so arccot(-1) = -pi/4; pi/2 at 0, where 1/x stops
+export function Eval_arccot(p1: U) {
+  checkArgCount(p1, 1);
+  const x = requireDimensionless(Eval(cadr(p1)), 'arccot');
+  if (isZeroAtomOrTensor(x)) {
+    return isdouble(x) ? double(Math.PI / 2) : multiply(rational(1, 2), symbol(PI));
+  }
+  return arctan(divide(Constants.one, x));
 }
 
 export function arctan(x: U): U {

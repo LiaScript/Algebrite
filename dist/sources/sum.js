@@ -291,15 +291,14 @@ function geometricSum(t, x, a, b) {
 }
 // S[p] = sum_{i=1}^{n} i^p for p = 0..maxP, from the telescoping identity
 // (n+1)^(p+1) - 1 = sum_{j=0}^{p} C(p+1,j) * S[j].
-// ponytail: binomials as JS numbers, exact up to degree ~50; bigint if needed
 function powerSums(n, maxP) {
     const S = [];
     for (let p = 0; p <= maxP; p++) {
         let t = add_1.subtract(power_1.power(add_1.add(n, defs_1.Constants.one), bignum_1.integer(p + 1)), defs_1.Constants.one);
-        let binom = 1; // C(p+1, j)
+        let binom = defs_1.Constants.one; // C(p+1, j), exact: beyond 2^53 from degree 56 on
         for (let j = 0; j < p; j++) {
-            t = add_1.subtract(t, multiply_1.multiply(bignum_1.integer(binom), S[j]));
-            binom = (binom * (p + 1 - j)) / (j + 1);
+            t = add_1.subtract(t, multiply_1.multiply(binom, S[j]));
+            binom = multiply_1.divide(multiply_1.multiply(binom, bignum_1.integer(p + 1 - j)), bignum_1.integer(j + 1));
         }
         S.push(multiply_1.divide(t, bignum_1.integer(p + 1)));
     }

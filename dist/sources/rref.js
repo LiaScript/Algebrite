@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.matrix = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
 const defs_1 = require("../runtime/defs");
 const alloc_1 = require("../runtime/alloc");
 const run_1 = require("../runtime/run");
@@ -51,6 +51,7 @@ function nullBasis(M) {
     }
     return basis;
 }
+exports.nullBasis = nullBasis;
 // eigenvalues(M): the distinct roots of det(M-x*I), for any square matrix
 // whose characteristic polynomial roots() can factor. (eigenval is the
 // numerical one for symmetric matrices.)
@@ -72,6 +73,7 @@ function eigenvalues(M) {
     const r = roots_1.roots(det_1.det(shift(M, x)), x);
     return defs_1.istensor(r) ? r.tensor.elem : [r];
 }
+exports.eigenvalues = eigenvalues;
 // M - lambda*I
 function shift(M, lambda) {
     const n = M.dim[0];
@@ -79,6 +81,7 @@ function shift(M, lambda) {
         .slice(i * n, (i + 1) * n)
         .map((e, j) => (i === j ? add_1.subtract(e, lambda) : e))));
 }
+exports.shift = shift;
 function squareArg(p1, name) {
     const M = eval_1.Eval(defs_1.cadr(p1));
     if (!defs_1.istensor(M) || M.ndim !== 2 || M.dim[0] !== M.dim[1]) {
