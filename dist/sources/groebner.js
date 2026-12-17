@@ -1,7 +1,11 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.groebner = exports.Eval_groebner = void 0;
 const defs_1 = require("../runtime/defs");
+const big_integer_1 = __importDefault(require("big-integer"));
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const eval_1 = require("./eval");
@@ -57,29 +61,58 @@ function Eval_groebner(p1) {
 }
 exports.Eval_groebner = Eval_groebner;
 // Buchberger: add the reduced S-polynomial of every pair until all reduce
-// to zero, then make the basis minimal and reduced.
-// ponytail: plain Buchberger with the coprime criterion only; add the chain
-// criterion / sugar strategy (or F4) if large systems matter.
+// to zero, then make the basis minimal and reduced. The pair of least lcm
+// (total degree, then the order) comes first, which keeps the S-polynomials
+// small; a pair is skipped when the leading monomials are coprime or by
+// Buchberger's chain criterion. Coefficients stay integers (fraction-free,
+// content removed after each step): with rationals and monic polynomials
+// they swelled in lex until one step took minutes. Katsura-5 in lex: over
+// 60 s before.
+// ponytail: no sugar strategy, no F4; add them if larger systems matter.
 function groebner(F, ord) {
-    const G = F.filter((p) => p.length).map(mpoly_1.monic);
+    const G = F.filter((p) => p.length).map((p) => primitive(mpoly_1.mpPrimitive(p)));
+    const lcm = (i, j) => G[i][0].e.map((x, k) => Math.max(x, G[j][0].e[k]));
+    const degree = (e) => e.reduce((s, x) => s + x, 0);
+    // sugar: the degree each polynomial would have if the input were
+    // homogenized; the pair of least sugar first
+    const sugar = G.map((g) => Math.max(...g.map((t) => degree(t.e))));
     const pairs = [];
-    G.forEach((_, j) => {
-        for (let i = 0; i < j; i++)
-            pairs.push([i, j]);
-    });
+    const done = new Set(); // pairs no longer in the queue
+    const key = (i, j) => (i < j ? i + ',' + j : j + ',' + i);
+    const addPairs = (j) => {
+        for (let i = 0; i < j; i++) {
+            const L = lcm(i, j);
+            const s = Math.max(...[i, j].map((k) => sugar[k] + degree(L) - degree(G[k][0].e)));
+            pairs.push({ i, j, L, s });
+        }
+    };
+    G.forEach((_, j) => addPairs(j));
     while (pairs.length) {
-        const [i, j] = pairs.shift();
+        let best = 0;
+        pairs.forEach((p, n) => {
+            const d = p.s - pairs[best].s;
+            if (d < 0 || (d === 0 && ord(p.L, pairs[best].L) < 0)) {
+                best = n;
+            }
+        });
+        const { i, j, L, s: pairSugar } = pairs.splice(best, 1)[0];
+        done.add(key(i, j));
         const [f, g] = [G[i], G[j]];
-        const L = f[0].e.map((x, k) => Math.max(x, g[0].e[k]));
         // coprime leading monomials: the S-polynomial reduces to zero
         if (L.every((x, k) => x === f[0].e[k] + g[0].e[k]))
             continue;
-        const s = mpoly_1.mpSub(mpoly_1.mpMulTerm(f, defs_1.Constants.one, L.map((x, k) => x - f[0].e[k])), mpoly_1.mpMulTerm(g, defs_1.Constants.one, L.map((x, k) => x - g[0].e[k])), ord);
-        const r = mpoly_1.mpReduce(s, G, ord);
+        // chain criterion: lt(G[k]) divides L and the pairs of k with i and j
+        // are done, then S(i,j) reduces to zero
+        if (G.some((h, k) => k !== i && k !== j && mpoly_1.divides(h[0].e, L) && done.has(key(i, k)) && done.has(key(j, k)))) {
+            continue;
+        }
+        const d = gcd(f[0].c.a, g[0].c.a);
+        const s = mpoly_1.mpSub(scale(f, g[0].c.a.divide(d), L.map((x, k) => x - f[0].e[k])), scale(g, f[0].c.a.divide(d), L.map((x, k) => x - g[0].e[k])), ord);
+        const r = reduce(s, G, ord);
         if (r.length) {
-            G.push(mpoly_1.monic(r));
-            for (let k = 0; k < G.length - 1; k++)
-                pairs.push([k, G.length - 1]);
+            G.push(primitive(r));
+            sugar.push(pairSugar);
+            addPairs(G.length - 1);
         }
     }
     // minimal: drop g when another leading monomial divides lt(g); of equal
@@ -89,11 +122,68 @@ function groebner(F, ord) {
         (ord(h[0].e, g[0].e) !== 0 || j < i)));
     // reduced: the leading terms stay, no other term is divisible by one
     return minimal
-        .map((g) => [
-        g[0],
-        ...mpoly_1.mpReduce(g.slice(1), minimal.filter((h) => h !== g), ord),
-    ])
-        .sort((a, b) => ord(b[0].e, a[0].e))
-        .map(mpoly_1.mpPrimitive);
+        .map((g) => primitive(reduce(g, minimal.filter((h) => h !== g), ord, 1)))
+        .sort((a, b) => ord(b[0].e, a[0].e));
 }
 exports.groebner = groebner;
+// Euclid with the native remainder; bigInt.gcd is binary and took most of
+// the time on the long coefficients of lex bases
+function gcd(a, b) {
+    a = a.abs();
+    b = b.abs();
+    while (!b.isZero()) {
+        [a, b] = [b, a.mod(b)];
+    }
+    return a;
+}
+// k*x^e*p with an integer k
+const scale = (p, k, e) => p.map((t) => ({ e: e ? t.e.map((x, i) => x + e[i]) : t.e, c: new defs_1.Num(t.c.a.multiply(k)) }));
+// integer coefficients without common factor, positive leading coefficient
+function primitive(p) {
+    let g = big_integer_1.default.zero;
+    for (const t of p) {
+        g = gcd(g, t.c.a);
+        if (g.isUnit()) {
+            break;
+        }
+    }
+    if (p[0].c.a.isNegative()) {
+        g = g.negate();
+    }
+    return g.isUnit() && g.isPositive() ? p : p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(g)) }));
+}
+// A multiple of the remainder of f modulo G, integers only: a term c x^e
+// with lt(g) = b x^m dividing it goes by (b/d) p - (c/d) x^(e-m) g,
+// d = gcd(b, c); the first head terms of f stay as they are.
+function reduce(f, G, ord, head = 0) {
+    let r = f.slice(0, head);
+    let p = f.slice(head);
+    while (p.length) {
+        run_1.check_esc_flag(); // nothing here goes through Eval
+        const t = p[0];
+        const g = G.find((h) => mpoly_1.divides(h[0].e, t.e));
+        if (!g) {
+            r.push(t);
+            p = p.slice(1);
+            continue;
+        }
+        const d = gcd(t.c.a, g[0].c.a);
+        const a = g[0].c.a.divide(d);
+        p = mpoly_1.mpSub(scale(p, a), scale(g, t.c.a.divide(d), t.e.map((x, i) => x - g[0].e[i])), ord);
+        if (!a.equals(1)) {
+            r = scale(r, a);
+        }
+        // the common content of r and p, so that the numbers stay small
+        let c = big_integer_1.default.zero;
+        for (const u of r.concat(p)) {
+            c = gcd(c, u.c.a);
+            if (c.isUnit()) {
+                break;
+            }
+        }
+        if (!c.isZero() && !c.isUnit()) {
+            [r, p] = [r, p].map((q) => q.map((u) => ({ e: u.e, c: new defs_1.Num(u.c.a.divide(c)) })));
+        }
+    }
+    return r;
+}

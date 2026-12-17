@@ -78,7 +78,32 @@ function fromMPoly(p, vars) {
     return p.reduce((sum, t) => add_1.add(sum, t.e.reduce((m, x, i) => multiply_1.multiply(m, power_1.power(vars[i], bignum_1.integer(x))), t.c)), defs_1.Constants.zero);
 }
 exports.fromMPoly = fromMPoly;
-const mpSub = (p, q, ord) => mpNormalize(p.concat(q.map((t) => ({ e: t.e, c: qmul_1.qmul(t.c, defs_1.Constants.negOne) }))), ord);
+// p - q by merging the two sorted lists
+function mpSub(p, q, ord) {
+    const out = [];
+    let i = 0;
+    let j = 0;
+    while (i < p.length || j < q.length) {
+        const c = i === p.length ? -1 : j === q.length ? 1 : ord(p[i].e, q[j].e);
+        if (c > 0) {
+            out.push(p[i++]);
+        }
+        else if (c < 0) {
+            out.push({ e: q[j].e, c: new defs_1.Num(q[j++].c.a.negate(), q[j - 1].c.b) });
+        }
+        else {
+            const [a, b] = [p[i++].c, q[j++].c];
+            // integers (groebner works fraction-free): no gcd needed
+            const d = a.b.isUnit() && b.b.isUnit()
+                ? new defs_1.Num(a.a.subtract(b.a))
+                : qadd_1.qadd(a, new defs_1.Num(b.a.negate(), b.b));
+            if (!d.a.isZero()) {
+                out.push({ e: p[i - 1].e, c: d });
+            }
+        }
+    }
+    return out;
+}
 exports.mpSub = mpSub;
 // c*x^e*p; a monomial order is kept by multiplication
 const mpMulTerm = (p, c, e) => p.map((t) => ({ e: t.e.map((x, i) => x + e[i]), c: qmul_1.qmul(t.c, c) }));
@@ -98,7 +123,7 @@ function mpReduce(f, G, ord) {
         const g = G.find((g) => exports.divides(g[0].e, t.e));
         if (g) {
             const q = qdiv_1.qdiv(t.c, g[0].c);
-            p = exports.mpSub(p, exports.mpMulTerm(g, q, t.e.map((x, i) => x - g[0].e[i])), ord);
+            p = mpSub(p, exports.mpMulTerm(g, q, t.e.map((x, i) => x - g[0].e[i])), ord);
         }
         else {
             r.push(t);

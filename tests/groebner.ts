@@ -67,3 +67,18 @@ run_test([
   'groebner([x*y],[x,x])',
   'Stop: groebner: variables must be distinct symbols',
 ]);
+
+// larger systems: the pair of least lcm first and Buchberger's chain
+// criterion. Katsura-5 in lex ran into the time limit; its basis is
+// x-p1(u), ..., t-p4(u) and a polynomial of degree 16 in u with
+// coefficients of up to 77 digits, the last one compared with SymPy's.
+run_test([
+  'G=groebner([x+2*y+2*z+2*t+2*u-1,x^2+2*y^2+2*z^2+2*t^2+2*u^2-x,2*x*y+2*y*z+2*z*t+2*t*u-y,y^2+2*x*z+2*y*t+2*z*u-z,2*y*z+2*x*t+2*y*u-t],[x,y,z,t,u])',
+  '',
+
+  'dim(G)',
+  '5',
+
+  'G[5]-(140091030503424*u^16-160104034861056*u^15+63230675189760*u^14-5440199491584*u^13-3420375588864*u^12+1176521826304*u^11-100107248640*u^10-23813057024*u^9+6674207680*u^8-318548480*u^7-95473904*u^6+13393680*u^5+334100*u^4-123848*u^3+847*u^2+327*u)',
+  '0',
+]);

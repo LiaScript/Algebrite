@@ -4493,7 +4493,26 @@
         return p.reduce((sum, t) => add_1.add(sum, t.e.reduce((m, x, i) => multiply_1.multiply(m, power_1.power(vars[i], bignum_1.integer(x))), t.c)), defs_1.Constants.zero);
       }
       exports.fromMPoly = fromMPoly;
-      var mpSub = (p, q, ord) => mpNormalize(p.concat(q.map((t) => ({ e: t.e, c: qmul_1.qmul(t.c, defs_1.Constants.negOne) }))), ord);
+      function mpSub(p, q, ord) {
+        const out = [];
+        let i = 0;
+        let j = 0;
+        while (i < p.length || j < q.length) {
+          const c = i === p.length ? -1 : j === q.length ? 1 : ord(p[i].e, q[j].e);
+          if (c > 0) {
+            out.push(p[i++]);
+          } else if (c < 0) {
+            out.push({ e: q[j].e, c: new defs_1.Num(q[j++].c.a.negate(), q[j - 1].c.b) });
+          } else {
+            const [a, b] = [p[i++].c, q[j++].c];
+            const d = a.b.isUnit() && b.b.isUnit() ? new defs_1.Num(a.a.subtract(b.a)) : qadd_1.qadd(a, new defs_1.Num(b.a.negate(), b.b));
+            if (!d.a.isZero()) {
+              out.push({ e: p[i - 1].e, c: d });
+            }
+          }
+        }
+        return out;
+      }
       exports.mpSub = mpSub;
       var mpMulTerm = (p, c, e) => p.map((t) => ({ e: t.e.map((x, i) => x + e[i]), c: qmul_1.qmul(t.c, c) }));
       exports.mpMulTerm = mpMulTerm;
@@ -4510,7 +4529,7 @@
           const g = G.find((g2) => exports.divides(g2[0].e, t.e));
           if (g) {
             const q = qdiv_1.qdiv(t.c, g[0].c);
-            p = exports.mpSub(p, exports.mpMulTerm(g, q, t.e.map((x, i) => x - g[0].e[i])), ord);
+            p = mpSub(p, exports.mpMulTerm(g, q, t.e.map((x, i) => x - g[0].e[i])), ord);
           } else {
             r.push(t);
             p = p.slice(1);
@@ -22533,9 +22552,13 @@ FACTOR=${p8}`);
   var require_groebner = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/groebner.js"(exports) {
       "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.groebner = exports.Eval_groebner = void 0;
       var defs_1 = require_defs();
+      var big_integer_1 = __importDefault(require_BigInteger());
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var eval_1 = require_eval();
@@ -22567,33 +22590,103 @@ FACTOR=${p8}`);
       }
       exports.Eval_groebner = Eval_groebner;
       function groebner(F, ord) {
-        const G = F.filter((p) => p.length).map(mpoly_1.monic);
+        const G = F.filter((p) => p.length).map((p) => primitive(mpoly_1.mpPrimitive(p)));
+        const lcm = (i, j) => G[i][0].e.map((x, k) => Math.max(x, G[j][0].e[k]));
+        const degree = (e) => e.reduce((s, x) => s + x, 0);
+        const sugar = G.map((g) => Math.max(...g.map((t) => degree(t.e))));
         const pairs = [];
-        G.forEach((_, j) => {
-          for (let i = 0; i < j; i++)
-            pairs.push([i, j]);
-        });
+        const done = new Set();
+        const key = (i, j) => i < j ? i + "," + j : j + "," + i;
+        const addPairs = (j) => {
+          for (let i = 0; i < j; i++) {
+            const L = lcm(i, j);
+            const s = Math.max(...[i, j].map((k) => sugar[k] + degree(L) - degree(G[k][0].e)));
+            pairs.push({ i, j, L, s });
+          }
+        };
+        G.forEach((_, j) => addPairs(j));
         while (pairs.length) {
-          const [i, j] = pairs.shift();
+          let best = 0;
+          pairs.forEach((p, n) => {
+            const d2 = p.s - pairs[best].s;
+            if (d2 < 0 || d2 === 0 && ord(p.L, pairs[best].L) < 0) {
+              best = n;
+            }
+          });
+          const { i, j, L, s: pairSugar } = pairs.splice(best, 1)[0];
+          done.add(key(i, j));
           const [f, g] = [G[i], G[j]];
-          const L = f[0].e.map((x, k) => Math.max(x, g[0].e[k]));
           if (L.every((x, k) => x === f[0].e[k] + g[0].e[k]))
             continue;
-          const s = mpoly_1.mpSub(mpoly_1.mpMulTerm(f, defs_1.Constants.one, L.map((x, k) => x - f[0].e[k])), mpoly_1.mpMulTerm(g, defs_1.Constants.one, L.map((x, k) => x - g[0].e[k])), ord);
-          const r = mpoly_1.mpReduce(s, G, ord);
+          if (G.some((h, k) => k !== i && k !== j && mpoly_1.divides(h[0].e, L) && done.has(key(i, k)) && done.has(key(j, k)))) {
+            continue;
+          }
+          const d = gcd(f[0].c.a, g[0].c.a);
+          const s = mpoly_1.mpSub(scale(f, g[0].c.a.divide(d), L.map((x, k) => x - f[0].e[k])), scale(g, f[0].c.a.divide(d), L.map((x, k) => x - g[0].e[k])), ord);
+          const r = reduce(s, G, ord);
           if (r.length) {
-            G.push(mpoly_1.monic(r));
-            for (let k = 0; k < G.length - 1; k++)
-              pairs.push([k, G.length - 1]);
+            G.push(primitive(r));
+            sugar.push(pairSugar);
+            addPairs(G.length - 1);
           }
         }
         const minimal = G.filter((g, i) => !G.some((h, j) => j !== i && mpoly_1.divides(h[0].e, g[0].e) && (ord(h[0].e, g[0].e) !== 0 || j < i)));
-        return minimal.map((g) => [
-          g[0],
-          ...mpoly_1.mpReduce(g.slice(1), minimal.filter((h) => h !== g), ord)
-        ]).sort((a, b) => ord(b[0].e, a[0].e)).map(mpoly_1.mpPrimitive);
+        return minimal.map((g) => primitive(reduce(g, minimal.filter((h) => h !== g), ord, 1))).sort((a, b) => ord(b[0].e, a[0].e));
       }
       exports.groebner = groebner;
+      function gcd(a, b) {
+        a = a.abs();
+        b = b.abs();
+        while (!b.isZero()) {
+          [a, b] = [b, a.mod(b)];
+        }
+        return a;
+      }
+      var scale = (p, k, e) => p.map((t) => ({ e: e ? t.e.map((x, i) => x + e[i]) : t.e, c: new defs_1.Num(t.c.a.multiply(k)) }));
+      function primitive(p) {
+        let g = big_integer_1.default.zero;
+        for (const t of p) {
+          g = gcd(g, t.c.a);
+          if (g.isUnit()) {
+            break;
+          }
+        }
+        if (p[0].c.a.isNegative()) {
+          g = g.negate();
+        }
+        return g.isUnit() && g.isPositive() ? p : p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(g)) }));
+      }
+      function reduce(f, G, ord, head = 0) {
+        let r = f.slice(0, head);
+        let p = f.slice(head);
+        while (p.length) {
+          run_1.check_esc_flag();
+          const t = p[0];
+          const g = G.find((h) => mpoly_1.divides(h[0].e, t.e));
+          if (!g) {
+            r.push(t);
+            p = p.slice(1);
+            continue;
+          }
+          const d = gcd(t.c.a, g[0].c.a);
+          const a = g[0].c.a.divide(d);
+          p = mpoly_1.mpSub(scale(p, a), scale(g, t.c.a.divide(d), t.e.map((x, i) => x - g[0].e[i])), ord);
+          if (!a.equals(1)) {
+            r = scale(r, a);
+          }
+          let c = big_integer_1.default.zero;
+          for (const u of r.concat(p)) {
+            c = gcd(c, u.c.a);
+            if (c.isUnit()) {
+              break;
+            }
+          }
+          if (!c.isZero() && !c.isUnit()) {
+            [r, p] = [r, p].map((q) => q.map((u) => ({ e: u.e, c: new defs_1.Num(u.c.a.divide(c)) })));
+          }
+        }
+        return r;
+      }
     }
   });
 

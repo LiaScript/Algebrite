@@ -112,11 +112,31 @@ export function fromMPoly(p: MPoly, vars: U[]): U {
   );
 }
 
-export const mpSub = (p: MPoly, q: MPoly, ord: Order) =>
-  mpNormalize(
-    p.concat(q.map((t) => ({ e: t.e, c: qmul(t.c, Constants.negOne) }))),
-    ord
-  );
+// p - q by merging the two sorted lists
+export function mpSub(p: MPoly, q: MPoly, ord: Order): MPoly {
+  const out: MPoly = [];
+  let i = 0;
+  let j = 0;
+  while (i < p.length || j < q.length) {
+    const c = i === p.length ? -1 : j === q.length ? 1 : ord(p[i].e, q[j].e);
+    if (c > 0) {
+      out.push(p[i++]);
+    } else if (c < 0) {
+      out.push({ e: q[j].e, c: new Num(q[j++].c.a.negate(), q[j - 1].c.b) });
+    } else {
+      const [a, b] = [p[i++].c, q[j++].c];
+      // integers (groebner works fraction-free): no gcd needed
+      const d =
+        a.b.isUnit() && b.b.isUnit()
+          ? new Num(a.a.subtract(b.a))
+          : (qadd(a, new Num(b.a.negate(), b.b)) as Num);
+      if (!d.a.isZero()) {
+        out.push({ e: p[i - 1].e, c: d });
+      }
+    }
+  }
+  return out;
+}
 
 // c*x^e*p; a monomial order is kept by multiplication
 export const mpMulTerm = (p: MPoly, c: Num, e: Monomial): MPoly =>
