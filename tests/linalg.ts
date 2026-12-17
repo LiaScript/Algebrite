@@ -113,6 +113,10 @@ run_test([
   'exp([[3,-1],[1,1]])',
   '[[2*exp(2),-exp(2)],[exp(2),0]]',
 
+  // complex eigenvalues +-i: the rotation by 1, exp(A*t) solves x'=y, y'=-x
+  'exp([[0,1],[-1,0]])',
+  '[[cos(1),sin(1)],[-sin(1),cos(1)]]',
+
   // [[cosh(1),sinh(1)],[sinh(1),cosh(1)]]
   'float(exp([[0,1],[1,0]]))',
   '[[1.543081...,1.175201...],[1.175201...,1.543081...]]',

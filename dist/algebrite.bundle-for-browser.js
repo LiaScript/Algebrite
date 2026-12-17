@@ -5191,7 +5191,7 @@
           }
           return result2;
         }
-        if (is_1.iscomplexnumber(exponent) && !defs_1.defs.evaluatingPolar && (defs_1.isdouble(base) && base.d > 0 || base === symbol_1.symbol(defs_1.E) && is_1.iscomplexnumberdouble(exponent))) {
+        if (!defs_1.defs.evaluatingPolar && (defs_1.isdouble(base) && base.d > 0 && is_1.iscomplexnumber(exponent) || base === symbol_1.symbol(defs_1.E) && isComplex(exponent))) {
           const y = multiply_1.multiply(imag_1.imag(exponent), defs_1.isdouble(base) ? bignum_1.double(Math.log(base.d)) : defs_1.Constants.one);
           return multiply_1.multiply(power(base, real_1.real(exponent)), add_1.add(cos_1.cosine(y), multiply_1.multiply(defs_1.Constants.imaginaryunit, sin_1.sine(y))));
         }
@@ -5439,10 +5439,10 @@
         }
         return result;
       }
+      var isImaginary = (p) => misc_1.equal(p, defs_1.Constants.imaginaryunit) || defs_1.ismultiply(p) && misc_1.length(p) === 3 && defs_1.isNumericAtom(defs_1.cadr(p)) && misc_1.equal(defs_1.caddr(p), defs_1.Constants.imaginaryunit);
+      var isComplex = (p) => isImaginary(p) || defs_1.isadd(p) && misc_1.length(p) === 3 && defs_1.isNumericAtom(defs_1.cadr(p)) && isImaginary(defs_1.caddr(p));
       function powerOfComplexExponent(base, exponent) {
         const i = defs_1.Constants.imaginaryunit;
-        const isImaginary = (p) => misc_1.equal(p, i) || defs_1.ismultiply(p) && misc_1.length(p) === 3 && defs_1.isNumericAtom(defs_1.cadr(p)) && misc_1.equal(defs_1.caddr(p), i);
-        const isComplex = (p) => isImaginary(p) || defs_1.isadd(p) && misc_1.length(p) === 3 && defs_1.isNumericAtom(defs_1.cadr(p)) && isImaginary(defs_1.caddr(p));
         if (!isComplex(exponent) || !(defs_1.isNumericAtom(base) || isComplex(base))) {
           return void 0;
         }

@@ -147,13 +147,14 @@ function yypower(base: U, exponent: U): U {
     return result;
   }
 
-  // positive float (or e) to a complex power with floats:
-  // b^(x+iy) = b^x (cos(y log b) + i sin(y log b))
+  // positive float, or e, to a complex power:
+  // b^(x+iy) = b^x (cos(y log b) + i sin(y log b)). For e also exactly, as
+  // exp(i*pi/2) = i: exp(-i) = 1/exp(i) must have one form, or rationalize
+  // turns the two into each other without end.
   if (
-    iscomplexnumber(exponent) &&
     !defs.evaluatingPolar &&
-    ((isdouble(base) && base.d > 0) ||
-      (base === symbol(E) && iscomplexnumberdouble(exponent)))
+    ((isdouble(base) && base.d > 0 && iscomplexnumber(exponent)) ||
+      (base === symbol(E) && isComplex(exponent)))
   ) {
     const y = multiply(
       imag(exponent),
@@ -590,19 +591,21 @@ function yypower(base: U, exponent: U): U {
   return result;
 }
 
+// a*i or a+b*i with numbers a, b: stricter than isimaginarynumber, which
+// takes a*b^(-1/2) as well
+const isImaginary = (p: U) =>
+  equal(p, Constants.imaginaryunit) ||
+  (ismultiply(p) && length(p) === 3 && isNumericAtom(cadr(p)) && equal(caddr(p), Constants.imaginaryunit));
+const isComplex = (p: U) =>
+  isImaginary(p) ||
+  (isadd(p) && length(p) === 3 && isNumericAtom(cadr(p)) && isImaginary(caddr(p)));
+
 // z^w = exp(w*log(z)), principal branch, for a number z and a complex
 // number w = u+i*v with v != 0. Exact for z = -1, i, -i, where log(z) is
 // i*pi, i*pi/2, -i*pi/2: i^i = exp(-pi/2). Any other base (2^i, (1+i)^i)
 // stays as it is and gets its value in float mode.
 function powerOfComplexExponent(base: U, exponent: U): U | undefined {
   const i = Constants.imaginaryunit;
-  // stricter than isimaginarynumber, which takes a*b^(-1/2) as well
-  const isImaginary = (p: U) =>
-    equal(p, i) ||
-    (ismultiply(p) && length(p) === 3 && isNumericAtom(cadr(p)) && equal(caddr(p), i));
-  const isComplex = (p: U) =>
-    isImaginary(p) ||
-    (isadd(p) && length(p) === 3 && isNumericAtom(cadr(p)) && isImaginary(caddr(p)));
   if (!isComplex(exponent) || !(isNumericAtom(base) || isComplex(base))) {
     return undefined;
   }

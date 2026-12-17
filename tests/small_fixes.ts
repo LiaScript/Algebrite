@@ -343,6 +343,24 @@ run_test([
 
   'exp(i)',
   'cos(1)+i*sin(1)',
+
+  // every exact complex exponent the same way, exp(-i) = 1/exp(i)
+  'exp(-i)',
+  'cos(1)-i*sin(1)',
+
+  'exp(2*i)',
+  'cos(2)+i*sin(2)',
+
+  'exp(1+i)',
+  'e*cos(1)+i*e*sin(1)',
+
+  'simplify(exp(i)*exp(-i))',
+  '1',
+
+  // used to run into the time limit: rationalize turned exp(-i) and
+  // 1/(cos(1)+i*sin(1)) into each other
+  'simplify(cos(1)+exp(-i))',
+  '2*cos(1)-i*sin(1)',
 ]);
 
 // 3. float(x,n) for the special functions -------------------------------------
