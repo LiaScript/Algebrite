@@ -21817,6 +21817,8 @@ FACTOR=${p8}`);
         const v = vars[vars.length - 1];
         const rest = vars.slice(0, -1);
         const partials = rest.length === 0 ? [[]] : solvePolySystem(eliminate(eqs, v), rest);
+        const elim = pivotFor(eqs, v);
+        const leading = elim === void 0 ? void 0 : coeff_1.coeff(elim, v).slice(-1)[0];
         const rows = [];
         for (const partial of partials) {
           const sub = eqs.map((e) => eval_1.Eval(rest.reduce((acc, w, i) => subst_1.subst(acc, w, partial[i]), e)));
@@ -21827,8 +21829,15 @@ FACTOR=${p8}`);
             }
             continue;
           }
+          if (rest.length && leading && defs_1.isNumericAtom(leading) && !is_1.isZeroAtomOrTensor(leading)) {
+            const only = roots_1.rootsList(sub[eqs.indexOf(elim)], v);
+            if (only.length === 1) {
+              rows.push([...partial, only[0]]);
+              continue;
+            }
+          }
           for (const r of roots_1.rootsList(pivot, v)) {
-            if (sub.every((e) => vanishes(eval_1.Eval(subst_1.subst(e, v, r))))) {
+            if (sub.every((e) => e === pivot || vanishes(eval_1.Eval(subst_1.subst(e, v, r))))) {
               rows.push([...partial, r]);
             }
           }

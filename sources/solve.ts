@@ -5,6 +5,7 @@ import {
   car,
   Constants,
   iscons,
+  isNumericAtom,
   issymbol,
   istensor,
   NIL,
@@ -239,6 +240,8 @@ function solvePolySystem(eqs: U[], vars: U[]): U[][] {
   const v = vars[vars.length - 1];
   const rest = vars.slice(0, -1);
   const partials = rest.length === 0 ? [[]] : solvePolySystem(eliminate(eqs, v), rest);
+  const elim = pivotFor(eqs, v);
+  const leading = elim === undefined ? undefined : coeff(elim, v).slice(-1)[0];
   const rows: U[][] = [];
   for (const partial of partials) {
     const sub = eqs.map((e) =>
@@ -251,8 +254,21 @@ function solvePolySystem(eqs: U[], vars: U[]): U[][] {
       }
       continue;
     }
+    // The resultants of elim vanish at partial and elim keeps its degree in v
+    // there (number as leading coefficient): elim shares a root with every
+    // other equation, so a single root is a solution without a back check.
+    // That check fails for nested radicals of negative numbers, which
+    // neither simplify nor the certified (real) digits can bring to 0.
+    if (rest.length && leading && isNumericAtom(leading) && !isZeroAtomOrTensor(leading)) {
+      const only = rootsList(sub[eqs.indexOf(elim!)], v);
+      if (only.length === 1) {
+        rows.push([...partial, only[0]]);
+        continue;
+      }
+    }
+    // the roots of pivot need no check against pivot itself
     for (const r of rootsList(pivot, v)) {
-      if (sub.every((e) => vanishes(Eval(subst(e, v, r))))) {
+      if (sub.every((e) => e === pivot || vanishes(Eval(subst(e, v, r))))) {
         rows.push([...partial, r]);
       }
     }
