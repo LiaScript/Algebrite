@@ -12,7 +12,7 @@ import { integer } from './bignum';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { is_square_matrix } from './tensor';
-import {symbol} from "../runtime/symbol";
+import { collectUserSymbols, symbol } from "../runtime/symbol";
 
 /* det =====================================================================
 
@@ -55,6 +55,17 @@ export function determinant(elements: readonly U[], n: number): U {
   // the permutation loop below would never terminate for n = 0
   if (n === 0) {
     return Constants.one;
+  }
+  // few symbols (Sylvester matrices, characteristic polynomials): the
+  // determinant is small and berkowitz polynomial; with many, as in a
+  // matrix of n^2 symbols, it has up to n! terms and the permutations
+  // are faster (measured: 4 symbols berkowitz wins, 6 it loses)
+  if (n >= 5) {
+    const syms: U[] = [];
+    elements.forEach((e) => collectUserSymbols(e, syms));
+    if (syms.length <= 4) {
+      return berkowitz(elements, n);
+    }
   }
   let q = 0;
   const a: number[] = [];
@@ -137,6 +148,39 @@ export function determinant(elements: readonly U[], n: number): U {
 //  out the columns below it.
 //
 //-----------------------------------------------------------------------------
+// Berkowitz: the characteristic polynomial det(l*I - A) = sum c_i l^(n-i)
+// from those of the trailing principal submatrices, det(A) = (-1)^n c_n.
+// Only + and *, O(n^4) instead of the n! permutations; Gaussian elimination
+// (Bareiss) would need exact division of symbolic entries.
+// A = [[a, R], [C, A1]]: c(A) = T c(A1) with the lower triangular Toeplitz
+// matrix T of the column 1, -a, -R C, -R A1 C, ..., -R A1^(s-1) C.
+function berkowitz(e: readonly U[], n: number): U {
+  const A = (i: number, j: number) => e[n * i + j];
+  const dot = (row: number, idx: number[], w: U[]) =>
+    idx.reduce((acc: U, col, m) => add(acc, multiply(A(row, col), w[m])), Constants.zero);
+  let v: U[] = [Constants.one, negate(A(n - 1, n - 1))];
+  for (let k = n - 2; k >= 0; k--) {
+    const idx = Array.from({ length: n - 1 - k }, (_, i) => k + 1 + i);
+    const s = idx.length;
+    const t: U[] = [Constants.one, negate(A(k, k))];
+    let w = idx.map((i) => A(i, k)); // A1^j C
+    for (let j = 0; j < s; j++) {
+      t.push(negate(dot(k, idx, w)));
+      if (j < s - 1) {
+        w = idx.map((r) => dot(r, idx, w));
+      }
+    }
+    v = Array.from({ length: s + 2 }, (_, i) => {
+      let sum: U = Constants.zero;
+      for (let j = Math.max(0, i - s - 1); j <= Math.min(i, s); j++) {
+        sum = add(sum, multiply(t[i - j], v[j]));
+      }
+      return sum;
+    });
+  }
+  return n % 2 === 0 ? v[n] : negate(v[n]);
+}
+
 function detg(p1:Tensor) {
   if (!is_square_matrix(p1)) {
     return makeList(symbol(DET), p1);

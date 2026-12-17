@@ -32,10 +32,10 @@ const subst_1 = require("./subst");
 //    degree, a linear system in its coefficients.
 // 3. z = b(x-1)*X(x)/c(x) * t(x)
 //
-// ponytail: the resultant is a Sylvester determinant expanded over all
-// permutations, hence MAX_SYLVESTER; its roots are searched up to
-// MAX_DISPERSION only. Subresultants and the rational root theorem would
-// lift both limits.
+// ponytail: the resultant is kept to Sylvester matrices of MAX_SYLVESTER
+// rows (its determinant is O(n^4) now, no example needed more so far); its
+// roots are searched up to MAX_DISPERSION only, the rational root theorem
+// would lift that limit.
 const MAX_SYLVESTER = 6;
 const MAX_DISPERSION = 100;
 const MAX_DEGREE = 20;

@@ -1806,6 +1806,13 @@
         if (n === 0) {
           return defs_1.Constants.one;
         }
+        if (n >= 5) {
+          const syms = [];
+          elements.forEach((e) => symbol_1.collectUserSymbols(e, syms));
+          if (syms.length <= 4) {
+            return berkowitz(elements, n);
+          }
+        }
         let q = 0;
         const a = [];
         for (let i = 0; i < n; i++) {
@@ -1856,6 +1863,31 @@
         return outerTemp;
       }
       exports.determinant = determinant;
+      function berkowitz(e, n) {
+        const A = (i, j) => e[n * i + j];
+        const dot = (row, idx, w) => idx.reduce((acc, col, m) => add_1.add(acc, multiply_1.multiply(A(row, col), w[m])), defs_1.Constants.zero);
+        let v = [defs_1.Constants.one, multiply_1.negate(A(n - 1, n - 1))];
+        for (let k = n - 2; k >= 0; k--) {
+          const idx = Array.from({ length: n - 1 - k }, (_, i) => k + 1 + i);
+          const s = idx.length;
+          const t = [defs_1.Constants.one, multiply_1.negate(A(k, k))];
+          let w = idx.map((i) => A(i, k));
+          for (let j = 0; j < s; j++) {
+            t.push(multiply_1.negate(dot(k, idx, w)));
+            if (j < s - 1) {
+              w = idx.map((r) => dot(r, idx, w));
+            }
+          }
+          v = Array.from({ length: s + 2 }, (_, i) => {
+            let sum = defs_1.Constants.zero;
+            for (let j = Math.max(0, i - s - 1); j <= Math.min(i, s); j++) {
+              sum = add_1.add(sum, multiply_1.multiply(t[i - j], v[j]));
+            }
+            return sum;
+          });
+        }
+        return n % 2 === 0 ? v[n] : multiply_1.negate(v[n]);
+      }
       function yydetg(p1) {
         const n = p1.tensor.dim[0];
         const elements = [...p1.tensor.elem];

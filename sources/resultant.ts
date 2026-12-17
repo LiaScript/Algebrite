@@ -35,8 +35,6 @@ export function Eval_resultant(p1: U) {
 
 // Determinant of the Sylvester matrix: deg g shifted rows of the
 // coefficients of f, then deg f shifted rows of those of g.
-// ponytail: determinant() expands over all permutations, O(n!) in
-// deg f + deg g; switch to Bareiss elimination if large degrees matter.
 export function resultant(f: U, g: U, x: U): U {
   if (isZeroAtomOrTensor(f) || isZeroAtomOrTensor(g)) {
     return Constants.zero;
