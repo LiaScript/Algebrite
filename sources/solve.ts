@@ -78,7 +78,7 @@ function solve(p1: U): U {
       vars === symbol(NIL)
         ? guess(subtract(Eval(cadr(eqsArg)), Eval(caddr(eqsArg))))
         : vars;
-    return solveInequality(eqsArg, x);
+    return solveInequality(eqsArg, x, integerOfFamily(p1, eqsArg));
   }
   // a list of inequalities in one variable: where all of them hold
   if (istensor(eqsArg) && eqsArg.elem.length > 0 && eqsArg.elem.every(isInequality)) {
@@ -87,7 +87,7 @@ function solve(p1: U): U {
       vars === symbol(NIL)
         ? guess(subtract(Eval(cadr(first)), Eval(caddr(first))))
         : vars;
-    return solveInequalities(eqsArg.elem, x);
+    return solveInequalities(eqsArg.elem, x, integerOfFamily(p1, eqsArg));
   }
   if (istensor(eqsArg) || istensor(vars)) {
     const one = istensor(eqsArg) ? undefined : equationToExpr(eqsArg);
@@ -112,16 +112,7 @@ function solve(p1: U): U {
   if (ispolyexpandedform(POLY1, X1)) {
     return keepAssumedRoots(roots(POLY1, X1), X1, 'solve');
   }
-  // solve(eq, x, n): n names the integer of a periodic solution family
-  const family = cadddr(p1) === symbol(NIL) ? undefined : Eval(cadddr(p1));
-  if (family !== undefined) {
-    if (!is_usr_symbol(family)) {
-      stop('solve: 3rd argument must be a symbol');
-    }
-    if (Find(POLY1, family)) {
-      stop(`solve: the parameter ${family} occurs in the equation`);
-    }
-  }
+  const family = integerOfFamily(p1, POLY1);
   const sols = tidySolutions(solveWithFamily(POLY1, X1, family), family);
   if (sols.length === 0) {
     stop('solve: no solution');
@@ -141,6 +132,21 @@ function isInequality(p: U): boolean {
 }
 
 // Variables in order of first appearance.
+// solve(eq, x, n): n names the integer of a periodic solution family
+function integerOfFamily(p1: U, E: U): U | undefined {
+  if (cadddr(p1) === symbol(NIL)) {
+    return undefined;
+  }
+  const n = Eval(cadddr(p1));
+  if (!is_usr_symbol(n)) {
+    stop('solve: 3rd argument must be a symbol');
+  }
+  if (Find(E, n)) {
+    stop(`solve: the parameter ${n} occurs in the equation`);
+  }
+  return n;
+}
+
 function freeSymbols(p: U): U[] {
   const acc: U[] = [];
   collectUserSymbols(p, acc);

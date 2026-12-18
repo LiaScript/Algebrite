@@ -1,6 +1,10 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.joinPieces = exports.solveInequalities = exports.solveInequality = void 0;
+const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -11,6 +15,7 @@ const derivative_1 = require("./derivative");
 const multiply_1 = require("./multiply");
 const simplify_1 = require("./simplify");
 const bignum_1 = require("./bignum");
+const cos_1 = require("./cos");
 const denominator_1 = require("./denominator");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
@@ -26,16 +31,20 @@ const subst_1 = require("./subst");
 // inequality is tested on each open piece and at each cut, and the true
 // pieces are joined. The answer is a comparison, and(...) of two, or(...)
 // of several pieces, 1 when it always holds and 0 when it never does.
-function solveInequality(rel, x) {
-    return solveInequalities([rel], x);
+//
+// With sin, cos or tan of x the line becomes a circle, see periodicPieces;
+// n names the integer of solve(lhs < rhs, x, n).
+function solveInequality(rel, x, n) {
+    return solveInequalities([rel], x, n);
 }
 exports.solveInequality = solveInequality;
 // Several relations: the pieces of the line where all of them hold.
-function solveInequalities(rels, x) {
-    const sides = rels.map((rel) => ({
-        op: defs_1.car(rel),
-        E: add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)))
-    }));
+function solveInequalities(rels, x, n) {
+    const sides = rels.map((rel) => {
+        const E = add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)));
+        // sin(x)^2+cos(x)^2 is a constant
+        return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
+    });
     if (sides.length === 1) {
         const linear = linearWithParameters(sides[0].op, sides[0].E, x);
         if (linear !== undefined) {
@@ -57,54 +66,71 @@ function solveInequalities(rels, x) {
         return defs_1.Constants.one;
     }
     if (active.some(({ E }) => hasTrig(E, x))) {
-        run_1.stop('solve: periodic inequalities are not supported');
+        return solvePeriodic(active, x, n);
     }
-    // per relation: the zeros of the numerator, and every other cut (poles and
-    // the ends of the real domain)
-    const cutSets = active.map(({ E }) => {
-        const R = rationalize_1.rationalize(E);
-        return {
-            zeros: realRoots(numerator_1.numerator(R), x),
-            others: [denominator_1.denominator(R), ...domainArgs(E, x)].reduce((acc, p) => acc.concat(realRoots(p, x)), [])
-        };
-    });
+    const cutSets = active.map(({ E }) => cutsOnLine(E, x));
+    const pts = sortedCuts(cutSets);
+    return joinPieces(x, pts, segmentsOfLine(pts, holdsFor(active, cutSets, x)));
+}
+exports.solveInequalities = solveInequalities;
+// the zeros of the numerator of E, and every other cut (poles and the ends
+// of the real domain)
+function cutsOnLine(E, x) {
+    const R = rationalize_1.rationalize(E);
+    return {
+        zeros: realRoots(numerator_1.numerator(R), x),
+        others: [denominator_1.denominator(R), ...domainArgs(E, x)].reduce((acc, p) => acc.concat(realRoots(p, x)), [])
+    };
+}
+function sortedCuts(cutSets) {
     const cuts = cutSets
         .reduce((acc, c) => acc.concat(c.zeros, c.others), [])
         .concat([defs_1.Constants.zero]);
-    const isAmong = (v, list) => list.some((q) => Math.abs(toNumber(q) - toNumber(v)) <= 1e-12 * Math.max(1, Math.abs(toNumber(v))));
-    const pts = cuts
+    return cuts
         .filter((p, i) => cuts.findIndex((q) => toNumber(q) === toNumber(p)) === i)
         .sort((a, b) => toNumber(a) - toNumber(b));
-    const n = pts.length;
-    // segments alternate: interval before pts[0], pts[0], interval, ..., after
-    let parametric = false;
-    const holdsAt = (v) => {
+}
+function isAmong(v, list) {
+    return list.some((q) => Math.abs(toNumber(q) - toNumber(v)) <= 1e-12 * Math.max(1, Math.abs(toNumber(v))));
+}
+// do all relations, and the assumptions about x, hold at v?
+function holdsFor(active, cutSets, x, assumed = true) {
+    return (v) => {
+        let parametric = false;
+        let result;
         try {
-            if (assume_1.violatesAssumptions(v, x)) {
-                return false;
-            }
-            return active.every(({ op, E }, i) => {
-                // at a zero of E the value is exactly 0, whatever rounding says
-                // about 3^x - 7^15 there: only <= and >= hold
-                if (isAmong(v, cutSets[i].zeros) && !isAmong(v, cutSets[i].others)) {
-                    return op === symbol_1.symbol(defs_1.TESTLE) || op === symbol_1.symbol(defs_1.TESTGE);
-                }
-                const value = eval_1.Eval(subst_1.subst(E, x, v));
-                const f = float_1.zzfloat(value);
-                if (defs_1.isdouble(f) && !Number.isFinite(f.d)) {
-                    return false; // log(0) and the like
-                }
-                // symbols left over: the sign depends on a parameter
-                if (!isNumberLike(f)) {
-                    parametric = true;
-                }
-                return truth(op, value) === true;
-            });
+            result =
+                !(assumed && assume_1.violatesAssumptions(v, x)) &&
+                    active.every(({ op, E }, i) => {
+                        // at a zero of E the value is exactly 0, whatever rounding says
+                        // about 3^x - 7^15 there: only <= and >= hold
+                        if (isAmong(v, cutSets[i].zeros) && !isAmong(v, cutSets[i].others)) {
+                            return op === symbol_1.symbol(defs_1.TESTLE) || op === symbol_1.symbol(defs_1.TESTGE);
+                        }
+                        const value = eval_1.Eval(subst_1.subst(E, x, v));
+                        const f = float_1.zzfloat(value);
+                        if (defs_1.isdouble(f) && !Number.isFinite(f.d)) {
+                            return false; // log(0) and the like
+                        }
+                        // symbols left over: the sign depends on a parameter
+                        if (!isNumberLike(f)) {
+                            parametric = true;
+                        }
+                        return truth(op, value) === true;
+                    });
         }
         catch (e) {
-            return false; // a pole
+            result = false; // a pole
         }
+        if (parametric) {
+            run_1.stop('solve: inequalities with parameters are not supported');
+        }
+        return result;
     };
+}
+// segments alternate: interval before pts[0], pts[0], interval, ..., after
+function segmentsOfLine(pts, holdsAt) {
+    const n = pts.length;
     const segments = [];
     for (let i = 0; i <= n; i++) {
         const lo = i === 0 ? toNumber(pts[0]) - 1 : toNumber(pts[i - 1]);
@@ -114,12 +140,228 @@ function solveInequalities(rels, x) {
             segments.push(holdsAt(pts[i]));
         }
     }
-    if (parametric) {
-        run_1.stop('solve: inequalities with parameters are not supported');
-    }
-    return joinPieces(x, pts, segments);
+    return segments;
 }
-exports.solveInequalities = solveInequalities;
+// ------------------------------------------------------------- sin, cos, tan
+// Relations with sin, cos or tan of x. Alone they repeat with a period and
+// the answer is that of one period, or with n all of them. Together with
+// relations that bound x, or with a known sign of x, every piece in the
+// bounded range is listed.
+function solvePeriodic(active, x, n) {
+    let trig = active.filter(({ E }) => hasTrig(E, x));
+    const rest = active.filter((s) => !trig.includes(s));
+    const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
+    // always or never true: sin(x) < 2
+    const alone = trig.map((s) => periodicPieces([s], x, n));
+    if (alone.some((p) => p === defs_1.Constants.zero)) {
+        return defs_1.Constants.zero;
+    }
+    trig = trig.filter((_, i) => alone[i] !== defs_1.Constants.one);
+    if (trig.length === 0) {
+        return rest.length === 0
+            ? defs_1.Constants.one
+            : joinPieces(x, sortedCuts(restCuts), segmentsOfLine(sortedCuts(restCuts), holdsFor(rest, restCuts, x)));
+    }
+    let pts;
+    if (rest.length > 0) {
+        pts = sortedCuts(restCuts);
+        const segments = segmentsOfLine(pts, holdsFor(rest, restCuts, x));
+        if (!segments.some((s) => s)) {
+            return defs_1.Constants.zero;
+        }
+        if (segments[0] || segments[segments.length - 1]) {
+            run_1.stop('solve: infinitely many intervals, bound x on both sides');
+        }
+    }
+    else {
+        const sign = [1, -1].filter((v) => !assume_1.violatesAssumptions(bignum_1.double(v), x));
+        if (n !== undefined || sign.length !== 1) {
+            return trig.length === 1 ? alone[0] : periodicPieces(trig, x, n);
+        }
+        const P = commonPeriod(trig, x);
+        pts = sign[0] > 0 ? [defs_1.Constants.zero, P] : [multiply_1.negate(P), defs_1.Constants.zero];
+    }
+    const [lo, hi] = [toNumber(pts[0]), toNumber(pts[pts.length - 1])];
+    const trigCuts = trig.map(({ E }) => {
+        const c = cutFamilies(E, x);
+        return { zeros: inRange(c.zeros, lo, hi), others: inRange(c.others, lo, hi) };
+    });
+    const bounds = { zeros: [], others: pts };
+    const all = distinctCuts([bounds, ...trigCuts]);
+    const holds = holdsFor([...rest, ...trig], [...restCuts, ...trigCuts], x);
+    const inside = (v) => toNumber(v) >= lo && toNumber(v) <= hi && holds(v);
+    return joinPieces(x, all, segmentsOfLine(all, inside));
+}
+// The answer on the circle of one common period P: the true pieces, joined
+// across the end of the period, each moved to the copy whose middle is
+// closest to 0. With n the period is the smallest one of the answer and
+// n*P is added to every bound.
+function periodicPieces(active, x, n) {
+    let P = commonPeriod(active, x);
+    let period = toNumber(P);
+    // one copy more on each side, for isAmong at the ends of the period
+    const cutSets = active.map(({ E }) => {
+        const c = cutFamilies(E, x);
+        return { zeros: inRange(c.zeros, -period, period), others: inRange(c.others, -period, period) };
+    });
+    // a family in n has both signs: assumptions about x are left to the caller
+    const holds = holdsFor(active, cutSets, x, false);
+    let pts = distinctCuts(cutSets).filter((p) => toNumber(p) >= -period / 2 - 1e-9 && toNumber(p) < period / 2 - 1e-9);
+    if (pts.length === 0) {
+        return holdsBetween(holds, 0, period, x) ? defs_1.Constants.one : defs_1.Constants.zero;
+    }
+    // segments: pts[0], the interval after it, pts[1], ..., the last one
+    // reaches pts[0]+P
+    let segments = [];
+    pts.forEach((p, i) => {
+        const next = i + 1 < pts.length ? toNumber(pts[i + 1]) : toNumber(pts[0]) + period;
+        segments.push(holds(p), holdsBetween(holds, toNumber(p), next, x));
+    });
+    if (segments.every((s) => s)) {
+        return defs_1.Constants.one;
+    }
+    if (!segments.some((s) => s)) {
+        return defs_1.Constants.zero;
+    }
+    // cuts at which nothing changes
+    const idle = (i) => segments[2 * i] === segments[2 * i + 1] &&
+        segments[2 * i] === segments[(2 * i + segments.length - 1) % segments.length];
+    const keep = pts.map((_, i) => !idle(i));
+    segments = segments.filter((_, i) => keep[i >> 1]);
+    pts = pts.filter((_, i) => keep[i]);
+    if (n !== undefined) {
+        for (let k = pts.length; k > 1; k--) {
+            const step = pts.length / k;
+            const num = (i) => toNumber(pts[i % pts.length]) + (i >= pts.length ? period : 0);
+            if (Number.isInteger(step) &&
+                pts.every((_, i) => Math.abs(num(i + step) - num(i) - period / k) < 1e-9) &&
+                segments.every((s, i) => s === segments[(i + 2 * step) % segments.length])) {
+                pts = pts.slice(0, step);
+                segments = segments.slice(0, 2 * step);
+                P = multiply_1.divide(P, bignum_1.integer(k));
+                period /= k;
+                break;
+            }
+        }
+    }
+    // segment j on the line through two periods: piece() counts the interval
+    // below pts[0] as 0
+    const m = segments.length;
+    const twice = [...pts, ...pts.map((p) => add_1.add(p, P))];
+    const pieces = [];
+    for (let start = 0; start < m; start++) {
+        if (!segments[start] || segments[(start + m - 1) % m]) {
+            continue;
+        }
+        let end = start;
+        while (segments[(end + 1) % m]) {
+            end++;
+        }
+        const lo = toNumber(twice[start >> 1]);
+        const hi = toNumber(twice[(end + 1) >> 1]);
+        const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
+        const offset = multiply_1.multiply(P, n === undefined ? bignum_1.integer(shift) : add_1.add(bignum_1.integer(shift), n));
+        const moved = twice.map((p) => add_1.add(p, offset));
+        pieces.push({ at: lo + shift * period, condition: piece(x, moved, start + 1, end + 1) });
+    }
+    const sorted = pieces.sort((a, b) => a.at - b.at).map((p) => p.condition);
+    return sorted.length === 1 ? sorted[0] : list_1.makeList(symbol_1.symbol(defs_1.OR), ...sorted);
+}
+// The truth on an open interval between two cuts. It must be the same at
+// three points: a cut that solve did not find would give a wrong answer.
+function holdsBetween(holds, lo, hi, x) {
+    const [first, ...others] = [0.5, 0.137, 0.811].map((t) => holds(bignum_1.double(lo + t * (hi - lo))));
+    if (others.some((s) => s !== first)) {
+        run_1.stop('solve: cannot solve the inequality for ' + x);
+    }
+    return first;
+}
+// sorted, without the copies that differ by rounding only
+function distinctCuts(cutSets) {
+    return cutSets
+        .reduce((acc, c) => acc.concat(c.zeros, c.others), [])
+        .reduce((acc, p) => (isAmong(p, acc) ? acc : [...acc, p]), [])
+        .sort((a, b) => toNumber(a) - toNumber(b));
+}
+// The smallest common period of sin, cos (2*pi/c) and tan (pi/c) of c*x+d.
+function commonPeriod(active, x) {
+    const periods = [];
+    const collect = (p) => {
+        if (p === x) {
+            run_1.stop('solve: inequalities with x inside and outside of sin, cos, tan are not supported');
+        }
+        if (!defs_1.iscons(p) || !find_1.Find(p, x)) {
+            return;
+        }
+        if (!isTrig(p)) {
+            p.tail().forEach(collect);
+            return;
+        }
+        const c = derivative_1.derivative(defs_1.cadr(p), x);
+        const size = toNumber(c);
+        if (find_1.Find(c, x) || Number.isNaN(size)) {
+            run_1.stop(find_1.Find(c, x)
+                ? 'solve: periodic inequalities need sin, cos, tan of a linear argument'
+                : 'solve: inequalities with parameters are not supported');
+        }
+        const full = defs_1.car(p) === symbol_1.symbol(defs_1.TAN) ? symbol_1.symbol(defs_1.PI) : multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
+        periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
+    };
+    active.forEach(({ E }) => collect(E));
+    // lcm of the rationals a/b in lowest terms: lcm(a)/gcd(b)
+    const ratios = periods.map((p) => simplify_1.simplify(multiply_1.divide(p, periods[0])));
+    let [a, b] = [big_integer_1.default(1), big_integer_1.default(0)];
+    for (const q of ratios) {
+        if (!defs_1.isrational(q)) {
+            return run_1.stop('solve: the inequality has no period');
+        }
+        [a, b] = [big_integer_1.default.lcm(a, q.a), big_integer_1.default.gcd(b, q.b)];
+    }
+    return multiply_1.multiply(periods[0], bignum_1.rational(a, b));
+}
+// The cuts of E as families in an integer, every copy of them.
+function cutFamilies(E, x) {
+    const R = rationalize_1.rationalize(E);
+    const solved = (p) => periodicRoots(p, x);
+    const tans = [];
+    const collect = (p) => {
+        if (defs_1.iscons(p)) {
+            if (defs_1.car(p) === symbol_1.symbol(defs_1.TAN) && find_1.Find(p, x)) {
+                tans.push(cos_1.cosine(defs_1.cadr(p)));
+            }
+            p.tail().forEach(collect);
+        }
+    };
+    collect(E);
+    return {
+        zeros: solved(numerator_1.numerator(R)),
+        others: [denominator_1.denominator(R), ...tans, ...domainArgs(E, x)].reduce((acc, p) => acc.concat(solved(p)), [])
+    };
+}
+// a name nobody can type: the integer of the families inside this file
+const copies = () => symbol_1.usr_symbol('n of the period');
+function periodicRoots(p, x) {
+    return realRoots(p, x, (E) => solve_transcendental_1.solveWithFamily(E, x, copies()));
+}
+// the members of the families between lo and hi
+function inRange(families, lo, hi) {
+    const out = [];
+    for (const s of families) {
+        const n = copies();
+        const [start, step] = [eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero)), derivative_1.derivative(s, n)];
+        const [a, d] = [toNumber(start), Math.abs(toNumber(step))];
+        const [from, to] = [Math.ceil((lo - a) / d - 1e-9), Math.floor((hi - a) / d + 1e-9)];
+        if (!(to - from <= MAX_COPIES)) {
+            run_1.stop('solve: too many intervals');
+        }
+        const sign = toNumber(step) < 0 ? -1 : 1;
+        for (let k = from; k <= to; k++) {
+            out.push(add_1.add(start, multiply_1.multiply(bignum_1.integer(sign * k), step)));
+        }
+    }
+    return out;
+}
+const MAX_COPIES = 200;
 // The runs of true segments as conditions on x: even indices are the open
 // intervals (2*j is the one below pts[j]), odd indices 2*j+1 are pts[j].
 // One piece, or(...) of several, 1 for the whole line, 0 for nothing.
@@ -214,19 +456,20 @@ function toNumber(p) {
 }
 // The real roots of p in x as exact values; a root with other symbols in it
 // has no place on the line and stops.
-function realRoots(p, x) {
+function realRoots(p, x, solver = (E) => solve_transcendental_1.solveEquation(E, x)) {
     if (!find_1.Find(p, x)) {
         return [];
     }
     let sols;
     try {
-        sols = solve_transcendental_1.solveEquation(p, x);
+        sols = solver(p);
     }
     catch (e) {
         run_1.stop('solve: cannot solve the inequality for ' + x);
     }
     return sols.filter((s) => {
-        const f = float_1.zzfloat(s);
+        // the copy 0 stands for a family
+        const f = float_1.zzfloat(subst_1.subst(s, copies(), defs_1.Constants.zero));
         if (defs_1.isdouble(f)) {
             return true;
         }
@@ -241,14 +484,11 @@ function realRoots(p, x) {
 function isNumberLike(p) {
     return defs_1.isNumericAtom(p) || (defs_1.iscons(p) && p.tail().every(isNumberLike));
 }
+function isTrig(p) {
+    return [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f));
+}
 function hasTrig(p, x) {
-    if (!defs_1.iscons(p)) {
-        return false;
-    }
-    if ([defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f)) && find_1.Find(defs_1.cadr(p), x)) {
-        return true;
-    }
-    return p.tail().some((el) => hasTrig(el, x));
+    return (defs_1.iscons(p) && ((isTrig(p) && find_1.Find(defs_1.cadr(p), x)) || p.tail().some((el) => hasTrig(el, x))));
 }
 // arguments of log and of even radicals that contain x
 function domainArgs(p, x, acc = []) {

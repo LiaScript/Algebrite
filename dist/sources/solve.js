@@ -53,7 +53,7 @@ function solve(p1) {
         const x = vars === symbol_1.symbol(defs_1.NIL)
             ? guess_1.guess(add_1.subtract(eval_1.Eval(defs_1.cadr(eqsArg)), eval_1.Eval(defs_1.caddr(eqsArg))))
             : vars;
-        return solve_inequality_1.solveInequality(eqsArg, x);
+        return solve_inequality_1.solveInequality(eqsArg, x, integerOfFamily(p1, eqsArg));
     }
     // a list of inequalities in one variable: where all of them hold
     if (defs_1.istensor(eqsArg) && eqsArg.elem.length > 0 && eqsArg.elem.every(isInequality)) {
@@ -61,7 +61,7 @@ function solve(p1) {
         const x = vars === symbol_1.symbol(defs_1.NIL)
             ? guess_1.guess(add_1.subtract(eval_1.Eval(defs_1.cadr(first)), eval_1.Eval(defs_1.caddr(first))))
             : vars;
-        return solve_inequality_1.solveInequalities(eqsArg.elem, x);
+        return solve_inequality_1.solveInequalities(eqsArg.elem, x, integerOfFamily(p1, eqsArg));
     }
     if (defs_1.istensor(eqsArg) || defs_1.istensor(vars)) {
         const one = defs_1.istensor(eqsArg) ? undefined : roots_1.equationToExpr(eqsArg);
@@ -81,16 +81,7 @@ function solve(p1) {
     if (is_1.ispolyexpandedform(POLY1, X1)) {
         return roots_1.keepAssumedRoots(roots_1.roots(POLY1, X1), X1, 'solve');
     }
-    // solve(eq, x, n): n names the integer of a periodic solution family
-    const family = defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? undefined : eval_1.Eval(defs_1.cadddr(p1));
-    if (family !== undefined) {
-        if (!symbol_1.is_usr_symbol(family)) {
-            run_1.stop('solve: 3rd argument must be a symbol');
-        }
-        if (find_1.Find(POLY1, family)) {
-            run_1.stop(`solve: the parameter ${family} occurs in the equation`);
-        }
-    }
+    const family = integerOfFamily(p1, POLY1);
     const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);
     if (sols.length === 0) {
         run_1.stop('solve: no solution');
@@ -102,6 +93,20 @@ function isInequality(p) {
         [defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE].some((op) => defs_1.car(p) === symbol_1.symbol(op)));
 }
 // Variables in order of first appearance.
+// solve(eq, x, n): n names the integer of a periodic solution family
+function integerOfFamily(p1, E) {
+    if (defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL)) {
+        return undefined;
+    }
+    const n = eval_1.Eval(defs_1.cadddr(p1));
+    if (!symbol_1.is_usr_symbol(n)) {
+        run_1.stop('solve: 3rd argument must be a symbol');
+    }
+    if (find_1.Find(E, n)) {
+        run_1.stop(`solve: the parameter ${n} occurs in the equation`);
+    }
+    return n;
+}
 function freeSymbols(p) {
     const acc = [];
     symbol_1.collectUserSymbols(p, acc);

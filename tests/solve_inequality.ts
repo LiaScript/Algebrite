@@ -149,7 +149,7 @@ run_test([
   'Stop: solve: inequalities with parameters are not supported',
 
   'solve(sin(x)>0,x)',
-  'Stop: solve: periodic inequalities are not supported',
+  'and(x>0,x<pi)',
 
   // with other functions
   'solve(d(x^3-3*x,x)>0,x)',
@@ -238,4 +238,124 @@ run_test([
 
   'forget(a)',
   '',
+]);
+
+// sin, cos and tan. Every answer was compared with the inequality itself at
+// some thousand points.
+run_test([
+  // the pieces of one period, with n all of them
+  'solve(sin(x)>1/2,x)',
+  'and(x>1/6*pi,x<5/6*pi)',
+
+  'solve(sin(x)>1/2,x,n)',
+  'and(x>1/6*pi+2*n*pi,x<5/6*pi+2*n*pi)',
+
+  // across the end of the period
+  'solve(sin(x)<=1/2,x,n)',
+  'and(x>=-7/6*pi+2*n*pi,x<=1/6*pi+2*n*pi)',
+
+  'solve(cos(x)<0,x)',
+  'and(x>1/2*pi,x<3/2*pi)',
+
+  // pi/2 is a pole, no zero
+  'solve(tan(x)>1,x,n)',
+  'and(x>1/4*pi+n*pi,x<1/2*pi+n*pi)',
+
+  'solve(tan(x)<=0,x)',
+  'and(x>-1/2*pi,x<=0)',
+
+  // always, never, one point, all but one point
+  'solve(sin(x)<2,x)',
+  '1',
+
+  'solve(sin(x)<=1,x,n)',
+  '1',
+
+  'solve(sin(x)>1,x)',
+  '0',
+
+  'solve(sin(x)^2+cos(x)^2>0,x)',
+  '1',
+
+  'solve(sin(x)>=1,x,n)',
+  'x==1/2*pi+2*n*pi',
+
+  'solve(sin(x)<1,x)',
+  'and(x>-3/2*pi,x<1/2*pi)',
+
+  // linear arguments, periods pi and 2
+  'solve(sin(2*x+1)>1/2,x,n)',
+  'and(x>-1/2+1/12*pi+n*pi,x<-1/2+5/12*pi+n*pi)',
+
+  'solve(sin(pi*x)>0,x,n)',
+  'and(x>2*n,x<1+2*n)',
+
+  // the two pieces of one period are pi apart: one family
+  'solve(sin(x)^2<1/4,x,n)',
+  'and(x>-1/6*pi+n*pi,x<1/6*pi+n*pi)',
+
+  'solve(sin(x)^2<1/4,x)',
+  'or(and(x>-1/6*pi,x<1/6*pi),and(x>5/6*pi,x<7/6*pi))',
+
+  // several functions; sin(2*x) = 2*sin(x)*cos(x): cos(x) < 1/2 where sin(x) > 0
+  'solve(sin(x)>cos(x),x,n)',
+  'and(x>1/4*pi+2*n*pi,x<5/4*pi+2*n*pi)',
+
+  'solve(sin(x)>sin(2*x),x)',
+  'or(and(x>-1/3*pi,x<0),and(x>1/3*pi,x<pi))',
+
+  'solve(1/sin(x)>2,x)',
+  'or(and(x>0,x<1/6*pi),and(x>5/6*pi,x<pi))',
+
+  'solve(sin(x)>1/3,x)',
+  'and(x>arcsin(1/3),x<pi-arcsin(1/3))',
+
+  // several relations
+  'solve([sin(x)>0,cos(x)>0],x,n)',
+  'and(x>2*n*pi,x<1/2*pi+2*n*pi)',
+
+  'solve([sin(x)>0,tan(x)<0,cos(x)>0],x)',
+  '0',
+
+  // every piece in a bounded range: 17/6*pi = 8.9 < 10 < 25/6*pi
+  'solve([sin(x)>1/2,x>0,x<10],x)',
+  'or(and(x>1/6*pi,x<5/6*pi),and(x>13/6*pi,x<17/6*pi))',
+
+  'solve([cos(x)<=1/2,x>=0,x<2*pi],x)',
+  'and(x>=1/3*pi,x<=5/3*pi)',
+
+  'solve([x^2<9,tan(x)>1],x)',
+  'or(and(x>-3/4*pi,x<-1/2*pi),and(x>1/4*pi,x<1/2*pi))',
+
+  'solve([sin(x)<2,x>0],x)',
+  'x>0',
+
+  'solve([sin(x)>1/2,x>0],x)',
+  'Stop: solve: infinitely many intervals, bound x on both sides',
+
+  // the period from 0 on when the sign of x is known
+  'assume(x,positive)',
+  '',
+
+  'solve(sin(x)<1/2,x)',
+  'or(and(x>0,x<1/6*pi),and(x>5/6*pi,x<=2*pi))',
+
+  'forget(x)',
+  '',
+
+  // not covered
+  'solve(x*sin(x)>0,x)',
+  'Stop: solve: inequalities with x inside and outside of sin, cos, tan are not supported',
+
+  'solve(sin(x)>a,x)',
+  'Stop: solve: inequalities with parameters are not supported',
+
+  'solve(sin(x)+sin(sqrt(2)*x)>0,x)',
+  'Stop: solve: the inequality has no period',
+
+  'solve(sin(x^2)>0,x)',
+  'Stop: solve: periodic inequalities need sin, cos, tan of a linear argument',
+
+  'solve(sin(x)>n,x,n)',
+  'Stop: solve: the parameter n occurs in the equation',
 ]);
