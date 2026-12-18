@@ -64,7 +64,8 @@ function checkSolutions(
   let checked = 0;
   CONSTANTS.forEach((c) => {
     const functions = compiled.map((f): Fn => (v) => f(v, ...c, ...VALUES));
-    for (let v = -2.9; v < 3; v += 0.37) {
+    const [from, to] = DOMAIN[eqs[0]] || [-2.9, 3];
+    for (let v = from; v < to; v += 0.37) {
       const values = functions.reduce(
         (acc: number[], f, i) => [...acc, ...derivatives(f, orders[i], v)], []
       );
@@ -102,12 +103,19 @@ function dsolve(t: any, args: string): string {
 
 // no solution is found for these: such a test fails as soon as it passes
 const UNSOLVED = [
-  'd(y(x),x)+y(x)*tan(x)=sin(2*x)',
-  'd(y(x),x)=sqrt(1-y(x)^2)',
-  'd(y(x),x)=exp(-y(x))',
-  'd(y(x),x,2)+d(y(x),x)^2=1',
-  'd(y(x),x,2)=2*y(x)^3',
+  'd(y(x),x)=(x+y(x))^2',
+  'd(y(x),x)=cos(x+y(x))',
+  'd(y(x),x)^2=y(x)',
+  'd(y(x),x)=(y(x)-x)/(y(x)+x)',
 ];
+
+// where the solution holds, when that is not everywhere: the root of
+// y' = (1-y^2)^(1/2) is not negative, sin(x) is a solution while it rises
+const DOMAIN: Record<string, [number, number]> = {
+  'd(y(x),x)=sqrt(1-y(x)^2)': [-1.5, 1.5],
+  'd(y(x),x)=sqrt(y(x))': [-1.9, 3],
+  'd(y(x),x)=sqrt(y(x)^2-1)': [0.1, 3],
+};
 
 const constantsIn = (s: string) => new Set(s.match(/\bC\d/g) || []).size;
 
@@ -165,6 +173,36 @@ setup_test(() => {
     [`${y1}=(1+y(x))*cos(x)`],
     [`${y1}=exp(-y(x))`, 'y(0)=1'],
     [`${y1}=-y(x)^3`, 'y(0)=1'],
+    // the relation between x and y goes through log, exp, arcsin, ...
+    [`${y1}=exp(-y(x))`],
+    [`${y1}=exp(y(x))*x`, 'y(0)=-2'],
+    [`${y1}=exp(x-y(x))`, 'y(0)=b'],
+    [`${y1}=1+exp(y(x))`, 'y(0)=0'],
+    [`${y1}=1-y(x)^2`],
+    [`${y1}=1-y(x)^2`, 'y(0)=0'],
+    [`${y1}=sqrt(1+y(x)^2)`, 'y(0)=0'],
+    [`${y1}=sqrt(y(x)^2-1)`, 'y(0)=1.25'],
+    [`${y1}=sqrt(y(x))`, 'y(0)=1'],
+    [`${y1}=sin(y(x))`],
+    [`${y1}=cos(y(x))`, 'y(0)=0'],
+    [`${y1}=tan(y(x))`, 'y(0)=1'],
+    [`${y1}=y(x)*log(y(x))`],
+    [`${y1}=y(x)/(1+y(x))`, 'y(0)=1'],
+    [`${y1}=exp(y(x)/x)+y(x)/x`, 'y(1)=-1'],
+    // not the branch the inverse function gives
+    [`${y1}=cos(y(x))^2`, 'y(0)=pi'],
+    [`${y1}=sin(y(x))`, 'y(0)=4'],
+    [`${y1}=1/cos(y(x))`, 'y(0)=pi'],
+    [`${y1}=2*x*tan(y(x))`, 'y(0)=-1/5'],
+    [`${y1}=1/cos(y(x))`, 'y(0)=-2'],
+    [`${y1}=2*sin(y(x))^2`, 'y(0)=3'],
+    [`${y1}=-(4+y(x))*log(4+y(x))`, 'y(0)=1'],
+    // separable gives only a relation, Bernoulli the function
+    [`${y1}+y(x)=y(x)^3`, 'y(0)=1/2'],
+    [`${y1}=(x+y(x))^2`],
+    [`${y1}=cos(x+y(x))`],
+    [`${y1}^2=y(x)`],
+    [`${y1}=(y(x)-x)/(y(x)+x)`],
     // Bernoulli, homogeneous, exact, Riccati
     [`${y1}+y(x)=y(x)^2`, 'y(0)=2'],
     [`${y1}+y(x)/x=y(x)^2`],
@@ -237,6 +275,21 @@ setup_test(() => {
     [`y(x)*${y2}=${y1}^2`, 'y(0)=1', "y'(0)=2"],
     [`${y2}=2*y(x)*${y1}`, 'y(0)=0', "y'(0)=1"],
     [`${y2}=2*y(x)^3`, 'y(0)=1', "y'(0)=1"],
+    [`${y2}=2*y(x)^3`, 'y(0)=-1', "y'(0)=1"],
+    [`${y2}=2*y(x)^3`, 'y(0)=b', "y'(0)=-b^2"],
+    [`${y2}=6*y(x)^2`, 'y(0)=1', "y'(0)=2"],
+    [`${y2}=exp(y(x))`, 'y(0)=0', "y'(0)=sqrt(2)"],
+    [`${y2}+${y1}^2=1`, 'y(0)=0', "y'(0)=0"],
+    // the constant of p from y'(x0), also where p has no general solution for it
+    [`${y2}=exp(y(x))`, 'y(0)=0', "y'(0)=0"],
+    [`${y2}=exp(y(x))`, 'y(0)=0', "y'(0)=1"],
+    [`${y2}=exp(y(x))`, 'y(0)=0', "y'(0)=2"],
+    [`${y2}+${y1}^2=1`, 'y(0)=1', "y'(0)=1"],
+    [`${y2}+${y1}^2=1`, "y'(0)=1/2"],
+    [`${y2}=-${y1}^3`, 'y(0)=1', "y'(0)=1"],
+    [`${y2}=${y1}^3`, 'y(0)=1', "y'(0)=0"],
+    // 2-cosh(x) solves the squared equation only
+    [`${y2}=sqrt(1+${y1}^2)`, 'y(0)=1', "y'(0)=0"],
   ].forEach(([equation, ...conds]) => checkEquation(equation, ...conds));
 
   const [dx, dy, dz] = ['d(x(t),t)', 'd(y(t),t)', 'd(z(t),t)'];

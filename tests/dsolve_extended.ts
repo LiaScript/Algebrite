@@ -456,7 +456,7 @@ run_test([
 
   // x v' = exp(v): -exp(-v) = log(x) + C1
   'dsolve(d(y(x),x)=exp(y(x)/x)+y(x)/x,y(x))',
-  'Stop: dsolve: can only give the implicit solution -log(x)-exp(-y(x)/x) = C1',
+  'x*log(-1/(C1+log(x)))',
 
   // x v' = -(v^2+1)/(v+1): (x^2 + y^2) exp(2 arctan(y/x)) = C1
   'dsolve(d(y(x),x)=(y(x)-x)/(y(x)+x),y(x))',
@@ -586,7 +586,7 @@ run_test([
   'C2*x+C1',
 
   'dsolve(d(y(x),x)=exp(y(x))*x,y(x))',
-  'Stop: dsolve: can only give the implicit solution -1/2*x^2-exp(-y(x)) = C1',
+  'log(2)+log(1/(-x^2-2*C1))',
 
   'dsolve(d(y(x),x)=0.5*y(x),y(x))',
   '1.0*C1*exp(0.5*x)',

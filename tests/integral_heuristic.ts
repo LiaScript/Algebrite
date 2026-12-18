@@ -9,6 +9,10 @@ import { run_test } from '../test-harness';
 // made a float before abs: the exact abs of a constant with nested radicals
 // (1/(2*x^4+5)) can overflow the stack in numerator/rationalize.
 run_test([
+  // multiples of one angle
+  'integral(sin(2*x)/cos(x),x)',
+  '-2*cos(x)',
+
   'chk(F)=abs(float(eval(d(integral(F,x),x)-F,x,7/10)))<10^(-9)',
   '',
 

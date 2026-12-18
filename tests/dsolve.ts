@@ -53,7 +53,7 @@ run_test([
   '-2/(-2+exp(x))',
 
   'dsolve(d(y(x),x)=exp(y(x))*x,y(x))',
-  'Stop: dsolve: can only give the implicit solution -1/2*x^2-exp(-y(x)) = C1',
+  'log(2)+log(1/(-x^2-2*C1))',
 ]);
 
 // Bernoulli, not separable

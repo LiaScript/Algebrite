@@ -20,6 +20,7 @@ import {
   ismultiply,
   issymbol,
   istensor,
+  POWER,
   LAPLACE,
   LOG,
   NIL,
@@ -55,7 +56,7 @@ import {
 import { evalExactly } from './float';
 import { imag } from './imag';
 import { integral } from './integral';
-import { isNegative, isPositive, isReal } from './assume';
+import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { invlaplace, laplace, linear } from './laplace';
 import { equal, exponential } from './misc';
@@ -93,6 +94,9 @@ constants are renumbered from C1.
 
 An equation that can't be solved for y stops with the relation
 H(x, y(x)) = C1 in the message.
+
+With a root in the equation the solution holds where the root has its sign:
+y' = (1-y^2)^(1/2), y(0)=0 gives sin(x), right for abs(x) <= pi/2.
 
 Euler-Cauchy solutions are written with log(x): real for x > 0, and with
 the complex log(x) they solve the equation for x < 0 as well.
@@ -230,7 +234,31 @@ export function dsolve(ode: U, Y: U, conds: Condition[]): U[] {
         "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')"
     );
   }
-  return sols;
+  return conds.length === 0 || linearCoefficients(E, [y, ...ds])
+    ? sols
+    : sols.filter(
+        (sol, i) =>
+          sols.findIndex((s) => equal(s, sol)) === i && fulfils(sol, E, [y, ...ds], x, conds[0].at)
+      );
+}
+
+// A root that was squared on the way gives solutions of the equation with the
+// other sign, too: y'' = -(1+y'^2)^(1/2). False when sol certainly does not
+// solve E = 0 at x0+1/100 and x0-1/100.
+function fulfils(sol: U, E: U, vars: U[], x: U, x0: U): boolean {
+  return [1, -1].some((side) => {
+    try {
+      const at = add(x0, rational(side, 100));
+      const residual = vars.reduce(
+        (acc, v, k) => subst(acc, v, atOrder(sol, x, { index: 0, order: k, at, value: at })),
+        subst(E, x, at)
+      );
+      const sign = constantSign(Eval(residual));
+      return sign !== 1 && sign !== -1;
+    } catch (e) {
+      return true; // a pole
+    }
+  });
 }
 
 // E = 0 in vars = [y, y', ..., y^(n)]; Ys are their names for messages
@@ -254,16 +282,20 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
   // without y: one order lower in p = y', then y = integral(p) + Cn
   if (n > 1 && !Find(E, vars[0])) {
     const Ep = vars.slice(1).reduce((acc, v, k) => subst(acc, v, vars[k]), E);
-    const ps = solveOrder(Ep, vars.slice(0, n), x, [], Ys.slice(1));
+    // the constant of p from y'(x0): p' = 1-p^2 has tanh(x+C) as its general
+    // solution, which is never 2
+    const slope = n === 2 && conds.find((c) => c.order === 1);
+    const lower = slope ? [{ ...slope, order: 0 }] : [];
+    const ps = solveOrder(Ep, vars.slice(0, n), x, lower, Ys.slice(1));
     if (ps !== null) {
       const sols = ps.map((p) => {
         const I = tryIntegral(p, x);
         if (I === null) {
           stop('dsolve: no integral of ' + Ys[1] + ' = ' + p);
         }
-        return add(I, constant(n));
+        return add(I, constant(n - lower.length));
       });
-      return fitAll(sols, x, n, conds);
+      return fitAll(sols, x, n - lower.length, conds.filter((c) => c !== slope));
     }
   }
   // without x, order 2: p = y' as a function of y, y'' = p dp/dy, first
@@ -271,6 +303,32 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
   if (n === 2 && !Find(E, x)) {
     const [p, dp, Yv] = [usr_symbol('$p'), usr_symbol('$dp'), usr_symbol('$Y')];
     const Ep = Eval(subst(subst(subst(E, vars[2], multiply(p, dp)), vars[1], p), vars[0], Yv));
+    // with y(x0) and y'(x0) the constant of p is known at once, and
+    // p = (y^4+C)^(1/2) with C = 0 has an integral
+    const [c0, c1] = [...conds].sort((c, d) => c.order - d.order);
+    const initial =
+      conds.length === 2 && c0.order === 0 && c1.order === 1 && equal(c0.at, c1.at);
+    if (initial) {
+      const rest = [c0.value, c1.value, Constants.zero];
+      if (isZero(c1.value) && isZero(Eval(vars.reduce((acc, v, k) => subst(acc, v, rest[k]), E)))) {
+        return [c0.value]; // at rest
+      }
+      // near x0 y has the sign of y(x0): (y^4)^(1/2) is y^2
+      const near = <T>(v: U, f: () => T): T =>
+        isPositive(c0.value) ? withSign(v, 'positive', f) : isNegative(c0.value) ? withSign(v, 'negative', f) : f();
+      const ps = near(Yv, () =>
+        firstOrder(Ep, p, dp, Yv, [{ ...c0, at: c0.value, value: c1.value }], Ys[1])
+      );
+      const sols = near(vars[0], () =>
+        (ps || []).reduce((acc: U[], P) => {
+          const f = Eval(subst(P, Yv, vars[0]));
+          return acc.concat(separable(f, vars[0], x, [c0], Ys[0], false) ?? []);
+        }, [])
+      );
+      if (sols.length > 0) {
+        return sols;
+      }
+    }
     const ps = firstOrder(Ep, p, dp, Yv, [], Ys[1]);
     if (ps !== null) {
       const sols = ps.reduce((acc: U[], P) => {
@@ -309,15 +367,34 @@ function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | nu
   }
   const f = divide(negate(lin[1]), lin[0]); // y' = f(x, y)
   const tryExact = (l: [U, U] | null) => l && exact(l[1], l[0], y, x, conds, Y);
-  return (
-    firstOrderLinear(f, y, x, conds) ??
-    separable(f, y, x, conds, Y) ??
-    bernoulli(f, y, x, conds) ??
-    homogeneous(f, y, x, conds, Y) ??
-    tryExact(lin) ??
-    tryExact(linear(numerator(E), d1)) ?? // with the denominators cleared
-    riccati(f, y, x, conds)
-  );
+  const methods = [
+    () => firstOrderLinear(f, y, x, conds),
+    () => separable(f, y, x, conds, Y),
+    () => bernoulli(f, y, x, conds),
+    () => homogeneous(f, y, x, conds, Y),
+    () => tryExact(lin),
+    () => tryExact(linear(numerator(E), d1)), // with the denominators cleared
+    () => riccati(f, y, x, conds),
+  ];
+  let implicit: Error | null = null;
+  for (const method of methods) {
+    try {
+      const sols = method();
+      if (sols !== null) {
+        return sols;
+      }
+    } catch (e) {
+      // y'+y = y^3 is separable, but only bernoulli gives y itself
+      if (!/implicit solution/.test(e.message)) {
+        throw e;
+      }
+      implicit = implicit || e;
+    }
+  }
+  if (implicit) {
+    throw implicit;
+  }
+  return null;
 }
 
 // y' = q0 + q1 y + q2 y^2: y = -u'/(q2 u) for the linear
@@ -387,13 +464,17 @@ function firstOrderLinear(f: U, y: U, x: U, conds: Condition[]): U[] | null {
 }
 
 // y' = g(x) h(y)
-function separable(f: U, y: U, x: U, conds: Condition[], Y: U): U[] | null {
-  const rel = separableRelation(f, y, x, conds);
+function separable(
+  f: U, y: U, x: U, conds: Condition[], Y: U, constants = true
+): U[] | null {
+  const rel = separableRelation(f, y, x, conds, constants);
   return rel && explicit(rel.H, rel.C, y, x, conds, Y);
 }
 
 // y' = g(x) h(y): integral(1/h, y) = integral(g, x) + C as H(x, y) = C
-function separableRelation(f: U, y: U, x: U, conds: Condition[]): { H: U; C: U } | null {
+function separableRelation(
+  f: U, y: U, x: U, conds: Condition[], constants = true
+): { H: U; C: U } | null {
   let g: U = null;
   let h: U = null;
   for (const x0 of [1, 2, 3]) {
@@ -421,10 +502,15 @@ function separableRelation(f: U, y: U, x: U, conds: Condition[]): { H: U; C: U }
     return null;
   }
   // the constant solution y = y0 for h(y0) = 0, where 1/h has no integral
-  if (conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
+  if (constants && conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
     return { H: y, C: conds[0].value };
   }
-  const G = tryIntegral(divide(Constants.one, h), y) ?? tryIntegral(simplify(divide(Constants.one, h)), y);
+  const over = (p: U) => simplify(divide(Constants.one, p));
+  let G = tryIntegral(divide(Constants.one, h), y) ?? tryIntegral(over(h), y);
+  if (G === null) {
+    const I = tryIntegral(over(negate(h)), y); // h = -(y+4)*log(y+4)
+    G = I && negate(I);
+  }
   const F = tryIntegral(g, x);
   if (G === null || F === null) {
     return null;
@@ -451,20 +537,44 @@ function separableRelation(f: U, y: U, x: U, conds: Condition[]): { H: U; C: U }
   return { H, C };
 }
 
-// H(x, y) = C solved for y: linear or a polynomial in y
+// H(x, y) = C solved for y: linear, a polynomial in y, or by inverting
+// functions, exp(y) = x+C1 is y = log(x+C1)
 function explicit(H: U, C: U, y: U, x: U, conds: Condition[], Y: U): U[] {
   const lin = linear(H, y);
   let sols: U[];
   if (lin !== null && !isZero(lin[0])) {
     sols = [divide(subtract(C, lin[1]), lin[0])];
   } else {
-    const p = numerator(subtract(H, C));
+    const E = subtract(H, C);
+    const p = numerator(E);
     if (!ispolyexpandedform(p, y)) {
-      stop('dsolve: can only give the implicit solution ' + Eval(subst(H, y, Y)) + ' = ' + C);
+      // solve takes minutes with 34-24*2^(1/2) for C
+      const K = isadd(C) && Find(C, symbol(POWER)) ? usr_symbol('$K') : C;
+      sols = keepSatisfying(
+        solvedFor(subtract(H, K), y).map((sol) =>
+          onBranch(simplify(Eval(subst(sol, K, C))), E, y, x, conds)
+        ),
+        x,
+        conds
+      );
+      if (sols.length === 0) {
+        stop('dsolve: can only give the implicit solution ' + Eval(subst(H, y, Y)) + ' = ' + C);
+      }
+      return sols;
     }
     sols = polyRoots(p, y);
   }
   return keepSatisfying(sols.map(simplify), x, conds);
+}
+
+// tan(y) = x with y(0) = pi is y = arctan(x)+pi: the inverse functions give
+// one of the solutions, the others are a constant apart
+function onBranch(sol: U, E: U, y: U, x: U, conds: Condition[]): U {
+  if (conds.length !== 1) {
+    return sol;
+  }
+  const shifted = add(sol, subtract(conds[0].value, atOrder(sol, x, conds[0])));
+  return isZero(simplify(Eval(subst(E, y, shifted)))) ? simplify(shifted) : sol;
 }
 
 // y' = a(x) y + b(x) y^k: v = y^(1-k) solves v' = (1-k)(a v + b)
@@ -862,7 +972,7 @@ function fit(sol: U, x: U, Cs: U[], conds: Condition[]): U[] {
     return fit(sol, x, Cs, conds.slice(1));
   }
   const open = Cs.filter((C) => Find(eq, C));
-  for (const solveFor of [linearConstant, solvedConstant]) {
+  for (const solveFor of [linearConstant, solvedFor]) {
     for (const C of open) {
       const values = solveFor(eq, C);
       if (values.length > 0) {
@@ -884,7 +994,7 @@ function linearConstant(eq: U, C: U): U[] {
   return lin === null || isZero(lin[0]) ? [] : [divide(negate(lin[1]), lin[0])];
 }
 
-function solvedConstant(eq: U, C: U): U[] {
+function solvedFor(eq: U, C: U): U[] {
   try {
     return tidySolutions(solveEquation(eq, C));
   } catch (e) {
@@ -903,7 +1013,10 @@ function initialConstant(H: U, y: U, x: U, conds: Condition[]): U {
 // the branches that meet the conditions
 function keepSatisfying(sols: U[], x: U, conds: Condition[]): U[] {
   return sols.filter((sol) =>
-    conds.every((c) => isZero(subtract(atOrder(sol, x, c), c.value)))
+    conds.every((c) => {
+      const d = subtract(atOrder(sol, x, c), c.value);
+      return isZero(d) || constantSign(d) === 0; // log(...) of nested roots
+    })
   );
 }
 

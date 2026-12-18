@@ -133,7 +133,7 @@ run_test([
   // before). (sin(b*t)-b*t*cos(b*t))/(2*b^3) with b = abs(a); the value is
   // even in a, so abs(a) is right for either sign
   'invlaplace(1/(s^2+a^2)^2)',
-  '-t*cos(abs(a)*t)/(2*a^2)+sin(abs(a)*t)/(2*(a^2)^(3/2))',
+  '-t*cos(abs(a)*t)/(2*a^2)+sin(abs(a)*t)/(2*abs(a)^3)',
 
   // transformed back it is the input
   'assume(a,positive)',

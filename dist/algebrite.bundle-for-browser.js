@@ -7010,7 +7010,7 @@
         let isThisOne;
         if (is_1.iseveninteger(defs_1.caddr(base)) && assume_1.isReal(defs_1.cadr(base))) {
           isThisOne = multiply_1.multiply(defs_1.caddr(base), exponent);
-          if (is_1.isone(isThisOne)) {
+          if (is_1.isinteger(isThisOne)) {
             b_isEven_and_c_isItsInverse = true;
           }
         }
@@ -9721,6 +9721,73 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/trigexpand.js
+  var require_trigexpand = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/trigexpand.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.trigexpand = exports.Eval_trigexpand = void 0;
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var cos_1 = require_cos();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var multiply_1 = require_multiply();
+      var sin_1 = require_sin();
+      var tensor_1 = require_tensor();
+      function Eval_trigexpand(p1) {
+        return trigexpand(eval_1.Eval(defs_1.cadr(p1)));
+      }
+      exports.Eval_trigexpand = Eval_trigexpand;
+      function trigexpand(p) {
+        if (defs_1.istensor(p)) {
+          const t = tensor_1.copy_tensor(p);
+          t.tensor.elem = t.tensor.elem.map(trigexpand);
+          return t;
+        }
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const f = defs_1.car(p);
+        if (f === symbol_1.symbol(defs_1.SIN) || f === symbol_1.symbol(defs_1.COS) || f === symbol_1.symbol(defs_1.TAN)) {
+          const [s, c] = sincos(trigexpand(defs_1.cadr(p)));
+          return f === symbol_1.symbol(defs_1.SIN) ? s : f === symbol_1.symbol(defs_1.COS) ? c : multiply_1.divide(s, c);
+        }
+        return eval_1.Eval(p.map(trigexpand));
+      }
+      exports.trigexpand = trigexpand;
+      function sincos(u) {
+        let a, b;
+        if (defs_1.isadd(u)) {
+          a = defs_1.cadr(u);
+          b = add_1.subtract(u, a);
+        } else {
+          const n = integerFactor(u);
+          if (!(n >= 2)) {
+            return [sin_1.sine(u), cos_1.cosine(u)];
+          }
+          a = multiply_1.divide(u, bignum_1.integer(n));
+          b = add_1.subtract(u, a);
+        }
+        const [sa, ca] = sincos(a);
+        const [sb, cb] = sincos(b);
+        return [
+          add_1.add(multiply_1.multiply(sa, cb), multiply_1.multiply(ca, sb)),
+          add_1.subtract(multiply_1.multiply(ca, cb), multiply_1.multiply(sa, sb))
+        ];
+      }
+      function integerFactor(u) {
+        if (defs_1.ismultiply(u) && is_1.isinteger(defs_1.cadr(u))) {
+          const n = bignum_1.nativeInt(defs_1.cadr(u));
+          return n <= 50 ? n : NaN;
+        }
+        return NaN;
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js
   var require_integral_heuristic = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js"(exports) {
@@ -9759,6 +9826,7 @@
       var rationalize_1 = require_rationalize();
       var simplify_1 = require_simplify();
       var subst_1 = require_subst();
+      var trigexpand_1 = require_trigexpand();
       var MAX_DEPTH = 5;
       var finalForms = new WeakSet();
       function finished(p) {
@@ -9775,7 +9843,7 @@
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || biquadraticDenominator(G, X, depth) || cubicDenominator(G, X) || integral_algebraic_1.quadraticPower(G, X, depth) || integral_algebraic_1.rootOfOnePlusCos(G, X) || integral_algebraic_1.hyperbolicPower(G, X, depth) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || rootSubstitution(G, X, depth) || integral_algebraic_1.rootOfQuotient(G, X, depth) || integral_algebraic_1.overRootOfQuadratic(G, X, depth) || integral_algebraic_1.rationalizedRoots(G, X, depth) || integral_algebraic_1.twoLinearRoots(G, X, depth) || integral_algebraic_1.eulerSubstitution(G, X, depth) || expSubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
+        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || biquadraticDenominator(G, X, depth) || cubicDenominator(G, X) || integral_algebraic_1.quadraticPower(G, X, depth) || integral_algebraic_1.rootOfOnePlusCos(G, X) || integral_algebraic_1.hyperbolicPower(G, X, depth) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || rootSubstitution(G, X, depth) || integral_algebraic_1.rootOfQuotient(G, X, depth) || integral_algebraic_1.overRootOfQuadratic(G, X, depth) || integral_algebraic_1.rationalizedRoots(G, X, depth) || integral_algebraic_1.twoLinearRoots(G, X, depth) || integral_algebraic_1.eulerSubstitution(G, X, depth) || expSubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth) || multipleAngles(G, X, depth);
         if (r === void 0) {
           return void 0;
         }
@@ -10426,6 +10494,11 @@
         const R = lowestTerms(numerator_1.numerator(H), denominator_1.denominator(H), u);
         const I = R && tryIntegral(R, u, depth);
         return I && backSubstitute(I, u, list_1.makeList(symbol_1.symbol(defs_1.TAN), q), q);
+      }
+      function multipleAngles(F, X, depth) {
+        const q = trigArgument(F, X);
+        const G = q && trigexpand_1.trigexpand(F);
+        return G && !misc_1.equal(F, G) ? tryIntegral(G, X, depth) : void 0;
       }
       function weierstrass(F, X, depth) {
         const q = trigArgument(F, X);
@@ -18380,73 +18453,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/trigexpand.js
-  var require_trigexpand = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/trigexpand.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.trigexpand = exports.Eval_trigexpand = void 0;
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var cos_1 = require_cos();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var multiply_1 = require_multiply();
-      var sin_1 = require_sin();
-      var tensor_1 = require_tensor();
-      function Eval_trigexpand(p1) {
-        return trigexpand(eval_1.Eval(defs_1.cadr(p1)));
-      }
-      exports.Eval_trigexpand = Eval_trigexpand;
-      function trigexpand(p) {
-        if (defs_1.istensor(p)) {
-          const t = tensor_1.copy_tensor(p);
-          t.tensor.elem = t.tensor.elem.map(trigexpand);
-          return t;
-        }
-        if (!defs_1.iscons(p)) {
-          return p;
-        }
-        const f = defs_1.car(p);
-        if (f === symbol_1.symbol(defs_1.SIN) || f === symbol_1.symbol(defs_1.COS) || f === symbol_1.symbol(defs_1.TAN)) {
-          const [s, c] = sincos(trigexpand(defs_1.cadr(p)));
-          return f === symbol_1.symbol(defs_1.SIN) ? s : f === symbol_1.symbol(defs_1.COS) ? c : multiply_1.divide(s, c);
-        }
-        return eval_1.Eval(p.map(trigexpand));
-      }
-      exports.trigexpand = trigexpand;
-      function sincos(u) {
-        let a, b;
-        if (defs_1.isadd(u)) {
-          a = defs_1.cadr(u);
-          b = add_1.subtract(u, a);
-        } else {
-          const n = integerFactor(u);
-          if (!(n >= 2)) {
-            return [sin_1.sine(u), cos_1.cosine(u)];
-          }
-          a = multiply_1.divide(u, bignum_1.integer(n));
-          b = add_1.subtract(u, a);
-        }
-        const [sa, ca] = sincos(a);
-        const [sb, cb] = sincos(b);
-        return [
-          add_1.add(multiply_1.multiply(sa, cb), multiply_1.multiply(ca, sb)),
-          add_1.subtract(multiply_1.multiply(ca, cb), multiply_1.multiply(sa, sb))
-        ];
-      }
-      function integerFactor(u) {
-        if (defs_1.ismultiply(u) && is_1.isinteger(defs_1.cadr(u))) {
-          const n = bignum_1.nativeInt(defs_1.cadr(u));
-          return n <= 50 ? n : NaN;
-        }
-        return NaN;
-      }
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/transpose.js
   var require_transpose = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/transpose.js"(exports) {
@@ -23740,6 +23746,9 @@ FACTOR=${p8}`);
           const v = add_1.subtract(defs_1.cadr(x), multiply_1.multiply(bignum_1.integer(k), defs_1.Constants.Pi()));
           return k % 2 ? multiply_1.negate(v) : v;
         }
+        if (defs_1.car(multiply_1.negate(x)) === symbol_1.symbol(defs_1.SIN) && !isNaN(is_1.realconstant(defs_1.cadr(multiply_1.negate(x))))) {
+          return multiply_1.negate(arcsin(multiply_1.negate(x)));
+        }
         if (defs_1.isdouble(x)) {
           if (Math.abs(x.d) > 1) {
             run_1.stop("arcsin function argument is not in the interval [-1,1]");
@@ -27819,9 +27828,21 @@ FACTOR=${p8}`);
         if (sols === null) {
           run_1.stop("dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')");
         }
-        return sols;
+        return conds.length === 0 || linearCoefficients(E, [y, ...ds]) ? sols : sols.filter((sol, i) => sols.findIndex((s) => misc_1.equal(s, sol)) === i && fulfils(sol, E, [y, ...ds], x, conds[0].at));
       }
       exports.dsolve = dsolve;
+      function fulfils(sol, E, vars, x, x0) {
+        return [1, -1].some((side) => {
+          try {
+            const at = add_1.add(x0, bignum_1.rational(side, 100));
+            const residual = vars.reduce((acc, v, k) => subst_1.subst(acc, v, atOrder(sol, x, { index: 0, order: k, at, value: at })), subst_1.subst(E, x, at));
+            const sign = assume_1.constantSign(eval_1.Eval(residual));
+            return sign !== 1 && sign !== -1;
+          } catch (e) {
+            return true;
+          }
+        });
+      }
       function solveOrder(E, vars, x, conds, Ys) {
         var _a, _b;
         const n = vars.length - 1;
@@ -27838,21 +27859,41 @@ FACTOR=${p8}`);
         }
         if (n > 1 && !find_1.Find(E, vars[0])) {
           const Ep = vars.slice(1).reduce((acc, v, k) => subst_1.subst(acc, v, vars[k]), E);
-          const ps = solveOrder(Ep, vars.slice(0, n), x, [], Ys.slice(1));
+          const slope = n === 2 && conds.find((c) => c.order === 1);
+          const lower = slope ? [Object.assign(Object.assign({}, slope), { order: 0 })] : [];
+          const ps = solveOrder(Ep, vars.slice(0, n), x, lower, Ys.slice(1));
           if (ps !== null) {
             const sols = ps.map((p) => {
               const I = tryIntegral(p, x);
               if (I === null) {
                 run_1.stop("dsolve: no integral of " + Ys[1] + " = " + p);
               }
-              return add_1.add(I, constant(n));
+              return add_1.add(I, constant(n - lower.length));
             });
-            return fitAll(sols, x, n, conds);
+            return fitAll(sols, x, n - lower.length, conds.filter((c) => c !== slope));
           }
         }
         if (n === 2 && !find_1.Find(E, x)) {
           const [p, dp, Yv] = [symbol_1.usr_symbol("$p"), symbol_1.usr_symbol("$dp"), symbol_1.usr_symbol("$Y")];
           const Ep = eval_1.Eval(subst_1.subst(subst_1.subst(subst_1.subst(E, vars[2], multiply_1.multiply(p, dp)), vars[1], p), vars[0], Yv));
+          const [c0, c1] = [...conds].sort((c, d) => c.order - d.order);
+          const initial = conds.length === 2 && c0.order === 0 && c1.order === 1 && misc_1.equal(c0.at, c1.at);
+          if (initial) {
+            const rest = [c0.value, c1.value, defs_1.Constants.zero];
+            if (isZero(c1.value) && isZero(eval_1.Eval(vars.reduce((acc, v, k) => subst_1.subst(acc, v, rest[k]), E)))) {
+              return [c0.value];
+            }
+            const near = (v, f) => assume_1.isPositive(c0.value) ? assume_1.withSign(v, "positive", f) : assume_1.isNegative(c0.value) ? assume_1.withSign(v, "negative", f) : f();
+            const ps2 = near(Yv, () => firstOrder(Ep, p, dp, Yv, [Object.assign(Object.assign({}, c0), { at: c0.value, value: c1.value })], Ys[1]));
+            const sols = near(vars[0], () => (ps2 || []).reduce((acc, P) => {
+              var _a2;
+              const f = eval_1.Eval(subst_1.subst(P, Yv, vars[0]));
+              return acc.concat((_a2 = separable(f, vars[0], x, [c0], Ys[0], false)) !== null && _a2 !== void 0 ? _a2 : []);
+            }, []));
+            if (sols.length > 0) {
+              return sols;
+            }
+          }
           const ps = firstOrder(Ep, p, dp, Yv, [], Ys[1]);
           if (ps !== null) {
             const sols = ps.reduce((acc, P) => {
@@ -27881,14 +27922,39 @@ FACTOR=${p8}`);
         return defs_1.iscons(p) ? Math.max(0, ...p.tail().map((q) => order(q, Y, x)), order(defs_1.car(p), Y, x)) : 0;
       }
       function firstOrder(E, y, d1, x, conds, Y) {
-        var _a, _b, _c, _d, _e, _f;
         const lin = laplace_1.linear(E, d1);
         if (lin === null || isZero(lin[0])) {
           return null;
         }
         const f = multiply_1.divide(multiply_1.negate(lin[1]), lin[0]);
         const tryExact = (l) => l && exact(l[1], l[0], y, x, conds, Y);
-        return (_f = (_e = (_d = (_c = (_b = (_a = firstOrderLinear(f, y, x, conds)) !== null && _a !== void 0 ? _a : separable(f, y, x, conds, Y)) !== null && _b !== void 0 ? _b : bernoulli(f, y, x, conds)) !== null && _c !== void 0 ? _c : homogeneous(f, y, x, conds, Y)) !== null && _d !== void 0 ? _d : tryExact(lin)) !== null && _e !== void 0 ? _e : tryExact(laplace_1.linear(numerator_1.numerator(E), d1))) !== null && _f !== void 0 ? _f : riccati(f, y, x, conds);
+        const methods = [
+          () => firstOrderLinear(f, y, x, conds),
+          () => separable(f, y, x, conds, Y),
+          () => bernoulli(f, y, x, conds),
+          () => homogeneous(f, y, x, conds, Y),
+          () => tryExact(lin),
+          () => tryExact(laplace_1.linear(numerator_1.numerator(E), d1)),
+          () => riccati(f, y, x, conds)
+        ];
+        let implicit = null;
+        for (const method of methods) {
+          try {
+            const sols = method();
+            if (sols !== null) {
+              return sols;
+            }
+          } catch (e) {
+            if (!/implicit solution/.test(e.message)) {
+              throw e;
+            }
+            implicit = implicit || e;
+          }
+        }
+        if (implicit) {
+          throw implicit;
+        }
+        return null;
       }
       function riccati(f, y, x, conds) {
         if (!is_1.ispolyexpandedform(f, y)) {
@@ -27938,11 +28004,11 @@ FACTOR=${p8}`);
         const sol = multiply_1.divide(add_1.add(integral_1.integral(multiply_1.multiply(mu, b), x), constant(1)), mu);
         return fitAll([sol], x, 1, conds);
       }
-      function separable(f, y, x, conds, Y) {
-        const rel = separableRelation(f, y, x, conds);
+      function separable(f, y, x, conds, Y, constants = true) {
+        const rel = separableRelation(f, y, x, conds, constants);
         return rel && explicit(rel.H, rel.C, y, x, conds, Y);
       }
-      function separableRelation(f, y, x, conds) {
+      function separableRelation(f, y, x, conds, constants = true) {
         var _a;
         let g = null;
         let h = null;
@@ -27967,10 +28033,15 @@ FACTOR=${p8}`);
         if (g === null || find_1.Find(g, y)) {
           return null;
         }
-        if (conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
+        if (constants && conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
           return { H: y, C: conds[0].value };
         }
-        const G = (_a = tryIntegral(multiply_1.divide(defs_1.Constants.one, h), y)) !== null && _a !== void 0 ? _a : tryIntegral(simplify_1.simplify(multiply_1.divide(defs_1.Constants.one, h)), y);
+        const over = (p) => simplify_1.simplify(multiply_1.divide(defs_1.Constants.one, p));
+        let G = (_a = tryIntegral(multiply_1.divide(defs_1.Constants.one, h), y)) !== null && _a !== void 0 ? _a : tryIntegral(over(h), y);
+        if (G === null) {
+          const I = tryIntegral(over(multiply_1.negate(h)), y);
+          G = I && multiply_1.negate(I);
+        }
         const F = tryIntegral(g, x);
         if (G === null || F === null) {
           return null;
@@ -27997,13 +28068,26 @@ FACTOR=${p8}`);
         if (lin !== null && !isZero(lin[0])) {
           sols = [multiply_1.divide(add_1.subtract(C, lin[1]), lin[0])];
         } else {
-          const p = numerator_1.numerator(add_1.subtract(H, C));
+          const E = add_1.subtract(H, C);
+          const p = numerator_1.numerator(E);
           if (!is_1.ispolyexpandedform(p, y)) {
-            run_1.stop("dsolve: can only give the implicit solution " + eval_1.Eval(subst_1.subst(H, y, Y)) + " = " + C);
+            const K = defs_1.isadd(C) && find_1.Find(C, symbol_1.symbol(defs_1.POWER)) ? symbol_1.usr_symbol("$K") : C;
+            sols = keepSatisfying(solvedFor(add_1.subtract(H, K), y).map((sol) => onBranch(simplify_1.simplify(eval_1.Eval(subst_1.subst(sol, K, C))), E, y, x, conds)), x, conds);
+            if (sols.length === 0) {
+              run_1.stop("dsolve: can only give the implicit solution " + eval_1.Eval(subst_1.subst(H, y, Y)) + " = " + C);
+            }
+            return sols;
           }
           sols = polyRoots(p, y);
         }
         return keepSatisfying(sols.map(simplify_1.simplify), x, conds);
+      }
+      function onBranch(sol, E, y, x, conds) {
+        if (conds.length !== 1) {
+          return sol;
+        }
+        const shifted = add_1.add(sol, add_1.subtract(conds[0].value, atOrder(sol, x, conds[0])));
+        return isZero(simplify_1.simplify(eval_1.Eval(subst_1.subst(E, y, shifted)))) ? simplify_1.simplify(shifted) : sol;
       }
       function bernoulli(f, y, x, conds) {
         let k = null;
@@ -28314,7 +28398,7 @@ FACTOR=${p8}`);
           return fit(sol, x, Cs, conds.slice(1));
         }
         const open = Cs.filter((C) => find_1.Find(eq, C));
-        for (const solveFor of [linearConstant, solvedConstant]) {
+        for (const solveFor of [linearConstant, solvedFor]) {
           for (const C of open) {
             const values = solveFor(eq, C);
             if (values.length > 0) {
@@ -28331,7 +28415,7 @@ FACTOR=${p8}`);
         const lin = laplace_1.linear(eq, C);
         return lin === null || isZero(lin[0]) ? [] : [multiply_1.divide(multiply_1.negate(lin[1]), lin[0])];
       }
-      function solvedConstant(eq, C) {
+      function solvedFor(eq, C) {
         try {
           return solve_transcendental_1.tidySolutions(solve_transcendental_1.solveEquation(eq, C));
         } catch (e) {
@@ -28345,7 +28429,10 @@ FACTOR=${p8}`);
         return eval_1.Eval(subst_1.subst(subst_1.subst(H, y, conds[0].value), x, conds[0].at));
       }
       function keepSatisfying(sols, x, conds) {
-        return sols.filter((sol) => conds.every((c) => isZero(add_1.subtract(atOrder(sol, x, c), c.value))));
+        return sols.filter((sol) => conds.every((c) => {
+          const d = add_1.subtract(atOrder(sol, x, c), c.value);
+          return isZero(d) || assume_1.constantSign(d) === 0;
+        }));
       }
       function atOrder(sol, x, c) {
         let d = defs_1.istensor(sol) ? sol.tensor.elem[c.index] : sol;

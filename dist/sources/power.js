@@ -343,12 +343,12 @@ function yypower(base, exponent) {
         }
         return result;
     }
-    // (a^b)^c with b even and b*c = +-1 is abs(a)^(b*c)
+    // (a^b)^c with b even and b*c an integer is abs(a)^(b*c): (x^4)^(1/2) = x^2
     let b_isEven_and_c_isItsInverse = false;
     let isThisOne;
     if (is_1.iseveninteger(defs_1.caddr(base)) && assume_1.isReal(defs_1.cadr(base))) {
         isThisOne = multiply_1.multiply(defs_1.caddr(base), exponent);
-        if (is_1.isone(isThisOne)) {
+        if (is_1.isinteger(isThisOne)) {
             b_isEven_and_c_isItsInverse = true;
         }
     }

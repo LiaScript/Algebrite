@@ -225,6 +225,14 @@ const JS: { [name: string]: unknown } = {
   round: (t: number) => Math.floor(t + 0.5),
   sgn: Math.sign,
   mod: (a: number, b: number) => ((a % b) + b) % b,
+  // principal branch, Newton for w*exp(w) = t
+  lambertw: (t: number) => {
+    let w = t > 1 ? log(t) : t;
+    for (let i = 0; i < 50; i++) {
+      w -= (w - t * exp(-w)) / (1 + w);
+    }
+    return w;
+  },
   pi: Math.PI,
   e: Math.E,
   and: (...c: unknown[]) => c.every(Boolean),

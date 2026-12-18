@@ -57,6 +57,9 @@ function arcsin(x: U): U {
     const v = subtract(cadr(x), multiply(integer(k), Constants.Pi()));
     return k % 2 ? negate(v) : v;
   }
+  if (car(negate(x)) === symbol(SIN) && !isNaN(realconstant(cadr(negate(x))))) {
+    return negate(arcsin(negate(x)));
+  }
 
   if (isdouble(x)) {
     if (Math.abs(x.d) > 1) {

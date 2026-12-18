@@ -136,9 +136,27 @@ function dsolve(ode, Y, conds) {
             "Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant " +
             "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')");
     }
-    return sols;
+    return conds.length === 0 || linearCoefficients(E, [y, ...ds])
+        ? sols
+        : sols.filter((sol, i) => sols.findIndex((s) => misc_1.equal(s, sol)) === i && fulfils(sol, E, [y, ...ds], x, conds[0].at));
 }
 exports.dsolve = dsolve;
+// A root that was squared on the way gives solutions of the equation with the
+// other sign, too: y'' = -(1+y'^2)^(1/2). False when sol certainly does not
+// solve E = 0 at x0+1/100 and x0-1/100.
+function fulfils(sol, E, vars, x, x0) {
+    return [1, -1].some((side) => {
+        try {
+            const at = add_1.add(x0, bignum_1.rational(side, 100));
+            const residual = vars.reduce((acc, v, k) => subst_1.subst(acc, v, atOrder(sol, x, { index: 0, order: k, at, value: at })), subst_1.subst(E, x, at));
+            const sign = assume_1.constantSign(eval_1.Eval(residual));
+            return sign !== 1 && sign !== -1;
+        }
+        catch (e) {
+            return true; // a pole
+        }
+    });
+}
 // E = 0 in vars = [y, y', ..., y^(n)]; Ys are their names for messages
 function solveOrder(E, vars, x, conds, Ys) {
     var _a, _b;
@@ -158,16 +176,20 @@ function solveOrder(E, vars, x, conds, Ys) {
     // without y: one order lower in p = y', then y = integral(p) + Cn
     if (n > 1 && !find_1.Find(E, vars[0])) {
         const Ep = vars.slice(1).reduce((acc, v, k) => subst_1.subst(acc, v, vars[k]), E);
-        const ps = solveOrder(Ep, vars.slice(0, n), x, [], Ys.slice(1));
+        // the constant of p from y'(x0): p' = 1-p^2 has tanh(x+C) as its general
+        // solution, which is never 2
+        const slope = n === 2 && conds.find((c) => c.order === 1);
+        const lower = slope ? [Object.assign(Object.assign({}, slope), { order: 0 })] : [];
+        const ps = solveOrder(Ep, vars.slice(0, n), x, lower, Ys.slice(1));
         if (ps !== null) {
             const sols = ps.map((p) => {
                 const I = tryIntegral(p, x);
                 if (I === null) {
                     run_1.stop('dsolve: no integral of ' + Ys[1] + ' = ' + p);
                 }
-                return add_1.add(I, constant(n));
+                return add_1.add(I, constant(n - lower.length));
             });
-            return fitAll(sols, x, n, conds);
+            return fitAll(sols, x, n - lower.length, conds.filter((c) => c !== slope));
         }
     }
     // without x, order 2: p = y' as a function of y, y'' = p dp/dy, first
@@ -175,6 +197,27 @@ function solveOrder(E, vars, x, conds, Ys) {
     if (n === 2 && !find_1.Find(E, x)) {
         const [p, dp, Yv] = [symbol_1.usr_symbol('$p'), symbol_1.usr_symbol('$dp'), symbol_1.usr_symbol('$Y')];
         const Ep = eval_1.Eval(subst_1.subst(subst_1.subst(subst_1.subst(E, vars[2], multiply_1.multiply(p, dp)), vars[1], p), vars[0], Yv));
+        // with y(x0) and y'(x0) the constant of p is known at once, and
+        // p = (y^4+C)^(1/2) with C = 0 has an integral
+        const [c0, c1] = [...conds].sort((c, d) => c.order - d.order);
+        const initial = conds.length === 2 && c0.order === 0 && c1.order === 1 && misc_1.equal(c0.at, c1.at);
+        if (initial) {
+            const rest = [c0.value, c1.value, defs_1.Constants.zero];
+            if (isZero(c1.value) && isZero(eval_1.Eval(vars.reduce((acc, v, k) => subst_1.subst(acc, v, rest[k]), E)))) {
+                return [c0.value]; // at rest
+            }
+            // near x0 y has the sign of y(x0): (y^4)^(1/2) is y^2
+            const near = (v, f) => assume_1.isPositive(c0.value) ? assume_1.withSign(v, 'positive', f) : assume_1.isNegative(c0.value) ? assume_1.withSign(v, 'negative', f) : f();
+            const ps = near(Yv, () => firstOrder(Ep, p, dp, Yv, [Object.assign(Object.assign({}, c0), { at: c0.value, value: c1.value })], Ys[1]));
+            const sols = near(vars[0], () => (ps || []).reduce((acc, P) => {
+                var _a;
+                const f = eval_1.Eval(subst_1.subst(P, Yv, vars[0]));
+                return acc.concat((_a = separable(f, vars[0], x, [c0], Ys[0], false)) !== null && _a !== void 0 ? _a : []);
+            }, []));
+            if (sols.length > 0) {
+                return sols;
+            }
+        }
         const ps = firstOrder(Ep, p, dp, Yv, [], Ys[1]);
         if (ps !== null) {
             const sols = ps.reduce((acc, P) => {
@@ -205,14 +248,41 @@ function order(p, Y, x) {
 }
 // ---------------------------------------------------------------- order 1
 function firstOrder(E, y, d1, x, conds, Y) {
-    var _a, _b, _c, _d, _e, _f;
     const lin = laplace_1.linear(E, d1);
     if (lin === null || isZero(lin[0])) {
         return null;
     }
     const f = multiply_1.divide(multiply_1.negate(lin[1]), lin[0]); // y' = f(x, y)
     const tryExact = (l) => l && exact(l[1], l[0], y, x, conds, Y);
-    return ((_f = (_e = (_d = (_c = (_b = (_a = firstOrderLinear(f, y, x, conds)) !== null && _a !== void 0 ? _a : separable(f, y, x, conds, Y)) !== null && _b !== void 0 ? _b : bernoulli(f, y, x, conds)) !== null && _c !== void 0 ? _c : homogeneous(f, y, x, conds, Y)) !== null && _d !== void 0 ? _d : tryExact(lin)) !== null && _e !== void 0 ? _e : tryExact(laplace_1.linear(numerator_1.numerator(E), d1))) !== null && _f !== void 0 ? _f : riccati(f, y, x, conds));
+    const methods = [
+        () => firstOrderLinear(f, y, x, conds),
+        () => separable(f, y, x, conds, Y),
+        () => bernoulli(f, y, x, conds),
+        () => homogeneous(f, y, x, conds, Y),
+        () => tryExact(lin),
+        () => tryExact(laplace_1.linear(numerator_1.numerator(E), d1)),
+        () => riccati(f, y, x, conds),
+    ];
+    let implicit = null;
+    for (const method of methods) {
+        try {
+            const sols = method();
+            if (sols !== null) {
+                return sols;
+            }
+        }
+        catch (e) {
+            // y'+y = y^3 is separable, but only bernoulli gives y itself
+            if (!/implicit solution/.test(e.message)) {
+                throw e;
+            }
+            implicit = implicit || e;
+        }
+    }
+    if (implicit) {
+        throw implicit;
+    }
+    return null;
 }
 // y' = q0 + q1 y + q2 y^2: y = -u'/(q2 u) for the linear
 // q2 u'' - (q1 q2 + q2') u' + q2^2 q0 u = 0. Only the ratio of the
@@ -272,12 +342,12 @@ function firstOrderLinear(f, y, x, conds) {
     return fitAll([sol], x, 1, conds);
 }
 // y' = g(x) h(y)
-function separable(f, y, x, conds, Y) {
-    const rel = separableRelation(f, y, x, conds);
+function separable(f, y, x, conds, Y, constants = true) {
+    const rel = separableRelation(f, y, x, conds, constants);
     return rel && explicit(rel.H, rel.C, y, x, conds, Y);
 }
 // y' = g(x) h(y): integral(1/h, y) = integral(g, x) + C as H(x, y) = C
-function separableRelation(f, y, x, conds) {
+function separableRelation(f, y, x, conds, constants = true) {
     var _a;
     let g = null;
     let h = null;
@@ -307,10 +377,15 @@ function separableRelation(f, y, x, conds) {
         return null;
     }
     // the constant solution y = y0 for h(y0) = 0, where 1/h has no integral
-    if (conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
+    if (constants && conds.length === 1 && conds[0].order === 0 && vanishes(h, y, conds[0].value)) {
         return { H: y, C: conds[0].value };
     }
-    const G = (_a = tryIntegral(multiply_1.divide(defs_1.Constants.one, h), y)) !== null && _a !== void 0 ? _a : tryIntegral(simplify_1.simplify(multiply_1.divide(defs_1.Constants.one, h)), y);
+    const over = (p) => simplify_1.simplify(multiply_1.divide(defs_1.Constants.one, p));
+    let G = (_a = tryIntegral(multiply_1.divide(defs_1.Constants.one, h), y)) !== null && _a !== void 0 ? _a : tryIntegral(over(h), y);
+    if (G === null) {
+        const I = tryIntegral(over(multiply_1.negate(h)), y); // h = -(y+4)*log(y+4)
+        G = I && multiply_1.negate(I);
+    }
     const F = tryIntegral(g, x);
     if (G === null || F === null) {
         return null;
@@ -335,7 +410,8 @@ function separableRelation(f, y, x, conds) {
     }
     return { H, C };
 }
-// H(x, y) = C solved for y: linear or a polynomial in y
+// H(x, y) = C solved for y: linear, a polynomial in y, or by inverting
+// functions, exp(y) = x+C1 is y = log(x+C1)
 function explicit(H, C, y, x, conds, Y) {
     const lin = laplace_1.linear(H, y);
     let sols;
@@ -343,13 +419,29 @@ function explicit(H, C, y, x, conds, Y) {
         sols = [multiply_1.divide(add_1.subtract(C, lin[1]), lin[0])];
     }
     else {
-        const p = numerator_1.numerator(add_1.subtract(H, C));
+        const E = add_1.subtract(H, C);
+        const p = numerator_1.numerator(E);
         if (!is_1.ispolyexpandedform(p, y)) {
-            run_1.stop('dsolve: can only give the implicit solution ' + eval_1.Eval(subst_1.subst(H, y, Y)) + ' = ' + C);
+            // solve takes minutes with 34-24*2^(1/2) for C
+            const K = defs_1.isadd(C) && find_1.Find(C, symbol_1.symbol(defs_1.POWER)) ? symbol_1.usr_symbol('$K') : C;
+            sols = keepSatisfying(solvedFor(add_1.subtract(H, K), y).map((sol) => onBranch(simplify_1.simplify(eval_1.Eval(subst_1.subst(sol, K, C))), E, y, x, conds)), x, conds);
+            if (sols.length === 0) {
+                run_1.stop('dsolve: can only give the implicit solution ' + eval_1.Eval(subst_1.subst(H, y, Y)) + ' = ' + C);
+            }
+            return sols;
         }
         sols = polyRoots(p, y);
     }
     return keepSatisfying(sols.map(simplify_1.simplify), x, conds);
+}
+// tan(y) = x with y(0) = pi is y = arctan(x)+pi: the inverse functions give
+// one of the solutions, the others are a constant apart
+function onBranch(sol, E, y, x, conds) {
+    if (conds.length !== 1) {
+        return sol;
+    }
+    const shifted = add_1.add(sol, add_1.subtract(conds[0].value, atOrder(sol, x, conds[0])));
+    return isZero(simplify_1.simplify(eval_1.Eval(subst_1.subst(E, y, shifted)))) ? simplify_1.simplify(shifted) : sol;
 }
 // y' = a(x) y + b(x) y^k: v = y^(1-k) solves v' = (1-k)(a v + b)
 function bernoulli(f, y, x, conds) {
@@ -718,7 +810,7 @@ function fit(sol, x, Cs, conds) {
         return fit(sol, x, Cs, conds.slice(1));
     }
     const open = Cs.filter((C) => find_1.Find(eq, C));
-    for (const solveFor of [linearConstant, solvedConstant]) {
+    for (const solveFor of [linearConstant, solvedFor]) {
         for (const C of open) {
             const values = solveFor(eq, C);
             if (values.length > 0) {
@@ -735,7 +827,7 @@ function linearConstant(eq, C) {
     const lin = laplace_1.linear(eq, C);
     return lin === null || isZero(lin[0]) ? [] : [multiply_1.divide(multiply_1.negate(lin[1]), lin[0])];
 }
-function solvedConstant(eq, C) {
+function solvedFor(eq, C) {
     try {
         return solve_transcendental_1.tidySolutions(solve_transcendental_1.solveEquation(eq, C));
     }
@@ -752,7 +844,10 @@ function initialConstant(H, y, x, conds) {
 }
 // the branches that meet the conditions
 function keepSatisfying(sols, x, conds) {
-    return sols.filter((sol) => conds.every((c) => isZero(add_1.subtract(atOrder(sol, x, c), c.value))));
+    return sols.filter((sol) => conds.every((c) => {
+        const d = add_1.subtract(atOrder(sol, x, c), c.value);
+        return isZero(d) || assume_1.constantSign(d) === 0; // log(...) of nested roots
+    }));
 }
 function atOrder(sol, x, c) {
     let d = defs_1.istensor(sol) ? sol.tensor.elem[c.index] : sol; // a system

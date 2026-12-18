@@ -42,6 +42,9 @@ function arcsin(x) {
         const v = add_1.subtract(defs_1.cadr(x), multiply_1.multiply(bignum_1.integer(k), defs_1.Constants.Pi()));
         return k % 2 ? multiply_1.negate(v) : v;
     }
+    if (defs_1.car(multiply_1.negate(x)) === symbol_1.symbol(defs_1.SIN) && !isNaN(is_1.realconstant(defs_1.cadr(multiply_1.negate(x))))) {
+        return multiply_1.negate(arcsin(multiply_1.negate(x)));
+    }
     if (defs_1.isdouble(x)) {
         if (Math.abs(x.d) > 1) {
             run_1.stop('arcsin function argument is not in the interval [-1,1]');

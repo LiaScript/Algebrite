@@ -86,6 +86,7 @@ import { divpoly } from './quotient';
 import { rationalize } from './rationalize';
 import { simplify } from './simplify';
 import { subst } from './subst';
+import { trigexpand } from './trigexpand';
 
 // Integration methods tried when the table (and partial fractions) fail:
 // closed forms for exp(a*x)*sin(b*x), abs(linear) and 1/(quadratic with
@@ -147,7 +148,8 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     tanSubstitution(G, X, depth) ||
     weierstrass(G, X, depth) ||
     byParts(G, X, depth) ||
-    linearizeTrig(G, X, depth);
+    linearizeTrig(G, X, depth) ||
+    multipleAngles(G, X, depth);
   if (r === undefined) {
     return undefined;
   }
@@ -1066,6 +1068,13 @@ function tanSubstitution(F: U, X: U, depth: number): U | undefined {
   const R = lowestTerms(numerator(H), denominator(H), u);
   const I = R && tryIntegral(R, u, depth);
   return I && backSubstitute(I, u, makeList(symbol(TAN), q), q);
+}
+
+// sin(2*x)/cos(x): all angles as multiples of one
+function multipleAngles(F: U, X: U, depth: number): U | undefined {
+  const q = trigArgument(F, X);
+  const G = q && trigexpand(F);
+  return G && !equal(F, G) ? tryIntegral(G, X, depth) : undefined;
 }
 
 // Any rational function of sin(q), cos(q), tan(q), q linear in X:

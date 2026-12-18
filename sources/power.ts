@@ -464,12 +464,12 @@ function yypower(base: U, exponent: U): U {
     return result;
   }
 
-  // (a^b)^c with b even and b*c = +-1 is abs(a)^(b*c)
+  // (a^b)^c with b even and b*c an integer is abs(a)^(b*c): (x^4)^(1/2) = x^2
   let b_isEven_and_c_isItsInverse = false;
   let isThisOne: U;
   if (iseveninteger(caddr(base)) && isReal(cadr(base))) {
     isThisOne = multiply(caddr(base), exponent);
-    if (isone(isThisOne)) {
+    if (isinteger(isThisOne)) {
       b_isEven_and_c_isItsInverse = true;
     }
   }

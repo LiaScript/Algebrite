@@ -16,6 +16,9 @@ run_test([
   'arcsin(1)',
   '1/2*pi',
 
+  'arcsin(-sin(2))',
+  '2-pi',
+
   'arcsin(sin(-1/2*pi))',
   '-1/2*pi',
 

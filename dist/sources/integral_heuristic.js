@@ -33,6 +33,7 @@ const quotient_1 = require("./quotient");
 const rationalize_1 = require("./rationalize");
 const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
+const trigexpand_1 = require("./trigexpand");
 // Integration methods tried when the table (and partial fractions) fail:
 // closed forms for exp(a*x)*sin(b*x), abs(linear) and 1/(quadratic with
 // real roots), then tan^2 rewriting, u-substitution and integration by
@@ -89,7 +90,8 @@ function heuristicIntegral(F, X, depth) {
         tanSubstitution(G, X, depth) ||
         weierstrass(G, X, depth) ||
         byParts(G, X, depth) ||
-        linearizeTrig(G, X, depth);
+        linearizeTrig(G, X, depth) ||
+        multipleAngles(G, X, depth);
     if (r === undefined) {
         return undefined;
     }
@@ -882,6 +884,12 @@ function tanSubstitution(F, X, depth) {
     const R = lowestTerms(numerator_1.numerator(H), denominator_1.denominator(H), u);
     const I = R && tryIntegral(R, u, depth);
     return I && backSubstitute(I, u, list_1.makeList(symbol_1.symbol(defs_1.TAN), q), q);
+}
+// sin(2*x)/cos(x): all angles as multiples of one
+function multipleAngles(F, X, depth) {
+    const q = trigArgument(F, X);
+    const G = q && trigexpand_1.trigexpand(F);
+    return G && !misc_1.equal(F, G) ? tryIntegral(G, X, depth) : undefined;
 }
 // Any rational function of sin(q), cos(q), tan(q), q linear in X:
 // t = tan(q/2), sin = 2*t/(1+t^2), cos = (1-t^2)/(1+t^2), dX = 2*dt/(q'*(1+t^2))
