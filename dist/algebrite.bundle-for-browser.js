@@ -1556,25 +1556,78 @@
         }
         const sign = n < 0 && n % 2 !== 0 ? -1 : 1;
         n = Math.abs(n);
-        const simpson = (f, a, b) => {
-          const m = 4e3;
-          const h = (b - a) / m;
-          let s = f(a) + f(b);
-          for (let k = 1; k < m; k++) {
-            s += (k % 2 ? 4 : 2) * f(a + k * h);
-          }
-          return s * h / 3;
-        };
-        const first = simpson((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
+        if (x >= 25 && x >= n * n) {
+          return sign * hankelY(n, x);
+        }
+        const first = tanhSinh((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
         let T = 1;
         while (x * Math.sinh(T) - n * T < 50) {
           T += 1;
         }
         const parity = n % 2 ? -1 : 1;
-        const second = simpson((t) => (Math.exp(n * t) + parity * Math.exp(-n * t)) * Math.exp(-x * Math.sinh(t)), 0, T);
+        const second = tanhSinh((t) => (Math.exp(n * t) + parity * Math.exp(-n * t)) * Math.exp(-x * Math.sinh(t)), 0, T);
         return sign * (first - second) / Math.PI;
       }
       exports.yn = yn;
+      function hankelY(n, x) {
+        const mu = 4 * n * n;
+        let P = 1;
+        let Q = 0;
+        let a = 1;
+        for (let k = 1; k < 200; k++) {
+          const next = a * (mu - (2 * k - 1) * (2 * k - 1)) / (k * 8 * x);
+          if (Math.abs(next) >= Math.abs(a) || next === 0) {
+            break;
+          }
+          a = next;
+          const term = k % 4 === 1 || k % 4 === 0 ? a : -a;
+          if (k % 2) {
+            Q += term;
+          } else {
+            P += term;
+          }
+        }
+        const phi = n % 4 * (Math.PI / 2) + Math.PI / 4;
+        const [sx, cx] = [Math.sin(x), Math.cos(x)];
+        const sinC = sx * Math.cos(phi) - cx * Math.sin(phi);
+        const cosC = cx * Math.cos(phi) + sx * Math.sin(phi);
+        return Math.sqrt(2 / (Math.PI * x)) * (P * sinC + Q * cosC);
+      }
+      function tanhSinh(f, a, b) {
+        const c = (a + b) / 2;
+        const d = (b - a) / 2;
+        const TMAX = 4;
+        let h = 0.5;
+        let sum = 0;
+        let abs = 0;
+        const add = (t) => {
+          const u = Math.PI / 2 * Math.sinh(t);
+          const ch = Math.cosh(u);
+          const w = d * (Math.PI / 2) * Math.cosh(t) / (ch * ch);
+          const v = w * f(c + d * Math.tanh(u));
+          sum += v;
+          abs += Math.abs(v);
+        };
+        add(0);
+        for (let k = 1; k * h <= TMAX; k++) {
+          add(k * h);
+          add(-k * h);
+        }
+        let I = h * sum;
+        for (let level = 1; level <= 16; level++) {
+          h /= 2;
+          for (let k = 1; k * h <= TMAX; k += 2) {
+            add(k * h);
+            add(-k * h);
+          }
+          const next = h * sum;
+          if (level >= 3 && Math.abs(next - I) <= 1e-15 * h * abs) {
+            return next;
+          }
+          I = next;
+        }
+        return I;
+      }
     }
   });
 

@@ -191,33 +191,97 @@ function jn(n, x) {
     return sum / m;
 }
 exports.jn = jn;
-// Y (x > 0): (1/pi) int_0^pi sin(x sin t - n t) dt
-//   - (1/pi) int_0^inf (e^(n t) + (-1)^n e^(-n t)) e^(-x sinh t) dt,
-// with Y_(-n) = (-1)^n Y_n. Simpson's rule, the second integral cut off
-// where its integrand is below e^-50 of its scale.
-// ponytail: ~8 significant digits, a series/asymptotic expansion if more
+// Y (x > 0), with Y_(-n) = (-1)^n Y_n. For x >= 25 and x >= n^2 Hankel's
+// asymptotic expansion, summed while its terms decrease (the error is
+// about e^(-2x)); else the integral representation
+//   (1/pi) int_0^pi sin(x sin t - n t) dt
+//   - (1/pi) int_0^inf (e^(n t) + (-1)^n e^(-n t)) e^(-x sinh t) dt
+// by tanh-sinh quadrature, the second integral cut off where its integrand
+// is below e^-50 of its scale. About 15 digits away from the zeros of Y.
 function yn(n, x) {
     if (!(x > 0)) {
         run_1.stop('bessely: x must be positive');
     }
     const sign = n < 0 && n % 2 !== 0 ? -1 : 1;
     n = Math.abs(n);
-    const simpson = (f, a, b) => {
-        const m = 4000;
-        const h = (b - a) / m;
-        let s = f(a) + f(b);
-        for (let k = 1; k < m; k++) {
-            s += (k % 2 ? 4 : 2) * f(a + k * h);
-        }
-        return (s * h) / 3;
-    };
-    const first = simpson((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
+    if (x >= 25 && x >= n * n) {
+        return sign * hankelY(n, x);
+    }
+    const first = tanhSinh((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
     let T = 1;
     while (x * Math.sinh(T) - n * T < 50) {
         T += 1;
     }
     const parity = n % 2 ? -1 : 1;
-    const second = simpson((t) => (Math.exp(n * t) + parity * Math.exp(-n * t)) * Math.exp(-x * Math.sinh(t)), 0, T);
+    const second = tanhSinh((t) => (Math.exp(n * t) + parity * Math.exp(-n * t)) * Math.exp(-x * Math.sinh(t)), 0, T);
     return (sign * (first - second)) / Math.PI;
 }
 exports.yn = yn;
+// Y_n(x) = sqrt(2/(pi x)) (P sin(c) + Q cos(c)), c = x - n pi/2 - pi/4, with
+// a_k = prod_(j<=k) (4n^2 - (2j-1)^2) / (k! (8x)^k) in P (even k, signs
+// alternating) and Q (odd k)
+function hankelY(n, x) {
+    const mu = 4 * n * n;
+    let P = 1;
+    let Q = 0;
+    let a = 1;
+    for (let k = 1; k < 200; k++) {
+        const next = (a * (mu - (2 * k - 1) * (2 * k - 1))) / (k * 8 * x);
+        if (Math.abs(next) >= Math.abs(a) || next === 0) {
+            break;
+        }
+        a = next;
+        // P = 1 - a2 + a4 - ..., Q = a1 - a3 + ...
+        const term = k % 4 === 1 || k % 4 === 0 ? a : -a;
+        if (k % 2) {
+            Q += term;
+        }
+        else {
+            P += term;
+        }
+    }
+    // sin(x - phi) from sin(x) and cos(x): x - phi would round for large x
+    const phi = (n % 4) * (Math.PI / 2) + Math.PI / 4;
+    const [sx, cx] = [Math.sin(x), Math.cos(x)];
+    const sinC = sx * Math.cos(phi) - cx * Math.sin(phi);
+    const cosC = cx * Math.cos(phi) + sx * Math.sin(phi);
+    return Math.sqrt(2 / (Math.PI * x)) * (P * sinC + Q * cosC);
+}
+// int_a^b f by the tanh-sinh (double exponential) rule, the step halved
+// until two levels agree to 1e-15 of int abs(f); exponentially accurate for
+// an f analytic on [a,b], oscillating ones need the finer levels.
+function tanhSinh(f, a, b) {
+    const c = (a + b) / 2;
+    const d = (b - a) / 2;
+    const TMAX = 4;
+    let h = 0.5;
+    let sum = 0;
+    let abs = 0;
+    const add = (t) => {
+        const u = (Math.PI / 2) * Math.sinh(t);
+        const ch = Math.cosh(u);
+        const w = (d * (Math.PI / 2) * Math.cosh(t)) / (ch * ch);
+        const v = w * f(c + d * Math.tanh(u));
+        sum += v;
+        abs += Math.abs(v);
+    };
+    add(0);
+    for (let k = 1; k * h <= TMAX; k++) {
+        add(k * h);
+        add(-k * h);
+    }
+    let I = h * sum;
+    for (let level = 1; level <= 16; level++) {
+        h /= 2;
+        for (let k = 1; k * h <= TMAX; k += 2) {
+            add(k * h);
+            add(-k * h);
+        }
+        const next = h * sum;
+        if (level >= 3 && Math.abs(next - I) <= 1e-15 * h * abs) {
+            return next;
+        }
+        I = next;
+    }
+    return I;
+}

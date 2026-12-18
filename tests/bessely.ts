@@ -33,6 +33,21 @@ run_test([
   'bessely(-1,1.0)',
   '0.781213...',
 
+  // 13 digits and more, references from mpmath with 25 digits: large x
+  // through Hankel's expansion (the old Simpson rule was off in the 4th
+  // digit at 1000 and in the first at 100000), the rest by quadrature
+  'abs(bessely(0,1000.0)-0.0047159179776228133998)<10^(-16)',
+  '1',
+
+  'abs(bessely(1,100000.0)-0.001719210350088256301)<10^(-16)',
+  '1',
+
+  'abs(bessely(10,50.0)-0.005723897182053513546)<10^(-15)',
+  '1',
+
+  'abs(bessely(5,0.5)/(-7946.3014788074733418)-1)<10^(-13)',
+  '1',
+
   // Y_n has a singularity at 0 and is complex for x < 0
   'bessely(0,0.0)',
   'Stop: bessely: x must be positive',
