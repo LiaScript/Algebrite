@@ -60,7 +60,8 @@ function zeta(s) {
         if (Number.isInteger(s.d) && (s.d <= 0 || s.d % 2 === 0) && Math.abs(s.d) < 100) {
             return float_1.zzfloat(zeta(bignum_1.integer(s.d)));
         }
-        return bignum_1.double(zetaFloat(s.d));
+        // a double beyond 2^53 does not say whether it is even, a trivial zero
+        return s.d < -(Math.pow(2, 53)) ? list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s) : bignum_1.double(zetaFloat(s.d));
     }
     if (!is_1.isinteger(s)) {
         return list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s);
@@ -71,6 +72,13 @@ function zeta(s) {
     }
     if (n === 0) {
         return bignum_1.rational(-1, 2);
+    }
+    if (is_1.isnegativeterm(s) && s.a.isEven()) {
+        return defs_1.Constants.zero;
+    }
+    // the Bernoulli numbers beyond take too long
+    if (Math.abs(n) > 500) {
+        return list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s);
     }
     if (n < 0) {
         return multiply_1.negate(multiply_1.divide(bernoulliNumber(1 - n), bignum_1.integer(1 - n)));
@@ -91,11 +99,20 @@ function zetaFloat(s) {
     // reflection: zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s),
     // Euler-Maclaurin with a fixed number of terms degrades for s << 0
     if (s < 0) {
-        return (Math.pow(2, s) *
-            Math.pow(Math.PI, s - 1) *
-            Math.sin((Math.PI * s) / 2) *
-            gamma_1.lanczos(1 - s) *
-            zetaFloat(1 - s));
+        // sin(pi s/2) is 0 at the even numbers, not rounding noise
+        const sin = s % 2 === 0 ? 0 : Math.sin((Math.PI * (s % 4)) / 2);
+        const z = 1 - s;
+        if (sin === 0 || z < 100) {
+            return sin && Math.pow(2, s) * Math.pow(Math.PI, s - 1) * sin * gamma_1.lanczos(z) * zetaFloat(z);
+        }
+        // Gamma(z) alone is beyond a double: Stirling's formula for
+        // 2*Gamma(z)/(2*pi)^z, in two halves as in lanczos; zeta(z) is 1
+        const half = Math.pow(z / (2 * Math.PI * Math.E), z / 2);
+        const series = 1 + (1 + (1 - 139 / (180 * z)) / (24 * z)) / (12 * z);
+        return 2 * sin * Math.sqrt((2 * Math.PI) / z) * series * half * half;
+    }
+    if (s > 60) {
+        return 1; // 2^-s is below the rounding error, N^-s*s^j below would be 0*inf
     }
     const N = 20;
     let sum = 0;

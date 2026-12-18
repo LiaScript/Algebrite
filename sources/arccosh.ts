@@ -47,12 +47,11 @@ function arccosh(x: U): U {
   }
 
   if (isdouble(x)) {
-    let { d } = x;
+    const { d } = x;
     if (d < 1.0) {
       stop('arccosh function argument is less than 1.0');
     }
-    d = Math.log(d + Math.sqrt(d * d - 1.0));
-    return double(d);
+    return double(Math.acosh(d));
   }
 
   if (isplusone(x)) {

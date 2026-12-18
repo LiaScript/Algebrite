@@ -40,12 +40,11 @@ export function arctanh(x: U): U {
   }
 
   if (isdouble(x)) {
-    let { d } = x;
+    const { d } = x;
     if (d < -1.0 || d > 1.0) {
       stop('arctanh function argument is not in the interval [-1,1]');
     }
-    d = Math.log((1.0 + d) / (1.0 - d)) / 2.0;
-    return double(d);
+    return double(Math.atanh(d));
   }
 
   if (isZeroAtomOrTensor(x)) {

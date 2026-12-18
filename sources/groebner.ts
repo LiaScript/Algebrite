@@ -27,6 +27,7 @@ import {
   ORDERS,
   toMPoly,
 } from './mpoly';
+import { mgcd } from './mgcd';
 import { equationToExpr } from './roots';
 import { build_tensor } from './scan';
 
@@ -141,7 +142,7 @@ export function groebner(F: MPoly[], ord: Order): MPoly[] {
     ) {
       continue;
     }
-    const d = gcd(f[0].c.a, g[0].c.a);
+    const d = mgcd(f[0].c.a, g[0].c.a);
     const s = mpSub(
       scale(f, g[0].c.a.divide(d), L.map((x, k) => x - f[0].e[k])),
       scale(g, f[0].c.a.divide(d), L.map((x, k) => x - g[0].e[k])),
@@ -172,17 +173,6 @@ export function groebner(F: MPoly[], ord: Order): MPoly[] {
     .sort((a, b) => ord(b[0].e, a[0].e));
 }
 
-// Euclid with the native remainder; bigInt.gcd is binary and took most of
-// the time on the long coefficients of lex bases
-function gcd(a: bigInt.BigInteger, b: bigInt.BigInteger): bigInt.BigInteger {
-  a = a.abs();
-  b = b.abs();
-  while (!b.isZero()) {
-    [a, b] = [b, a.mod(b)];
-  }
-  return a;
-}
-
 // k*x^e*p with an integer k
 const scale = (p: MPoly, k: bigInt.BigInteger, e?: Monomial): MPoly =>
   p.map((t) => ({ e: e ? t.e.map((x, i) => x + e[i]) : t.e, c: new Num(t.c.a.multiply(k)) }));
@@ -191,7 +181,7 @@ const scale = (p: MPoly, k: bigInt.BigInteger, e?: Monomial): MPoly =>
 function primitive(p: MPoly): MPoly {
   let g = bigInt.zero;
   for (const t of p) {
-    g = gcd(g, t.c.a);
+    g = mgcd(g, t.c.a);
     if (g.isUnit()) {
       break;
     }
@@ -204,7 +194,7 @@ function primitive(p: MPoly): MPoly {
 
 // A multiple of the remainder of f modulo G, integers only: a term c x^e
 // with lt(g) = b x^m dividing it goes by (b/d) p - (c/d) x^(e-m) g,
-// d = gcd(b, c); the first head terms of f stay as they are.
+// d = mgcd(b, c); the first head terms of f stay as they are.
 function reduce(f: MPoly, G: MPoly[], ord: Order, head = 0): MPoly {
   let r = f.slice(0, head);
   let p = f.slice(head);
@@ -217,7 +207,7 @@ function reduce(f: MPoly, G: MPoly[], ord: Order, head = 0): MPoly {
       p = p.slice(1);
       continue;
     }
-    const d = gcd(t.c.a, g[0].c.a);
+    const d = mgcd(t.c.a, g[0].c.a);
     const a = g[0].c.a.divide(d);
     p = mpSub(scale(p, a), scale(g, t.c.a.divide(d), t.e.map((x, i) => x - g[0].e[i])), ord);
     if (!a.equals(1)) {
@@ -226,7 +216,7 @@ function reduce(f: MPoly, G: MPoly[], ord: Order, head = 0): MPoly {
     // the common content of r and p, so that the numbers stay small
     let c = bigInt.zero;
     for (const u of r.concat(p)) {
-      c = gcd(c, u.c.a);
+      c = mgcd(c, u.c.a);
       if (c.isUnit()) {
         break;
       }

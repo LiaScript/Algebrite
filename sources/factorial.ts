@@ -25,7 +25,7 @@ import {symbol} from "../runtime/symbol";
 
 export function factorial(p1: U): U {
   const n = nativeInt(p1);
-  if (isdouble(p1) && isNaN(n)) {
+  if (isdouble(p1) && (isNaN(n) || n > 1e5)) {
     return double(lanczos(p1.d + 1)); // 0.5! = Gamma(1.5)
   }
   if (n < 0 || isNaN(n)) {

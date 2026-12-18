@@ -309,6 +309,11 @@ class Fixed {
       shift = this.mul(shift, w);
       w = w.add(this.S);
     }
+    return this.div(this.exp(this.logGamma(w)), shift);
+  }
+
+  // Stirling's series, for w >= P
+  logGamma(w: Big): Big {
     let logGamma = this.mul(w.subtract(this.S.divide(2)), this.log(w))
       .subtract(w)
       .add(this.log(this.pi().multiply(2)).divide(2));
@@ -323,7 +328,7 @@ class Fixed {
       logGamma = logGamma.add(term);
       wPow = this.mul(wPow, w2);
     }
-    return this.div(this.exp(logGamma), shift);
+    return logGamma;
   }
 
   // digamma(z) = psi(w) - sum_{k<n} 1/(z+k) with w = z+n at least P, where
@@ -534,8 +539,18 @@ function evaluate(p: U, f: Fixed): Big {
         return f.arcsin(x());
       case ARCCOS:
         return f.pi().divide(2).subtract(f.arcsin(x()));
-      case LOG:
+      case LOG: {
+        // log(n!) for an n! that is out of reach
+        const arg = cadr(p);
+        const isFactorial = car(arg) === symbol(FACTORIAL);
+        if (isFactorial || car(arg) === symbol(GAMMA)) {
+          const z = evaluate(cadr(arg), f).add(isFactorial ? f.S : bigInt.zero);
+          if (z.gt(f.S.multiply(1000 + f.P))) {
+            return f.logGamma(z);
+          }
+        }
         return f.log(x());
+      }
       case GAMMA:
         return f.gamma(x());
       case ERF:
@@ -558,8 +573,12 @@ function evaluate(p: U, f: Fixed): Big {
         const [a, b] = expPair();
         return f.div(a.subtract(b), a.add(b));
       }
-      case ARCSINH:
-        return f.log(x().add(f.root(f.mul(x(), x()).add(f.S), 2)));
+      case ARCSINH: {
+        // odd: x+sqrt(x^2+1) cancels for x < 0
+        const a = x().abs();
+        const r = f.log(a.add(f.root(f.mul(a, a).add(f.S), 2)));
+        return x().isNegative() ? r.negate() : r;
+      }
       case ARCCOSH:
         return f.log(x().add(f.root(f.mul(x(), x()).subtract(f.S), 2)));
       case ARCTANH:

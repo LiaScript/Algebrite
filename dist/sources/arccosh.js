@@ -40,12 +40,11 @@ function arccosh(x) {
         return d < 0 ? multiply_1.negate(defs_1.cadr(x)) : defs_1.cadr(x);
     }
     if (defs_1.isdouble(x)) {
-        let { d } = x;
+        const { d } = x;
         if (d < 1.0) {
             run_1.stop('arccosh function argument is less than 1.0');
         }
-        d = Math.log(d + Math.sqrt(d * d - 1.0));
-        return bignum_1.double(d);
+        return bignum_1.double(Math.acosh(d));
     }
     if (is_1.isplusone(x)) {
         return defs_1.Constants.zero;

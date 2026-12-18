@@ -416,3 +416,46 @@ run_test([
   'float(harmonic(-1))',
   'harmonic(-1.0)',
 ]);
+
+// arguments beyond a double or far from 0: NaN, inf, a stack overflow or the
+// time limit before. Values from mpmath
+run_value_test(
+  [
+    ['arcsinh(-10^9)', -21.41641301750636],
+    ['arcsinh(-10^400)', -921.7271843781782],
+    ['arcsinh(1/10^20)*10^20', 1],
+    ['zeta(-401/2)/(-2320000663352899*10^200)', 1],
+    // Gamma(1-s) alone is beyond a double
+    ['zeta(-481/2)/(-1549632656389566*10^262)', 1],
+    ['zeta(-10^20)', 0],
+    ['zeta(1000)', 1],
+    ['zeta(10^400)', 1],
+    ['gamma(343/2)/(9483367566824799*10^292)', 1],
+    ['(10^400)!', Infinity],
+    ['log((10^20)!)/10^21', 4.505170185988091],
+    ['log(gamma(10^400))/10^402', 9.200340371976183],
+  ],
+  /Stop/,
+  1e-12
+);
+
+run_test([
+  'gamma(-10^20)',
+  'Stop: divide by zero',
+
+  // (2*n)!/(4^n*n!) for n = 2, the reflection formula for -5/2
+  '[gamma(5/2),gamma(-5/2)]',
+  '[3/4*pi^(1/2),-8/15*pi^(1/2)]',
+
+  // was a recursion over every half-integer
+  'gamma(10^5+1/2)/gamma(10^5+1/2)',
+  '1',
+
+  // the parity of a huge double is unknown
+  'float(zeta(-10^20-1))',
+  'zeta(-1.0*10^20)',
+
+  // the gcd and the size estimate of a power took minutes
+  '(10^5+1)!/(10^5)!',
+  '100001',
+]);

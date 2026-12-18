@@ -1682,14 +1682,17 @@
   var require_mgcd = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/mgcd.js"(exports) {
       "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.mgcd = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
+      var run_1 = require_run();
       function mgcd(u, v) {
-        return big_integer_1.default.gcd(u, v);
+        u = u.abs();
+        v = v.abs();
+        while (!v.isZero()) {
+          run_1.check_esc_flag();
+          [u, v] = [v, u.mod(v)];
+        }
+        return u;
       }
       exports.mgcd = mgcd;
     }
@@ -1730,7 +1733,7 @@
       var run_1 = require_run();
       var MAX_POWER_DIGITS = 1e6;
       function mpow(a, n) {
-        const digits = a.abs().toString(2).length * 0.30103 * Number(n);
+        const digits = a.abs().bitLength().toJSNumber() * 0.30103 * Number(n);
         if (digits > MAX_POWER_DIGITS) {
           run_1.stop(`power: the result would have more than ${MAX_POWER_DIGITS} digits`);
         }
@@ -2869,7 +2872,7 @@
       }
       exports.gamma = gamma;
       function gammaf(p1) {
-        if (is_1.isZeroAtomOrTensor(p1)) {
+        if (is_1.isZeroAtomOrTensor(p1) || is_1.isinteger(p1) && is_1.isnegativeterm(p1)) {
           run_1.stop("divide by zero");
         }
         if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.a, 1) && defs_1.MEQUAL(p1.q.b, 2)) {
@@ -2879,10 +2882,13 @@
           return factorial_1.factorial(add_1.subtract(p1, defs_1.Constants.one));
         }
         if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.b, 2) && is_1.ispositivenumber(p1)) {
-          const p = add_1.subtract(p1, defs_1.Constants.one);
-          return multiply_1.multiply(p, gamma(p));
+          const n = add_1.subtract(p1, bignum_1.rational(1, 2));
+          return n.q.a.gt(1e4) ? list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1) : multiply_1.multiply(multiply_1.divide(factorial_1.factorial(multiply_1.multiply(bignum_1.integer(2), n)), multiply_1.multiply(power_1.power(bignum_1.integer(4), n), factorial_1.factorial(n))), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2)));
         }
         if (defs_1.isdouble(p1)) {
+          if (p1.d === -Infinity) {
+            return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
+          }
           if (p1.d <= 0 && Number.isInteger(p1.d)) {
             run_1.stop("divide by zero");
           }
@@ -2925,6 +2931,9 @@
           }
           return f;
         }
+        if (x > 172) {
+          return Infinity;
+        }
         if (x < 0.5) {
           return Math.PI / (Math.sin(Math.PI * x) * lanczos(1 - x));
         }
@@ -2958,7 +2967,7 @@
       var symbol_1 = require_symbol();
       function factorial(p1) {
         const n = bignum_1.nativeInt(p1);
-        if (defs_1.isdouble(p1) && isNaN(n)) {
+        if (defs_1.isdouble(p1) && (isNaN(n) || n > 1e5)) {
           return bignum_1.double(gamma_1.lanczos(p1.d + 1));
         }
         if (n < 0 || isNaN(n)) {
@@ -3027,7 +3036,7 @@
           if (Number.isInteger(s.d) && (s.d <= 0 || s.d % 2 === 0) && Math.abs(s.d) < 100) {
             return float_1.zzfloat(zeta(bignum_1.integer(s.d)));
           }
-          return bignum_1.double(zetaFloat(s.d));
+          return s.d < -Math.pow(2, 53) ? list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s) : bignum_1.double(zetaFloat(s.d));
         }
         if (!is_1.isinteger(s)) {
           return list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s);
@@ -3038,6 +3047,12 @@
         }
         if (n === 0) {
           return bignum_1.rational(-1, 2);
+        }
+        if (is_1.isnegativeterm(s) && s.a.isEven()) {
+          return defs_1.Constants.zero;
+        }
+        if (Math.abs(n) > 500) {
+          return list_1.makeList(symbol_1.usr_symbol(defs_1.ZETA), s);
         }
         if (n < 0) {
           return multiply_1.negate(multiply_1.divide(bernoulliNumber(1 - n), bignum_1.integer(1 - n)));
@@ -3054,7 +3069,17 @@
           run_1.stop("zeta: pole at 1");
         }
         if (s < 0) {
-          return Math.pow(2, s) * Math.pow(Math.PI, s - 1) * Math.sin(Math.PI * s / 2) * gamma_1.lanczos(1 - s) * zetaFloat(1 - s);
+          const sin = s % 2 === 0 ? 0 : Math.sin(Math.PI * (s % 4) / 2);
+          const z = 1 - s;
+          if (sin === 0 || z < 100) {
+            return sin && Math.pow(2, s) * Math.pow(Math.PI, s - 1) * sin * gamma_1.lanczos(z) * zetaFloat(z);
+          }
+          const half = Math.pow(z / (2 * Math.PI * Math.E), z / 2);
+          const series = 1 + (1 + (1 - 139 / (180 * z)) / (24 * z)) / (12 * z);
+          return 2 * sin * Math.sqrt(2 * Math.PI / z) * series * half * half;
+        }
+        if (s > 60) {
+          return 1;
         }
         const N = 20;
         let sum = 0;
@@ -3292,6 +3317,9 @@
             shift = this.mul(shift, w);
             w = w.add(this.S);
           }
+          return this.div(this.exp(this.logGamma(w)), shift);
+        }
+        logGamma(w) {
           let logGamma = this.mul(w.subtract(this.S.divide(2)), this.log(w)).subtract(w).add(this.log(this.pi().multiply(2)).divide(2));
           const w2 = this.mul(w, w);
           let wPow = w;
@@ -3304,7 +3332,7 @@
             logGamma = logGamma.add(term);
             wPow = this.mul(wPow, w2);
           }
-          return this.div(this.exp(logGamma), shift);
+          return logGamma;
         }
         digamma(z) {
           if (!z.isPositive()) {
@@ -3478,8 +3506,17 @@
               return f.arcsin(x());
             case defs_1.ARCCOS:
               return f.pi().divide(2).subtract(f.arcsin(x()));
-            case defs_1.LOG:
+            case defs_1.LOG: {
+              const arg = defs_1.cadr(p);
+              const isFactorial = defs_1.car(arg) === symbol_1.symbol(defs_1.FACTORIAL);
+              if (isFactorial || defs_1.car(arg) === symbol_1.symbol(defs_1.GAMMA)) {
+                const z = evaluate(defs_1.cadr(arg), f).add(isFactorial ? f.S : big_integer_1.default.zero);
+                if (z.gt(f.S.multiply(1e3 + f.P))) {
+                  return f.logGamma(z);
+                }
+              }
               return f.log(x());
+            }
             case defs_1.GAMMA:
               return f.gamma(x());
             case defs_1.ERF:
@@ -3501,8 +3538,11 @@
               const [a, b] = expPair();
               return f.div(a.subtract(b), a.add(b));
             }
-            case defs_1.ARCSINH:
-              return f.log(x().add(f.root(f.mul(x(), x()).add(f.S), 2)));
+            case defs_1.ARCSINH: {
+              const a = x().abs();
+              const r = f.log(a.add(f.root(f.mul(a, a).add(f.S), 2)));
+              return x().isNegative() ? r.negate() : r;
+            }
             case defs_1.ARCCOSH:
               return f.log(x().add(f.root(f.mul(x(), x()).subtract(f.S), 2)));
             case defs_1.ARCTANH:
@@ -22228,7 +22268,7 @@ FACTOR=${p8}`);
             }
             return a;
           }
-          const mid = lo + hi >> 1;
+          const mid = Math.floor((lo + hi) / 2);
           return product(lo, mid).multiply(product(mid + 1, hi));
         };
         return n < 2 ? big_integer_1.default(1) : product(2, n);
@@ -23563,12 +23603,11 @@ FACTOR=${p8}`);
           return d < 0 ? multiply_1.negate(defs_1.cadr(x)) : defs_1.cadr(x);
         }
         if (defs_1.isdouble(x)) {
-          let { d } = x;
+          const { d } = x;
           if (d < 1) {
             run_1.stop("arccosh function argument is less than 1.0");
           }
-          d = Math.log(d + Math.sqrt(d * d - 1));
-          return bignum_1.double(d);
+          return bignum_1.double(Math.acosh(d));
         }
         if (is_1.isplusone(x)) {
           return defs_1.Constants.zero;
@@ -23674,9 +23713,7 @@ FACTOR=${p8}`);
           return defs_1.cadr(x);
         }
         if (defs_1.isdouble(x)) {
-          let { d } = x;
-          d = Math.log(d + Math.sqrt(d * d + 1));
-          return bignum_1.double(d);
+          return bignum_1.double(Math.asinh(x.d));
         }
         if (is_1.isZeroAtomOrTensor(x)) {
           return defs_1.Constants.zero;
@@ -23709,12 +23746,11 @@ FACTOR=${p8}`);
           return defs_1.cadr(x);
         }
         if (defs_1.isdouble(x)) {
-          let { d } = x;
+          const { d } = x;
           if (d < -1 || d > 1) {
             run_1.stop("arctanh function argument is not in the interval [-1,1]");
           }
-          d = Math.log((1 + d) / (1 - d)) / 2;
-          return bignum_1.double(d);
+          return bignum_1.double(Math.atanh(d));
         }
         if (is_1.isZeroAtomOrTensor(x)) {
           return defs_1.Constants.zero;
@@ -26660,6 +26696,7 @@ FACTOR=${p8}`);
       var float_1 = require_float();
       var at_1 = require_at();
       var mpoly_1 = require_mpoly();
+      var mgcd_1 = require_mgcd();
       var roots_1 = require_roots();
       var scan_1 = require_scan();
       function Eval_groebner(p1) {
@@ -26722,7 +26759,7 @@ FACTOR=${p8}`);
           if (G.some((h, k) => k !== i && k !== j && mpoly_1.divides(h[0].e, L) && done.has(key(i, k)) && done.has(key(j, k)))) {
             continue;
           }
-          const d = gcd(f[0].c.a, g[0].c.a);
+          const d = mgcd_1.mgcd(f[0].c.a, g[0].c.a);
           const s = mpoly_1.mpSub(scale(f, g[0].c.a.divide(d), L.map((x, k) => x - f[0].e[k])), scale(g, f[0].c.a.divide(d), L.map((x, k) => x - g[0].e[k])), ord);
           const r = reduce(s, G, ord);
           if (r.length) {
@@ -26735,19 +26772,11 @@ FACTOR=${p8}`);
         return minimal.map((g) => primitive(reduce(g, minimal.filter((h) => h !== g), ord, 1))).sort((a, b) => ord(b[0].e, a[0].e));
       }
       exports.groebner = groebner;
-      function gcd(a, b) {
-        a = a.abs();
-        b = b.abs();
-        while (!b.isZero()) {
-          [a, b] = [b, a.mod(b)];
-        }
-        return a;
-      }
       var scale = (p, k, e) => p.map((t) => ({ e: e ? t.e.map((x, i) => x + e[i]) : t.e, c: new defs_1.Num(t.c.a.multiply(k)) }));
       function primitive(p) {
         let g = big_integer_1.default.zero;
         for (const t of p) {
-          g = gcd(g, t.c.a);
+          g = mgcd_1.mgcd(g, t.c.a);
           if (g.isUnit()) {
             break;
           }
@@ -26769,7 +26798,7 @@ FACTOR=${p8}`);
             p = p.slice(1);
             continue;
           }
-          const d = gcd(t.c.a, g[0].c.a);
+          const d = mgcd_1.mgcd(t.c.a, g[0].c.a);
           const a = g[0].c.a.divide(d);
           p = mpoly_1.mpSub(scale(p, a), scale(g, t.c.a.divide(d), t.e.map((x, i) => x - g[0].e[i])), ord);
           if (!a.equals(1)) {
@@ -26777,7 +26806,7 @@ FACTOR=${p8}`);
           }
           let c = big_integer_1.default.zero;
           for (const u of r.concat(p)) {
-            c = gcd(c, u.c.a);
+            c = mgcd_1.mgcd(c, u.c.a);
             if (c.isUnit()) {
               break;
             }

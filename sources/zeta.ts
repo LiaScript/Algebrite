@@ -1,4 +1,4 @@
-import { BERNOULLI, cadr, Constants, isdouble, U, ZETA } from '../runtime/defs';
+import { BERNOULLI, cadr, Constants, isdouble, Num, U, ZETA } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { usr_symbol } from '../runtime/symbol';
 import { add } from './add';
@@ -7,7 +7,7 @@ import { Eval } from './eval';
 import { factorial } from './factorial';
 import { zzfloat } from './float';
 import { lanczos } from './gamma';
-import { isinteger } from './is';
+import { isinteger, isnegativeterm } from './is';
 import { makeList } from './list';
 import { checkArgCount } from './misc';
 import { divide, multiply, negate } from './multiply';
@@ -59,7 +59,8 @@ export function zeta(s: U): U {
     if (Number.isInteger(s.d) && (s.d <= 0 || s.d % 2 === 0) && Math.abs(s.d) < 100) {
       return zzfloat(zeta(integer(s.d)));
     }
-    return double(zetaFloat(s.d));
+    // a double beyond 2^53 does not say whether it is even, a trivial zero
+    return s.d < -(2 ** 53) ? makeList(usr_symbol(ZETA), s) : double(zetaFloat(s.d));
   }
   if (!isinteger(s)) {
     return makeList(usr_symbol(ZETA), s);
@@ -70,6 +71,13 @@ export function zeta(s: U): U {
   }
   if (n === 0) {
     return rational(-1, 2);
+  }
+  if (isnegativeterm(s) && (s as Num).a.isEven()) {
+    return Constants.zero;
+  }
+  // the Bernoulli numbers beyond take too long
+  if (Math.abs(n) > 500) {
+    return makeList(usr_symbol(ZETA), s);
   }
   if (n < 0) {
     return negate(divide(bernoulliNumber(1 - n), integer(1 - n)));
@@ -96,13 +104,20 @@ function zetaFloat(s: number): number {
   // reflection: zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s),
   // Euler-Maclaurin with a fixed number of terms degrades for s << 0
   if (s < 0) {
-    return (
-      Math.pow(2, s) *
-      Math.pow(Math.PI, s - 1) *
-      Math.sin((Math.PI * s) / 2) *
-      lanczos(1 - s) *
-      zetaFloat(1 - s)
-    );
+    // sin(pi s/2) is 0 at the even numbers, not rounding noise
+    const sin = s % 2 === 0 ? 0 : Math.sin((Math.PI * (s % 4)) / 2);
+    const z = 1 - s;
+    if (sin === 0 || z < 100) {
+      return sin && Math.pow(2, s) * Math.pow(Math.PI, s - 1) * sin * lanczos(z) * zetaFloat(z);
+    }
+    // Gamma(z) alone is beyond a double: Stirling's formula for
+    // 2*Gamma(z)/(2*pi)^z, in two halves as in lanczos; zeta(z) is 1
+    const half = Math.pow(z / (2 * Math.PI * Math.E), z / 2);
+    const series = 1 + (1 + (1 - 139 / (180 * z)) / (24 * z)) / (12 * z);
+    return 2 * sin * Math.sqrt((2 * Math.PI) / z) * series * half * half;
+  }
+  if (s > 60) {
+    return 1; // 2^-s is below the rounding error, N^-s*s^j below would be 0*inf
   }
   const N = 20;
   let sum = 0;

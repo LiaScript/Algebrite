@@ -241,6 +241,10 @@ class Fixed {
             shift = this.mul(shift, w);
             w = w.add(this.S);
         }
+        return this.div(this.exp(this.logGamma(w)), shift);
+    }
+    // Stirling's series, for w >= P
+    logGamma(w) {
         let logGamma = this.mul(w.subtract(this.S.divide(2)), this.log(w))
             .subtract(w)
             .add(this.log(this.pi().multiply(2)).divide(2));
@@ -255,7 +259,7 @@ class Fixed {
             logGamma = logGamma.add(term);
             wPow = this.mul(wPow, w2);
         }
-        return this.div(this.exp(logGamma), shift);
+        return logGamma;
     }
     // digamma(z) = psi(w) - sum_{k<n} 1/(z+k) with w = z+n at least P, where
     // psi(w) = log w - 1/(2w) - sum B_2k/(2k w^(2k)) reaches the working
@@ -448,8 +452,18 @@ function evaluate(p, f) {
                 return f.arcsin(x());
             case defs_1.ARCCOS:
                 return f.pi().divide(2).subtract(f.arcsin(x()));
-            case defs_1.LOG:
+            case defs_1.LOG: {
+                // log(n!) for an n! that is out of reach
+                const arg = defs_1.cadr(p);
+                const isFactorial = defs_1.car(arg) === symbol_1.symbol(defs_1.FACTORIAL);
+                if (isFactorial || defs_1.car(arg) === symbol_1.symbol(defs_1.GAMMA)) {
+                    const z = evaluate(defs_1.cadr(arg), f).add(isFactorial ? f.S : big_integer_1.default.zero);
+                    if (z.gt(f.S.multiply(1000 + f.P))) {
+                        return f.logGamma(z);
+                    }
+                }
                 return f.log(x());
+            }
             case defs_1.GAMMA:
                 return f.gamma(x());
             case defs_1.ERF:
@@ -472,8 +486,12 @@ function evaluate(p, f) {
                 const [a, b] = expPair();
                 return f.div(a.subtract(b), a.add(b));
             }
-            case defs_1.ARCSINH:
-                return f.log(x().add(f.root(f.mul(x(), x()).add(f.S), 2)));
+            case defs_1.ARCSINH: {
+                // odd: x+sqrt(x^2+1) cancels for x < 0
+                const a = x().abs();
+                const r = f.log(a.add(f.root(f.mul(a, a).add(f.S), 2)));
+                return x().isNegative() ? r.negate() : r;
+            }
             case defs_1.ARCCOSH:
                 return f.log(x().add(f.root(f.mul(x(), x()).subtract(f.S), 2)));
             case defs_1.ARCTANH:

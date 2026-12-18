@@ -39,9 +39,7 @@ function arcsinh(x: U): U {
   }
 
   if (isdouble(x)) {
-    let { d } = x;
-    d = Math.log(d + Math.sqrt(d * d + 1.0));
-    return double(d);
+    return double(Math.asinh(x.d)); // log(x+sqrt(x^2+1)) is log(0) for -10^9
   }
 
   if (isZeroAtomOrTensor(x)) {

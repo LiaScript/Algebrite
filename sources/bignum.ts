@@ -461,7 +461,7 @@ function __factorial(n: number): bigInt.BigInteger {
       }
       return a;
     }
-    const mid = (lo + hi) >> 1;
+    const mid = Math.floor((lo + hi) / 2);
     return product(lo, mid).multiply(product(mid + 1, hi));
   };
   return n < 2 ? bigInt(1) : product(2, n);

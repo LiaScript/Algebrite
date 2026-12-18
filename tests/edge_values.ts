@@ -64,11 +64,7 @@ const GAPS = [
   'float(Ci(1/10^400))',
   'float(Ei(1/10^400))',
   'float(bessely(0,1/10^400))',
-  // the argument is rounded to inf first: NaN or Si(inf)
-  'float(arcsinh(-10^400))',
-  'float(zeta(-10^20))',
-  'float(zeta(10^400))',
-  'float(zeta(-10^400))',
+  // the argument is rounded to inf first: Si(inf)
   'float(Si(10^400))',
   'float(Si(-10^400))',
   'float(Ci(10^400))',
@@ -81,13 +77,6 @@ const GAPS = [
   'float(lambertw(10^400))',
   // -1.09*10^(-301): a shift that rounds down, not to 0
   'float(1/(-10^400))',
-  // time limit or stack overflow
-  'float(gamma(10^20))',
-  'float(gamma(-10^20))',
-  'float(gamma(10^400))',
-  'float(gamma(-10^400))',
-  'float((10^20)!)',
-  'float((10^400)!)',
 ];
 
 const bad = /NaN|undefined|call stack|time limit|object/;

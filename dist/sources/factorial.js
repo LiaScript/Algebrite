@@ -12,7 +12,7 @@ const power_1 = require("./power");
 const symbol_1 = require("../runtime/symbol");
 function factorial(p1) {
     const n = bignum_1.nativeInt(p1);
-    if (defs_1.isdouble(p1) && isNaN(n)) {
+    if (defs_1.isdouble(p1) && (isNaN(n) || n > 1e5)) {
         return bignum_1.double(gamma_1.lanczos(p1.d + 1)); // 0.5! = Gamma(1.5)
     }
     if (n < 0 || isNaN(n)) {

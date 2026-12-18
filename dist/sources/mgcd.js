@@ -1,17 +1,13 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mgcd = void 0;
-const big_integer_1 = __importDefault(require("big-integer"));
+const run_1 = require("../runtime/run");
 //-----------------------------------------------------------------------------
 //
 //  Bignum GCD
 //
-//  Uses the binary GCD algorithm.
-//
-//  See "The Art of Computer Programming" p. 338.
+//  Euclid with the native remainder: bigInt.gcd is binary and took minutes
+//  for (10^5)!/(10^5)!
 //
 //  mgcd always returns a positive value
 //
@@ -23,7 +19,13 @@ const big_integer_1 = __importDefault(require("big-integer"));
 //
 //-----------------------------------------------------------------------------
 function mgcd(u, v) {
-    return big_integer_1.default.gcd(u, v);
+    u = u.abs();
+    v = v.abs();
+    while (!v.isZero()) {
+        run_1.check_esc_flag();
+        [u, v] = [v, u.mod(v)];
+    }
+    return u;
 }
 exports.mgcd = mgcd;
 //if SELFTEST

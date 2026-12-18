@@ -13,6 +13,7 @@ const eval_1 = require("./eval");
 const float_1 = require("./float");
 const at_1 = require("./at");
 const mpoly_1 = require("./mpoly");
+const mgcd_1 = require("./mgcd");
 const roots_1 = require("./roots");
 const scan_1 = require("./scan");
 /* groebner ===================================================================
@@ -114,7 +115,7 @@ function groebner(F, ord) {
         if (G.some((h, k) => k !== i && k !== j && mpoly_1.divides(h[0].e, L) && done.has(key(i, k)) && done.has(key(j, k)))) {
             continue;
         }
-        const d = gcd(f[0].c.a, g[0].c.a);
+        const d = mgcd_1.mgcd(f[0].c.a, g[0].c.a);
         const s = mpoly_1.mpSub(scale(f, g[0].c.a.divide(d), L.map((x, k) => x - f[0].e[k])), scale(g, f[0].c.a.divide(d), L.map((x, k) => x - g[0].e[k])), ord);
         const r = reduce(s, G, ord);
         if (r.length) {
@@ -134,23 +135,13 @@ function groebner(F, ord) {
         .sort((a, b) => ord(b[0].e, a[0].e));
 }
 exports.groebner = groebner;
-// Euclid with the native remainder; bigInt.gcd is binary and took most of
-// the time on the long coefficients of lex bases
-function gcd(a, b) {
-    a = a.abs();
-    b = b.abs();
-    while (!b.isZero()) {
-        [a, b] = [b, a.mod(b)];
-    }
-    return a;
-}
 // k*x^e*p with an integer k
 const scale = (p, k, e) => p.map((t) => ({ e: e ? t.e.map((x, i) => x + e[i]) : t.e, c: new defs_1.Num(t.c.a.multiply(k)) }));
 // integer coefficients without common factor, positive leading coefficient
 function primitive(p) {
     let g = big_integer_1.default.zero;
     for (const t of p) {
-        g = gcd(g, t.c.a);
+        g = mgcd_1.mgcd(g, t.c.a);
         if (g.isUnit()) {
             break;
         }
@@ -162,7 +153,7 @@ function primitive(p) {
 }
 // A multiple of the remainder of f modulo G, integers only: a term c x^e
 // with lt(g) = b x^m dividing it goes by (b/d) p - (c/d) x^(e-m) g,
-// d = gcd(b, c); the first head terms of f stay as they are.
+// d = mgcd(b, c); the first head terms of f stay as they are.
 function reduce(f, G, ord, head = 0) {
     let r = f.slice(0, head);
     let p = f.slice(head);
@@ -175,7 +166,7 @@ function reduce(f, G, ord, head = 0) {
             p = p.slice(1);
             continue;
         }
-        const d = gcd(t.c.a, g[0].c.a);
+        const d = mgcd_1.mgcd(t.c.a, g[0].c.a);
         const a = g[0].c.a.divide(d);
         p = mpoly_1.mpSub(scale(p, a), scale(g, t.c.a.divide(d), t.e.map((x, i) => x - g[0].e[i])), ord);
         if (!a.equals(1)) {
@@ -184,7 +175,7 @@ function reduce(f, G, ord, head = 0) {
         // the common content of r and p, so that the numbers stay small
         let c = big_integer_1.default.zero;
         for (const u of r.concat(p)) {
-            c = gcd(c, u.c.a);
+            c = mgcd_1.mgcd(c, u.c.a);
             if (c.isUnit()) {
                 break;
             }

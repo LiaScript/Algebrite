@@ -32,9 +32,7 @@ function arcsinh(x) {
         return defs_1.cadr(x);
     }
     if (defs_1.isdouble(x)) {
-        let { d } = x;
-        d = Math.log(d + Math.sqrt(d * d + 1.0));
-        return bignum_1.double(d);
+        return bignum_1.double(Math.asinh(x.d)); // log(x+sqrt(x^2+1)) is log(0) for -10^9
     }
     if (is_1.isZeroAtomOrTensor(x)) {
         return defs_1.Constants.zero;

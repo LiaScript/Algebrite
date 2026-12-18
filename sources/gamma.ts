@@ -14,10 +14,10 @@ import {
 import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
-import { double, rational } from './bignum';
+import { double, integer, rational } from './bignum';
 import { Eval } from './eval';
 import { factorial } from './factorial';
-import { isnegativeterm, isposint, ispositivenumber, isZeroAtomOrTensor } from './is';
+import { isinteger, isnegativeterm, isposint, ispositivenumber, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
@@ -41,24 +41,32 @@ export function gamma(p1: U): U {
 }
 
 function gammaf(p1: U): U {
-  // the pole at 0, like gamma(-1): left as Gamma(0), 0*Gamma(0) was 0
-  if (isZeroAtomOrTensor(p1)) {
+  // the poles at 0, -1, ...: left as Gamma(0), 0*Gamma(0) was 0
+  if (isZeroAtomOrTensor(p1) || (isinteger(p1) && isnegativeterm(p1))) {
     stop('divide by zero');
   }
   if (isrational(p1) && MEQUAL(p1.q.a, 1) && MEQUAL(p1.q.b, 2)) {
     return power(Constants.Pi(), rational(1, 2));
   }
 
-  // Gamma(n) = (n-1)!, Gamma(n+1/2) = (n-1/2)*Gamma(n-1/2)
+  // Gamma(n) = (n-1)!, Gamma(n+1/2) = (2*n)!/(4^n*n!)*sqrt(pi)
   if (isposint(p1)) {
     return factorial(subtract(p1, Constants.one));
   }
   if (isrational(p1) && MEQUAL(p1.q.b, 2) && ispositivenumber(p1)) {
-    const p = subtract(p1, Constants.one);
-    return multiply(p, gamma(p));
+    const n = subtract(p1, rational(1, 2));
+    return (n as Num).q.a.gt(1e4)
+      ? makeList(symbol(GAMMA), p1)
+      : multiply(
+          divide(factorial(multiply(integer(2), n)), multiply(power(integer(4), n), factorial(n))),
+          power(Constants.Pi(), rational(1, 2))
+        );
   }
 
   if (isdouble(p1)) {
+    if (p1.d === -Infinity) {
+      return makeList(symbol(GAMMA), p1); // between poles of both signs
+    }
     if (p1.d <= 0 && Number.isInteger(p1.d)) {
       stop('divide by zero');
     }
@@ -117,6 +125,9 @@ export function lanczos(x: number): number {
       f *= i;
     }
     return f;
+  }
+  if (x > 172) {
+    return Infinity;
   }
   if (x < 0.5) {
     return Math.PI / (Math.sin(Math.PI * x) * lanczos(1 - x));

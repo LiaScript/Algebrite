@@ -398,7 +398,7 @@ function __factorial(n) {
             }
             return a;
         }
-        const mid = (lo + hi) >> 1;
+        const mid = Math.floor((lo + hi) / 2);
         return product(lo, mid).multiply(product(mid + 1, hi));
     };
     return n < 2 ? big_integer_1.default(1) : product(2, n);

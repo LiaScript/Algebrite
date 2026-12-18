@@ -33,12 +33,11 @@ function arctanh(x) {
         return defs_1.cadr(x);
     }
     if (defs_1.isdouble(x)) {
-        let { d } = x;
+        const { d } = x;
         if (d < -1.0 || d > 1.0) {
             run_1.stop('arctanh function argument is not in the interval [-1,1]');
         }
-        d = Math.log((1.0 + d) / (1.0 - d)) / 2.0;
-        return bignum_1.double(d);
+        return bignum_1.double(Math.atanh(d));
     }
     if (is_1.isZeroAtomOrTensor(x)) {
         return defs_1.Constants.zero;

@@ -102,8 +102,8 @@ test('timelimit is per statement', (t) => {
 // A fallback method that catches every error must not turn a timeout into
 // its own message: solve said "no solution", float(x, n) "cannot evaluate".
 // The solve statement took 2 s when this was found and takes 0.1 s since
-// the kernel roots are recognised, hence the short limit; float(zeta(3),300)
-// runs for 3 s.
+// the kernel roots are recognised, hence the short limit; float(zeta(3),1000)
+// runs for 0.5 s.
 run_test([
   'timelimit=0.02',
   '',
@@ -111,11 +111,14 @@ run_test([
   'solve(2*cos(x)^3-sqrt(2)*cos(x)^2+cos(x)^2/2-sqrt(2)*cos(x)/4-cos(x)/4+sqrt(2)/8=0,x,n)',
   'Stop: time limit of 0.02 s exceeded, see timelimit',
 
-  'timelimit=0.5',
+  'timelimit=0.05',
   '',
 
-  'float(zeta(3),300)',
-  'Stop: time limit of 0.5 s exceeded, see timelimit',
+  'float(zeta(3),1000)',
+  'Stop: time limit of 0.05 s exceeded, see timelimit',
+
+  'timelimit=20',
+  '',
 
   // and the next statement is fine
   'solve(cos(x)=1/2,x,n)',

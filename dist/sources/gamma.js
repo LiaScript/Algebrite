@@ -31,22 +31,27 @@ function gamma(p1) {
 }
 exports.gamma = gamma;
 function gammaf(p1) {
-    // the pole at 0, like gamma(-1): left as Gamma(0), 0*Gamma(0) was 0
-    if (is_1.isZeroAtomOrTensor(p1)) {
+    // the poles at 0, -1, ...: left as Gamma(0), 0*Gamma(0) was 0
+    if (is_1.isZeroAtomOrTensor(p1) || (is_1.isinteger(p1) && is_1.isnegativeterm(p1))) {
         run_1.stop('divide by zero');
     }
     if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.a, 1) && defs_1.MEQUAL(p1.q.b, 2)) {
         return power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2));
     }
-    // Gamma(n) = (n-1)!, Gamma(n+1/2) = (n-1/2)*Gamma(n-1/2)
+    // Gamma(n) = (n-1)!, Gamma(n+1/2) = (2*n)!/(4^n*n!)*sqrt(pi)
     if (is_1.isposint(p1)) {
         return factorial_1.factorial(add_1.subtract(p1, defs_1.Constants.one));
     }
     if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.b, 2) && is_1.ispositivenumber(p1)) {
-        const p = add_1.subtract(p1, defs_1.Constants.one);
-        return multiply_1.multiply(p, gamma(p));
+        const n = add_1.subtract(p1, bignum_1.rational(1, 2));
+        return n.q.a.gt(1e4)
+            ? list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1)
+            : multiply_1.multiply(multiply_1.divide(factorial_1.factorial(multiply_1.multiply(bignum_1.integer(2), n)), multiply_1.multiply(power_1.power(bignum_1.integer(4), n), factorial_1.factorial(n))), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2)));
     }
     if (defs_1.isdouble(p1)) {
+        if (p1.d === -Infinity) {
+            return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1); // between poles of both signs
+        }
         if (p1.d <= 0 && Number.isInteger(p1.d)) {
             run_1.stop('divide by zero');
         }
@@ -87,6 +92,9 @@ function lanczos(x) {
             f *= i;
         }
         return f;
+    }
+    if (x > 172) {
+        return Infinity;
     }
     if (x < 0.5) {
         return Math.PI / (Math.sin(Math.PI * x) * lanczos(1 - x));
