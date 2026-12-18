@@ -34,7 +34,14 @@ import {
   U
 } from '../runtime/defs';
 import { check_esc_flag, stop } from '../runtime/run';
-import { get_binding, iskeyword, set_binding, symbol } from '../runtime/symbol';
+import {
+  get_binding,
+  iskeyword,
+  set_binding,
+  symbol,
+  withFreeVariables
+} from '../runtime/symbol';
+import { boundToValue } from './at';
 import { convert_rational_to_double, double, integer, nativeInt, rational } from './bignum';
 import { define_user_function } from './define';
 import { det } from './det';
@@ -302,13 +309,31 @@ export function Eval_do(p1: U) {
 // for example, Eval(f,x,2)
 
 export function Eval_Eval(p1: U) {
-  let tmp = Eval(cadr(p1));
-  p1 = cddr(p1);
-  while (iscons(p1)) {
-    tmp = subst(tmp, Eval(car(p1)), Eval(cadr(p1)));
-    p1 = cddr(p1);
+  const pairs: [U, U][] = [];
+  for (let p = cddr(p1); iscons(p); p = cddr(p)) {
+    pairs.push([car(p), cadr(p)]);
   }
-  return Eval(tmp);
+  return evalSubst(cadr(p1), pairs);
+}
+
+// expr with the new value of each pair [old, new] for the old one. After x=2
+// the x in expr and in old is the variable: eval(x^2,x,3) is 9, not 4. The
+// new values and an x that is left over see 2.
+function evalSubst(expr: U, pairs: [U, U][]): U {
+  const values = pairs.map((p) => Eval(p[1]));
+  const replaced = pairs.reduce((acc: U[], p) => acc.concat(argumentSymbols(p[0])), []);
+  return Eval(
+    withFreeVariables(boundToValue(replaced), () =>
+      pairs.reduce((p: U, [old], i) => subst(p, Eval(old), values[i]), Eval(expr))
+    )
+  );
+}
+
+// the symbols in p without the names of functions
+function argumentSymbols(p: U): U[] {
+  return iscons(p)
+    ? p.tail().reduce((acc: U[], q) => acc.concat(argumentSymbols(q)), [])
+    : [p];
 }
 
 // exp evaluation: it replaces itself with
@@ -523,10 +548,7 @@ export function Eval_stop(): never {
 }
 
 export function Eval_subst(p1: U) {
-  const newExpr = Eval(cadr(p1));
-  const oldExpr = Eval(caddr(p1));
-  const expr = Eval(cadddr(p1));
-  return Eval(subst(expr, oldExpr, newExpr));
+  return evalSubst(cadddr(p1), [[caddr(p1), cadr(p1)]]);
 }
 
 // always returns a matrix with rank 2

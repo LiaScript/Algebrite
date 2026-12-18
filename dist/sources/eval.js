@@ -6,6 +6,7 @@ const alloc_1 = require("../runtime/alloc");
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const define_1 = require("./define");
 const det_1 = require("./det");
@@ -254,15 +255,27 @@ function Eval_do(p1) {
 exports.Eval_do = Eval_do;
 // for example, Eval(f,x,2)
 function Eval_Eval(p1) {
-    let tmp = Eval(defs_1.cadr(p1));
-    p1 = defs_1.cddr(p1);
-    while (defs_1.iscons(p1)) {
-        tmp = subst_1.subst(tmp, Eval(defs_1.car(p1)), Eval(defs_1.cadr(p1)));
-        p1 = defs_1.cddr(p1);
+    const pairs = [];
+    for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cddr(p)) {
+        pairs.push([defs_1.car(p), defs_1.cadr(p)]);
     }
-    return Eval(tmp);
+    return evalSubst(defs_1.cadr(p1), pairs);
 }
 exports.Eval_Eval = Eval_Eval;
+// expr with the new value of each pair [old, new] for the old one. After x=2
+// the x in expr and in old is the variable: eval(x^2,x,3) is 9, not 4. The
+// new values and an x that is left over see 2.
+function evalSubst(expr, pairs) {
+    const values = pairs.map((p) => Eval(p[1]));
+    const replaced = pairs.reduce((acc, p) => acc.concat(argumentSymbols(p[0])), []);
+    return Eval(symbol_1.withFreeVariables(at_1.boundToValue(replaced), () => pairs.reduce((p, [old], i) => subst_1.subst(p, Eval(old), values[i]), Eval(expr))));
+}
+// the symbols in p without the names of functions
+function argumentSymbols(p) {
+    return defs_1.iscons(p)
+        ? p.tail().reduce((acc, q) => acc.concat(argumentSymbols(q)), [])
+        : [p];
+}
 // exp evaluation: it replaces itself with
 // a POWER(E,something) node and evals that one
 function Eval_exp(p1) {
@@ -466,10 +479,7 @@ function Eval_stop() {
 }
 exports.Eval_stop = Eval_stop;
 function Eval_subst(p1) {
-    const newExpr = Eval(defs_1.cadr(p1));
-    const oldExpr = Eval(defs_1.caddr(p1));
-    const expr = Eval(defs_1.cadddr(p1));
-    return Eval(subst_1.subst(expr, oldExpr, newExpr));
+    return evalSubst(defs_1.cadddr(p1), [[defs_1.caddr(p1), defs_1.cadr(p1)]]);
 }
 exports.Eval_subst = Eval_subst;
 // always returns a matrix with rank 2

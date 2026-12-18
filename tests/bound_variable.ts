@@ -454,3 +454,110 @@ run_test([
   'dsolve([d(x(t),t)=y(t),d(y(t),t)=-x(t)],[x(t),y(t)])',
   '[C1*cos(1)+C2*sin(1),-C1*sin(1)+C2*cos(1)]',
 ]);
+
+// eval and subst: the variable that is replaced, not its value
+run_test([
+  'g=x^2',
+  '',
+
+  'x=2',
+  '',
+
+  'eval(x^2,x,3)',
+  '9',
+
+  'eval(g,x,3)',
+  '9',
+
+  'subst(3,x,x^2)',
+  '9',
+
+  // the new value sees x
+  'eval(x^2,x,x+1)',
+  '9',
+
+  // 7+x, and the x that is left is 2
+  'eval(x^2+x,x^2,7)',
+  '9',
+
+  'eval(d(f(x),x),x,0)',
+  "f'(0)",
+
+  'y=5',
+  '',
+
+  'eval(x*y,x,3,y,4)',
+  '12',
+
+  'eval(x*y,x,3)',
+  '15',
+
+  'x',
+  '2',
+]);
+
+// a later variable of d and integral with a value, or the order
+run_test([
+  'x=2',
+  '',
+
+  'd(x*y,y,x)',
+  '1',
+
+  // 6*x*y^2
+  'd(x^2*y^3,y,x)',
+  '12*y^2',
+
+  // 12*x*y
+  'd(x^2*y^3,y,2,x)',
+  '24*y',
+
+  'd(y^3,y,x)',
+  '0',
+
+  // x^2*y^2/4
+  'integral(x*y,y,x)',
+  'y^2',
+
+  // x^2*y^4/24
+  'integral(x*y^2,y,2,x)',
+  '1/6*y^4',
+
+  'y=3',
+  '',
+
+  'd(x^2*y^3,x,y)',
+  '108',
+
+  'integral(x*y,x,y)',
+  '9',
+
+  'x=quote(x)',
+  '',
+
+  'd(x^2*y^3,x,y)',
+  '54*x',
+
+  // n is an order, also when it occurs in the function
+  'n=2',
+  '',
+
+  'd(x^4,x,n)',
+  '12*x^2',
+
+  'd(x^n,x,n)',
+  '2',
+
+  'integral(x^4,x,n)',
+  '1/30*x^6',
+
+  // any other name by the function: 3*a^2 at 2, and the second derivative
+  'a=2',
+  '',
+
+  'd(a^3*x,x,a)',
+  '12',
+
+  'd(x^4,x,a)',
+  '12*x^2',
+]);

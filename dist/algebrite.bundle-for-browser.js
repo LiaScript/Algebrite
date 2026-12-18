@@ -17934,6 +17934,7 @@ FACTOR=${p8}`);
       var defs_1 = require_defs();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var at_1 = require_at();
       var bignum_1 = require_bignum();
       var define_1 = require_define();
       var det_1 = require_det();
@@ -18079,15 +18080,21 @@ FACTOR=${p8}`);
       }
       exports.Eval_do = Eval_do;
       function Eval_Eval(p1) {
-        let tmp = Eval(defs_1.cadr(p1));
-        p1 = defs_1.cddr(p1);
-        while (defs_1.iscons(p1)) {
-          tmp = subst_1.subst(tmp, Eval(defs_1.car(p1)), Eval(defs_1.cadr(p1)));
-          p1 = defs_1.cddr(p1);
+        const pairs = [];
+        for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cddr(p)) {
+          pairs.push([defs_1.car(p), defs_1.cadr(p)]);
         }
-        return Eval(tmp);
+        return evalSubst(defs_1.cadr(p1), pairs);
       }
       exports.Eval_Eval = Eval_Eval;
+      function evalSubst(expr, pairs) {
+        const values = pairs.map((p) => Eval(p[1]));
+        const replaced = pairs.reduce((acc, p) => acc.concat(argumentSymbols(p[0])), []);
+        return Eval(symbol_1.withFreeVariables(at_1.boundToValue(replaced), () => pairs.reduce((p, [old], i) => subst_1.subst(p, Eval(old), values[i]), Eval(expr))));
+      }
+      function argumentSymbols(p) {
+        return defs_1.iscons(p) ? p.tail().reduce((acc, q) => acc.concat(argumentSymbols(q)), []) : [p];
+      }
       function Eval_exp(p1) {
         const arg = Eval(defs_1.cadr(p1));
         if (defs_1.istensor(arg) && arg.ndim === 2) {
@@ -18221,10 +18228,7 @@ FACTOR=${p8}`);
       }
       exports.Eval_stop = Eval_stop;
       function Eval_subst(p1) {
-        const newExpr = Eval(defs_1.cadr(p1));
-        const oldExpr = Eval(defs_1.caddr(p1));
-        const expr = Eval(defs_1.cadddr(p1));
-        return Eval(subst_1.subst(expr, oldExpr, newExpr));
+        return evalSubst(defs_1.cadddr(p1), [[defs_1.caddr(p1), defs_1.cadr(p1)]]);
       }
       exports.Eval_subst = Eval_subst;
       function Eval_unit(p1) {
@@ -28703,9 +28707,20 @@ FACTOR=${p8}`);
       exports.boundToValue = boundToValue;
       function evalAtValue(p1, evaluate) {
         const arg = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : defs_1.caddr(p1);
-        return evalFreeThenAt(boundToValue(listed(arg)), () => evaluate(p1));
+        const later = defs_1.iscons(p1) ? boundToValue(p1.tail().slice(2)) : [];
+        const xs = boundToValue(listed(arg)).concat(laterVariables(defs_1.cadr(p1), later));
+        return evalFreeThenAt(xs, () => evaluate(p1));
       }
       exports.evalAtValue = evalAtValue;
+      function laterVariables(f, later) {
+        if (later.length === 0) {
+          return later;
+        }
+        const F = symbol_1.withFreeVariables(later, () => eval_1.Eval(f));
+        const isOrder = (s) => defs_1.isNumericAtom(eval_1.Eval(s)) && !variableNames().includes(s) && (/^[i-n]$/.test(s.printname) || !find_1.Find(F, s));
+        return later.filter((s) => !isOrder(s));
+      }
+      var variableNames = () => [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
       function evalFree(p1, evaluate) {
         const xs = variablesToFree(defs_1.cadr(p1), defs_1.caddr(p1));
         const call = xs.length > 0 ? evalRest(p1) : p1;
@@ -28714,8 +28729,7 @@ FACTOR=${p8}`);
       exports.evalFree = evalFree;
       function variablesToFree(f, arg) {
         if (arg === symbol_1.symbol(defs_1.NIL)) {
-          const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
-          if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
+          if (variableNames().some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
             return [];
           }
           arg = guess_1.guess(f);

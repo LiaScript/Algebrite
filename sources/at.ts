@@ -8,6 +8,7 @@ import {
   DERIVATIVE,
   INTEGRAL,
   iscons,
+  isNumericAtom,
   issymbol,
   istensor,
   NIL,
@@ -53,12 +54,30 @@ export function boundToValue(ps: U[]): Sym[] {
 }
 
 // d(f,x) and integral(f,x) after x=2: the result in x, then its value at 2.
-// shortcut: only the second argument, a later symbol with a number is the
-// order n of d(f,x,n)
 export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
   const arg = caddr(p1) === symbol(NIL) ? guess(cadr(p1)) : caddr(p1);
-  return evalFreeThenAt(boundToValue(listed(arg)), () => evaluate(p1));
+  const later = iscons(p1) ? boundToValue(p1.tail().slice(2)) : [];
+  const xs = boundToValue(listed(arg)).concat(laterVariables(cadr(p1), later));
+  return evalFreeThenAt(xs, () => evaluate(p1));
 }
+
+// In d(f,x,y) a symbol with a number may be the next variable or the order n
+// of d(f,x,n). x, y, z, t, s are variables, i to n orders as in d(x^n,x,n),
+// any other name is a variable when f depends on it.
+function laterVariables(f: U, later: Sym[]): Sym[] {
+  if (later.length === 0) {
+    return later;
+  }
+  const F = withFreeVariables(later, () => Eval(f));
+  const isOrder = (s: Sym) =>
+    isNumericAtom(Eval(s)) &&
+    !variableNames().includes(s) &&
+    (/^[i-n]$/.test(s.printname) || !Find(F, s));
+  return later.filter((s) => !isOrder(s));
+}
+
+// the names guess() knows
+const variableNames = (): U[] => [SYMBOL_X, SYMBOL_Y, SYMBOL_Z, SYMBOL_T, SYMBOL_S].map(symbol);
 
 // solve(f,x,...) after x=2: x is free in f, the result does not depend on its
 // value.
@@ -72,8 +91,7 @@ export function evalFree(p1: U, evaluate: (p: U) => U): U {
 // guessed: after x=2 as y in solve(x+y=5).
 export function variablesToFree(f: U, arg: U): Sym[] {
   if (arg === symbol(NIL)) {
-    const names = [SYMBOL_X, SYMBOL_Y, SYMBOL_Z, SYMBOL_T, SYMBOL_S].map(symbol);
-    if (names.some((s) => Find(f, s) && get_binding(s) === s)) {
+    if (variableNames().some((s) => Find(f, s) && get_binding(s) === s)) {
       return [];
     }
     arg = guess(f);
