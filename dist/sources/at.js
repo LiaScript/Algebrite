@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -41,13 +41,18 @@ function evalAtValue(p1, evaluate) {
     // [x,y], also through X=[x,y]
     const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
     const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
-    if (xs.length === 0) {
-        return evaluate(p1);
-    }
-    const values = xs.map(eval_1.Eval);
-    return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
+    return evalFreeThenAt(xs, () => evaluate(p1));
 }
 exports.evalAtValue = evalAtValue;
+// evaluate() with the variables xs free, then their values in the result
+function evalFreeThenAt(xs, evaluate) {
+    if (xs.length === 0) {
+        return evaluate();
+    }
+    const values = xs.map(eval_1.Eval);
+    return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate()));
+}
+exports.evalFreeThenAt = evalFreeThenAt;
 // laplace(f,t,s), fourier(f,x,w) and their inverses, with the default names x
 // and y: the variable is free in f, also after t=2. A target that is no symbol
 // (s=3) goes in at the end, the rules differentiate with respect to it.

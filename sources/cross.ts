@@ -6,12 +6,14 @@ import {
   CURL,
   DIV,
   istensor,
+  Sym,
   Tensor,
   U,
 } from '../runtime/defs';
 import { stop } from '../runtime/run';
-import { symbol, usr_symbol } from '../runtime/symbol';
+import { get_binding, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, subtract } from './add';
+import { evalFreeThenAt } from './at';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { makeList } from './list';
@@ -40,26 +42,27 @@ export function Eval_cross(p1: U) {
 }
 
 export function Eval_curl(p1: U) {
-  const v = Eval(cadr(p1));
-  const a = vec3(v, 'curl');
-  if (!a) {
-    return makeList(symbol(CURL), v);
-  }
-  const [x, y, z] = ['x', 'y', 'z'].map(usr_symbol);
-  const c = (i: number, s: U, j: number, t: U) =>
-    subtract(derivative(a[i], s), derivative(a[j], t));
-  return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+  return ofField(p1, CURL, (a, [x, y, z]) => {
+    const c = (i: number, s: U, j: number, t: U) =>
+      subtract(derivative(a[i], s), derivative(a[j], t));
+    return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+  });
 }
 
 export function Eval_div(p1: U) {
-  const v = Eval(cadr(p1));
-  const a = vec3(v, 'div');
-  if (!a) {
-    return makeList(symbol(DIV), v);
-  }
-  return ['x', 'y', 'z']
-    .map((s, i) => derivative(a[i], usr_symbol(s)))
-    .reduce((acc, t) => add(acc, t));
+  return ofField(p1, DIV, (a, xyz) =>
+    xyz.map((s, i) => derivative(a[i], s)).reduce((acc, t) => add(acc, t))
+  );
+}
+
+// f of the components in free x, y, z, then the values these have (x=2, also
+// x=t: nobody named t as a variable here)
+function ofField(p1: U, name: string, f: (a: U[], xyz: Sym[]) => U): U {
+  const xyz = ['x', 'y', 'z'].map(usr_symbol);
+  const bound = xyz.filter((s) => get_binding(s) !== s);
+  const v = withFreeVariables(bound, () => Eval(cadr(p1)));
+  const a = vec3(v, name);
+  return a ? evalFreeThenAt(bound, () => f(a, xyz)) : makeList(symbol(name), v);
 }
 
 function vec3(p: U, name: string): U[] | undefined {

@@ -6,6 +6,7 @@ const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const list_1 = require("./list");
@@ -32,27 +33,25 @@ function Eval_cross(p1) {
 }
 exports.Eval_cross = Eval_cross;
 function Eval_curl(p1) {
-    const v = eval_1.Eval(defs_1.cadr(p1));
-    const a = vec3(v, 'curl');
-    if (!a) {
-        return list_1.makeList(symbol_1.symbol(defs_1.CURL), v);
-    }
-    const [x, y, z] = ['x', 'y', 'z'].map(symbol_1.usr_symbol);
-    const c = (i, s, j, t) => add_1.subtract(derivative_1.derivative(a[i], s), derivative_1.derivative(a[j], t));
-    return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+    return ofField(p1, defs_1.CURL, (a, [x, y, z]) => {
+        const c = (i, s, j, t) => add_1.subtract(derivative_1.derivative(a[i], s), derivative_1.derivative(a[j], t));
+        return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+    });
 }
 exports.Eval_curl = Eval_curl;
 function Eval_div(p1) {
-    const v = eval_1.Eval(defs_1.cadr(p1));
-    const a = vec3(v, 'div');
-    if (!a) {
-        return list_1.makeList(symbol_1.symbol(defs_1.DIV), v);
-    }
-    return ['x', 'y', 'z']
-        .map((s, i) => derivative_1.derivative(a[i], symbol_1.usr_symbol(s)))
-        .reduce((acc, t) => add_1.add(acc, t));
+    return ofField(p1, defs_1.DIV, (a, xyz) => xyz.map((s, i) => derivative_1.derivative(a[i], s)).reduce((acc, t) => add_1.add(acc, t)));
 }
 exports.Eval_div = Eval_div;
+// f of the components in free x, y, z, then the values these have (x=2, also
+// x=t: nobody named t as a variable here)
+function ofField(p1, name, f) {
+    const xyz = ['x', 'y', 'z'].map(symbol_1.usr_symbol);
+    const bound = xyz.filter((s) => symbol_1.get_binding(s) !== s);
+    const v = symbol_1.withFreeVariables(bound, () => eval_1.Eval(defs_1.cadr(p1)));
+    const a = vec3(v, name);
+    return a ? at_1.evalFreeThenAt(bound, () => f(a, xyz)) : list_1.makeList(symbol_1.symbol(name), v);
+}
 function vec3(p, name) {
     if (!defs_1.istensor(p)) {
         return undefined;

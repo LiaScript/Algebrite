@@ -21432,6 +21432,7 @@ FACTOR=${p8}`);
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var list_1 = require_list();
@@ -21450,25 +21451,23 @@ FACTOR=${p8}`);
       }
       exports.Eval_cross = Eval_cross;
       function Eval_curl(p1) {
-        const v = eval_1.Eval(defs_1.cadr(p1));
-        const a = vec3(v, "curl");
-        if (!a) {
-          return list_1.makeList(symbol_1.symbol(defs_1.CURL), v);
-        }
-        const [x, y, z] = ["x", "y", "z"].map(symbol_1.usr_symbol);
-        const c = (i, s, j, t) => add_1.subtract(derivative_1.derivative(a[i], s), derivative_1.derivative(a[j], t));
-        return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+        return ofField(p1, defs_1.CURL, (a, [x, y, z]) => {
+          const c = (i, s, j, t) => add_1.subtract(derivative_1.derivative(a[i], s), derivative_1.derivative(a[j], t));
+          return vector([c(2, y, 1, z), c(0, z, 2, x), c(1, x, 0, y)]);
+        });
       }
       exports.Eval_curl = Eval_curl;
       function Eval_div(p1) {
-        const v = eval_1.Eval(defs_1.cadr(p1));
-        const a = vec3(v, "div");
-        if (!a) {
-          return list_1.makeList(symbol_1.symbol(defs_1.DIV), v);
-        }
-        return ["x", "y", "z"].map((s, i) => derivative_1.derivative(a[i], symbol_1.usr_symbol(s))).reduce((acc, t) => add_1.add(acc, t));
+        return ofField(p1, defs_1.DIV, (a, xyz) => xyz.map((s, i) => derivative_1.derivative(a[i], s)).reduce((acc, t) => add_1.add(acc, t)));
       }
       exports.Eval_div = Eval_div;
+      function ofField(p1, name, f) {
+        const xyz = ["x", "y", "z"].map(symbol_1.usr_symbol);
+        const bound = xyz.filter((s) => symbol_1.get_binding(s) !== s);
+        const v = symbol_1.withFreeVariables(bound, () => eval_1.Eval(defs_1.cadr(p1)));
+        const a = vec3(v, name);
+        return a ? at_1.evalFreeThenAt(bound, () => f(a, xyz)) : list_1.makeList(symbol_1.symbol(name), v);
+      }
       function vec3(p, name) {
         if (!defs_1.istensor(p)) {
           return void 0;
@@ -28633,7 +28632,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/at.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
@@ -28657,13 +28656,17 @@ FACTOR=${p8}`);
         const arg = defs_1.caddr(p1);
         const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
         const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
-        if (xs.length === 0) {
-          return evaluate(p1);
-        }
-        const values = xs.map(eval_1.Eval);
-        return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
+        return evalFreeThenAt(xs, () => evaluate(p1));
       }
       exports.evalAtValue = evalAtValue;
+      function evalFreeThenAt(xs, evaluate) {
+        if (xs.length === 0) {
+          return evaluate();
+        }
+        const values = xs.map(eval_1.Eval);
+        return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate()));
+      }
+      exports.evalFreeThenAt = evalFreeThenAt;
       function evalTransform(p1, x, y, transform) {
         const variable = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? x : defs_1.caddr(p1);
         const target = eval_1.Eval(defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? y : defs_1.cadddr(p1));

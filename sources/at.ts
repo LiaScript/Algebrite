@@ -57,12 +57,17 @@ export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
   const xs = boundToValue(
     istensor(list) ? list.tensor.elem : [arg === symbol(NIL) ? guess(cadr(p1)) : arg]
   );
+  return evalFreeThenAt(xs, () => evaluate(p1));
+}
+
+// evaluate() with the variables xs free, then their values in the result
+export function evalFreeThenAt(xs: Sym[], evaluate: () => U): U {
   if (xs.length === 0) {
-    return evaluate(p1);
+    return evaluate();
   }
   const values = xs.map(Eval);
   return withFreeVariables(xs, () =>
-    xs.reduce((p: U, x, i) => at(p, x, values[i]), evaluate(p1))
+    xs.reduce((p: U, x, i) => at(p, x, values[i]), evaluate())
   );
 }
 

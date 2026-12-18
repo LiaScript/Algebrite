@@ -224,3 +224,54 @@ run_test([
   'invfourier(exp(-w^2),w,x)',
   'exp(-1/4*x^2)/(2*pi^(1/2))',
 ]);
+
+// curl and div: the variables are always x, y and z
+run_test([
+  'V=[x^2*y,y^2,x*z]',
+  '',
+
+  'x=2',
+  '',
+
+  // 2*x+1+1
+  'div([x^2,y,z])',
+  '6',
+
+  // [0,0,2*x-x]
+  'curl([x*y,x^2,z])',
+  '[0,0,2]',
+
+  'div([f(x),0,0])',
+  "f'(2)",
+
+  'y=3',
+  '',
+
+  // 2*x*y+2*y+x
+  'div(V)',
+  '20',
+
+  'z=5',
+  '',
+
+  // [2*x*y-x^2,y-y^2,2*x*z-z]
+  'curl([y*z,x^2*z,x*y^2])',
+  '[8,-6,15]',
+
+  // not a vector yet: x stays, its value is not what div works on
+  'div(x*A)',
+  'div(A*x)',
+
+  'x',
+  '2',
+
+  // a symbol as value: 2*x+2 at x = t
+  'x=t',
+  '',
+
+  'div([x^2,y,z])',
+  '2*t+2',
+
+  'div([x^2,y])',
+  'Stop: div: 3-vector expected',
+]);
