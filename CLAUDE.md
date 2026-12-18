@@ -17,6 +17,8 @@ The project builds with Bazel (via `bazelisk`), not plain `tsc`/`npm` scripts, t
 - `bazelisk test :test_<name>` — run a single test, e.g. `bazelisk test :test_abs` for `tests/abs.ts`
 - `bazelisk clean; rm -rf ./dist/*` — thorough clean when the Bazel cache misbehaves
 
+[.githooks/pre-push](.githooks/pre-push) runs all tests before a push and stops it when one fails. Git needs `git config core.hooksPath .githooks` once per clone; `git push --no-verify` skips the hook.
+
 If `bazelisk` is not on the PATH, use the local copy `node_modules/.bin/bazelisk`. The builds rewrite the tracked files under `dist/`; they are committed along with source changes.
 
 Every file in `tests/` has a corresponding hand-written `nodejs_test` rule in [BUILD.bazel](BUILD.bazel) (name pattern `test_<basename>`, `entry_point = ":tests/<basename>.ts"`) — a new test file needs a matching rule added there; there's no glob. `gen_tests.bzl` exists as a helper for this but the current `BUILD.bazel` lists rules explicitly rather than calling it.

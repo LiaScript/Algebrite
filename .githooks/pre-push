@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs every test before a push; `git push --no-verify` skips it.
+# Once per clone: git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "pre-push: uncommitted changes, the tests run with them, not on the pushed commit" >&2
+fi
+
+PATH="$PATH:node_modules/.bin"
+if ! bazelisk test --local_test_jobs=8 --noshow_progress :all >&2; then
+  echo "pre-push: tests failed, nothing was pushed" >&2
+  exit 1
+fi
