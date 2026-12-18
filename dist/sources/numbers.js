@@ -51,7 +51,10 @@ function Eval_harmonic(p1) {
     const arg = eval_1.Eval(defs_1.cadr(p1));
     const n = bignum_1.nativeInt(arg);
     if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
-        return bignum_1.double(special_1.digamma(arg.d + 1) - special_1.digamma(1));
+        const x = arg.d;
+        return bignum_1.double(Math.abs(x) < 1e-4 // the two digammas cancel: zeta(2)*x-zeta(3)*x^2+...
+            ? x * (Math.pow(Math.PI, 2) / 6 - x * (1.2020569031595942 - (x * Math.pow(Math.PI, 4)) / 90))
+            : special_1.digamma(x + 1) - special_1.digamma(1));
     }
     if (isNaN(n) || n < 0 || n > 1e4) {
         return list_1.makeList(symbol_1.usr_symbol('harmonic'), arg);

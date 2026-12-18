@@ -61,7 +61,8 @@ function cosine_of_angle(p1) {
     }
     if (defs_1.isdouble(p1)) {
         let d = Math.cos(p1.d);
-        if (Math.abs(d) < 1e-10) {
+        // the rounding error of a multiple of pi/2, not sin(10^(-20))
+        if (Math.abs(d) < Math.min(1e-10, 1e-14 * Math.abs(p1.d))) {
             d = 0.0;
         }
         return bignum_1.double(d);

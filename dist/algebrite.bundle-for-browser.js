@@ -2622,7 +2622,7 @@
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.sin(p1.d);
-          if (Math.abs(d) < 1e-10) {
+          if (Math.abs(d) < Math.min(1e-10, 1e-14 * Math.abs(p1.d))) {
             d = 0;
           }
           return bignum_1.double(d);
@@ -2756,7 +2756,7 @@
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.cos(p1.d);
-          if (Math.abs(d) < 1e-10) {
+          if (Math.abs(d) < Math.min(1e-10, 1e-14 * Math.abs(p1.d))) {
             d = 0;
           }
           return bignum_1.double(d);
@@ -3123,6 +3123,7 @@
       var zeta_1 = require_zeta();
       var GUARD = 25;
       var MAX_ATTEMPTS = 6;
+      var POLE = "pole at this precision";
       exports.MAX_DIGITS = 1e3;
       var Fixed = class {
         constructor(P, maxDigits = 1e7) {
@@ -3161,7 +3162,7 @@
         }
         div(a, b) {
           if (b.isZero()) {
-            throw new Error("division by zero");
+            throw new Error(POLE);
           }
           return a.multiply(this.S).divide(b);
         }
@@ -3232,8 +3233,8 @@
           return sum;
         }
         log(x) {
-          if (!x.isPositive()) {
-            throw new Error("log of a non-positive number");
+          if (x.isZero() || x.isNegative()) {
+            throw new Error(x.isZero() ? POLE : "log of a negative number");
           }
           const s = x.toString();
           const approx = Math.log(Number(s.slice(0, 17))) + (s.length - Math.min(s.length, 17) - this.P) * Math.LN10;
@@ -3303,8 +3304,8 @@
           return this.div(sum.multiply(2), this.root(this.pi(), 2));
         }
         gamma(z) {
-          if (z.mod(this.S).isZero() && !z.isPositive()) {
-            throw new Error("Gamma pole");
+          if (z.mod(this.S).isZero() && (z.isZero() || z.isNegative())) {
+            throw new Error(POLE);
           }
           if (z.isNegative()) {
             const s = this.sin(this.mul(this.pi(), z));
@@ -3335,9 +3336,9 @@
           return logGamma;
         }
         digamma(z) {
-          if (!z.isPositive()) {
+          if (z.isZero() || z.isNegative()) {
             if (z.mod(this.S).isZero()) {
-              throw new Error("digamma pole");
+              throw new Error(POLE);
             }
             const a = this.mul(this.pi(), z);
             return this.digamma(this.S.subtract(z)).subtract(this.div(this.mul(this.pi(), this.cos(a)), this.sin(a)));
@@ -3571,10 +3572,14 @@
             }
             case "lambertw": {
               const start = float_1.zzfloat(p);
-              if (!defs_1.isdouble(start)) {
+              if (Number.isFinite(start.d)) {
+                return f.lambertw(x(), start.d);
+              }
+              if (!x().gt(f.S)) {
                 throw new Error("unsupported");
               }
-              return f.lambertw(x(), start.d);
+              const log = f.toNumber(f.log(x()));
+              return f.lambertw(x(), log - Math.log(log));
             }
             case "Si":
               return f.series(x(), f.mul(x(), x()), (k) => 2 * k * (2 * k + 1), (k) => 2 * k + 1, true);
@@ -3598,6 +3603,12 @@
               const z = evaluate(defs_1.caddr(p), f);
               const large = z.isZero() ? void 0 : f.hankel(n, z.abs());
               if (name === defs_1.BESSELY) {
+                if (z.isZero()) {
+                  throw new Error(POLE);
+                }
+                if (n === 0 && !z.isNegative() && f.mul(z, z).isZero()) {
+                  return f.div(f.log(z.divide(2)).add(f.eulerGamma()).multiply(2), f.pi());
+                }
                 if (!large || z.isNegative()) {
                   throw new Error("no arbitrary precision for bessely");
                 }
@@ -3659,6 +3670,10 @@
             low = evaluate(p, new Fixed(P));
             high = evaluate(p, fine);
           } catch (e) {
+            if (e.message === POLE && attempt < MAX_ATTEMPTS) {
+              P *= 2;
+              continue;
+            }
             const why = /^no arbitrary precision/.test(e.message) ? `: ${e.message}` : "";
             return run_1.stop(`float: cannot evaluate ${p} to ${n} digits${why}`);
           }
@@ -4887,8 +4902,9 @@
         }
         const exact = defs_1.noFloats(eval_1.Eval, defs_1.cadr(p1));
         const toDouble = (p) => defs_1.evalFloats(() => eval_1.Eval(yyfloat(p)));
-        const result = toDouble(exact);
-        return beyondDouble(exact) || beyondDouble(result) ? toDouble(constantsToDouble(exact)) : result;
+        const tooLarge = beyondDouble(exact);
+        const result = toDouble(tooLarge ? constantsToDouble(exact) : exact);
+        return !tooLarge && beyondDouble(result) ? toDouble(constantsToDouble(exact)) : result;
       }
       exports.Eval_float = Eval_float;
       function beyondDouble(p) {
@@ -4912,10 +4928,7 @@
         }
         if (!assume_1.hasSymbol(p)) {
           try {
-            const { d } = bigfloat_1.bigFloat(p, 17);
-            if (Number.isFinite(d)) {
-              return bignum_1.double(d);
-            }
+            return bignum_1.double(bigfloat_1.bigFloat(p, 17).d);
           } catch (e) {
           }
         }
@@ -5123,6 +5136,7 @@
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var bignum_1 = require_bignum();
+      var float_1 = require_float();
       var is_1 = require_is();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
@@ -5171,6 +5185,8 @@
           case defs_1.FACTORIAL:
           case "Gamma":
           case "digamma":
+          case "lambertw":
+          case "harmonic":
             return inf;
           case "Ci":
             return defs_1.Constants.zero;
@@ -5189,7 +5205,12 @@
           const r = is_1.isminusone(defs_1.cadr(p)) && misc_1.length(p) === 3 ? settleInfinity(call) : call;
           return r === call ? p : multiply_1.negate(r);
         }
-        const sign = misc_1.length(p) === 2 ? infinitySign(defs_1.cadr(p)) : 0;
+        const arg = defs_1.cadr(p);
+        if (misc_1.length(p) === 2 && defs_1.isdouble(arg) && Math.abs(arg.d) === Infinity) {
+          const value = valueAtInfinity(defs_1.car(p), Math.sign(arg.d));
+          return value ? float_1.zzfloat(value) : p;
+        }
+        const sign = misc_1.length(p) === 2 ? infinitySign(arg) : 0;
         return sign !== 0 && valueAtInfinity(defs_1.car(p), sign) || p;
       }
       exports.settleInfinity = settleInfinity;
@@ -14333,7 +14354,8 @@
         const arg = eval_1.Eval(defs_1.cadr(p1));
         const n = bignum_1.nativeInt(arg);
         if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
-          return bignum_1.double(special_1.digamma(arg.d + 1) - special_1.digamma(1));
+          const x = arg.d;
+          return bignum_1.double(Math.abs(x) < 1e-4 ? x * (Math.pow(Math.PI, 2) / 6 - x * (1.2020569031595942 - x * Math.pow(Math.PI, 4) / 90)) : special_1.digamma(x + 1) - special_1.digamma(1));
         }
         if (isNaN(n) || n < 0 || n > 1e4) {
           return list_1.makeList(symbol_1.usr_symbol("harmonic"), arg);
@@ -15772,11 +15794,7 @@
           return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
         }
         if (defs_1.isdouble(p1)) {
-          let d = Math.sinh(p1.d);
-          if (Math.abs(d) < 1e-10) {
-            d = 0;
-          }
-          return bignum_1.double(d);
+          return bignum_1.double(Math.sinh(p1.d));
         }
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.zero;
@@ -22132,7 +22150,8 @@ FACTOR=${p8}`);
         }
         const quotientAndRemainder = p.q.a.divmod(p.q.b);
         const excess = Math.max(0, p.q.b.bitLength().toJSNumber() - 1e3);
-        return quotientAndRemainder.quotient.toJSNumber() + quotientAndRemainder.remainder.shiftRight(excess).toJSNumber() / p.q.b.shiftRight(excess).toJSNumber();
+        const r = quotientAndRemainder.remainder;
+        return quotientAndRemainder.quotient.toJSNumber() + (r.isNegative() ? -1 : 1) * r.abs().shiftRight(excess).toJSNumber() / p.q.b.shiftRight(excess).toJSNumber();
       }
       exports.convert_rational_to_double = convert_rational_to_double;
       function integer(n) {
@@ -22292,8 +22311,11 @@ FACTOR=${p8}`);
         return defs_1.doexpand(_bake, p1);
       }
       exports.bake = bake;
+      function hasInfiniteDouble(p) {
+        return defs_1.isdouble(p) ? !Number.isFinite(p.d) : defs_1.iscons(p) && p.tail().some(hasInfiniteDouble);
+      }
       function _bake(p1) {
-        if (defs_1.isadd(p1) && p1.tail().some(defs_1.istensor)) {
+        if (defs_1.isadd(p1) && p1.tail().some(defs_1.istensor) || hasInfiniteDouble(p1)) {
           return p1;
         }
         if (defs_1.ismultiply(p1) && p1.tail().some((f) => defs_1.isadd(f) || defs_1.ispower(f) && defs_1.isadd(defs_1.cadr(f)))) {
@@ -29155,7 +29177,7 @@ FACTOR=${p8}`);
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.tan(p1.d);
-          if (Math.abs(d) < 1e-10) {
+          if (Math.abs(d) < Math.min(1e-10, 1e-14 * Math.abs(p1.d))) {
             d = 0;
           }
           return bignum_1.double(d);
@@ -29242,11 +29264,7 @@ FACTOR=${p8}`);
           return multiply_1.divide(power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)), defs_1.cadr(p1));
         }
         if (defs_1.isdouble(p1)) {
-          let d = Math.tanh(p1.d);
-          if (Math.abs(d) < 1e-10) {
-            d = 0;
-          }
-          return bignum_1.double(d);
+          return bignum_1.double(Math.tanh(p1.d));
         }
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.zero;

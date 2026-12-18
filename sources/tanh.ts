@@ -37,11 +37,7 @@ function tanh(p1: U): U {
     return divide(power(subtract(power(cadr(p1), integer(2)), Constants.one), rational(1, 2)), cadr(p1));
   }
   if (isdouble(p1)) {
-    let d = Math.tanh(p1.d);
-    if (Math.abs(d) < 1e-10) {
-      d = 0.0;
-    }
-    return double(d);
+    return double(Math.tanh(p1.d));
   }
   if (isZeroAtomOrTensor(p1)) {
     return Constants.zero;

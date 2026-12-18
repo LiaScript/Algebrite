@@ -30,11 +30,7 @@ function ysinh(p1) {
         return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
     }
     if (defs_1.isdouble(p1)) {
-        let d = Math.sinh(p1.d);
-        if (Math.abs(d) < 1e-10) {
-            d = 0.0;
-        }
-        return bignum_1.double(d);
+        return bignum_1.double(Math.sinh(p1.d));
     }
     if (is_1.isZeroAtomOrTensor(p1)) {
         return defs_1.Constants.zero;

@@ -58,10 +58,10 @@ export function Eval_float(p1: U) {
   // primality tests give wrong answers or none on float input
   const exact = noFloats(Eval, cadr(p1));
   const toDouble = (p: U) => evalFloats(() => Eval(yyfloat(p)));
-  const result = toDouble(exact);
-  return beyondDouble(exact) || beyondDouble(result)
-    ? toDouble(constantsToDouble(exact))
-    : result;
+  // before the plain way, which may stop: 1/sin(1/10^400) is 1/0 there
+  const tooLarge = beyondDouble(exact);
+  const result = toDouble(tooLarge ? constantsToDouble(exact) : exact);
+  return !tooLarge && beyondDouble(result) ? toDouble(constantsToDouble(exact)) : result;
 }
 
 // a number in p that is +-inf, NaN or wrongly 0 as a double: 10^400, 1/10^400
@@ -78,7 +78,7 @@ function beyondDouble(p: U): boolean {
 
 // The constants of p as doubles, each one computed as a whole by bigFloat:
 // log(10^400) is 921.03, with 10^400 rounded first it is inf. What bigFloat
-// cannot do or what is too large itself stays exact.
+// cannot do stays exact.
 function constantsToDouble(p: U): U {
   if (istensor(p)) {
     const t = copy_tensor(p);
@@ -90,10 +90,7 @@ function constantsToDouble(p: U): U {
   }
   if (!hasSymbol(p)) {
     try {
-      const { d } = bigFloat(p, 17) as Double;
-      if (Number.isFinite(d)) {
-        return double(d);
-      }
+      return double((bigFloat(p, 17) as Double).d);
     } catch (e) {
       // complex or without a method there: its parts
     }

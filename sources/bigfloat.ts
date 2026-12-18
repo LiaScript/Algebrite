@@ -63,6 +63,8 @@ type Big = bigInt.BigInteger;
 
 const GUARD = 25;
 const MAX_ATTEMPTS = 6; // the precision doubles each time
+// a pole, or 1/10^400 that is 0 with so few digits: bigFloat takes more
+const POLE = 'pole at this precision';
 export const MAX_DIGITS = 1000;
 
 class Fixed {
@@ -117,7 +119,7 @@ class Fixed {
 
   div(a: Big, b: Big): Big {
     if (b.isZero()) {
-      throw new Error('division by zero');
+      throw new Error(POLE);
     }
     return a.multiply(this.S).divide(b);
   }
@@ -205,8 +207,8 @@ class Fixed {
 
   // Newton on exp: y <- y + 2*(x - exp(y))/(x + exp(y))
   log(x: Big): Big {
-    if (!x.isPositive()) {
-      throw new Error('log of a non-positive number');
+    if (x.isZero() || x.isNegative()) {
+      throw new Error(x.isZero() ? POLE : 'log of a negative number');
     }
     const s = x.toString();
     const approx =
@@ -294,8 +296,8 @@ class Fixed {
   //   + sum B_2k/(2k(2k-1) w^(2k-1)) converges to the working precision,
   // then divided back down; reflection for z < 0.
   gamma(z: Big): Big {
-    if (z.mod(this.S).isZero() && !z.isPositive()) {
-      throw new Error('Gamma pole');
+    if (z.mod(this.S).isZero() && (z.isZero() || z.isNegative())) {
+      throw new Error(POLE);
     }
     if (z.isNegative()) {
       // Gamma(z) = pi/(sin(pi z) Gamma(1-z))
@@ -336,9 +338,9 @@ class Fixed {
   // precision (the terms fall to about exp(-2 pi w) before they grow);
   // reflection psi(z) = psi(1-z) - pi*cot(pi z) for z <= 0
   digamma(z: Big): Big {
-    if (!z.isPositive()) {
+    if (z.isZero() || z.isNegative()) {
       if (z.mod(this.S).isZero()) {
-        throw new Error('digamma pole');
+        throw new Error(POLE);
       }
       const a = this.mul(this.pi(), z);
       return this.digamma(this.S.subtract(z)).subtract(
@@ -616,10 +618,14 @@ function evaluate(p: U, f: Fixed): Big {
       }
       case 'lambertw': {
         const start = zzfloat(p);
-        if (!isdouble(start)) {
+        if (Number.isFinite((start as Double).d)) {
+          return f.lambertw(x(), (start as Double).d);
+        }
+        if (!x().gt(f.S)) {
           throw new Error('unsupported'); // not real
         }
-        return f.lambertw(x(), start.d);
+        const log = f.toNumber(f.log(x())); // x beyond a double
+        return f.lambertw(x(), log - Math.log(log));
       }
       // Si(x) = sum (-1)^k x^(2k+1)/((2k+1)!(2k+1))
       case 'Si':
@@ -662,6 +668,13 @@ function evaluate(p: U, f: Fixed): Big {
         const z = evaluate(caddr(p), f);
         const large = z.isZero() ? undefined : f.hankel(n, z.abs());
         if (name === BESSELY) {
+          if (z.isZero()) {
+            throw new Error(POLE);
+          }
+          if (n === 0 && !z.isNegative() && f.mul(z, z).isZero()) {
+            // 2/pi*(log(z/2)+gamma)+O(z^2*log(z))
+            return f.div(f.log(z.divide(2)).add(f.eulerGamma()).multiply(2), f.pi());
+          }
           if (!large || z.isNegative()) {
             throw new Error('no arbitrary precision for bessely');
           }
@@ -731,6 +744,10 @@ export function bigFloat(p: U, n: number): U {
       low = evaluate(p, new Fixed(P));
       high = evaluate(p, fine);
     } catch (e) {
+      if (e.message === POLE && attempt < MAX_ATTEMPTS) {
+        P *= 2;
+        continue;
+      }
       // a function without a method here says so
       const why = /^no arbitrary precision/.test(e.message) ? `: ${e.message}` : '';
       return stop(`float: cannot evaluate ${p} to ${n} digits${why}`);

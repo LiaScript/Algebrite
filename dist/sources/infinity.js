@@ -4,6 +4,7 @@ exports.settleInfinity = exports.valueAtInfinity = exports.infinitySign = void 0
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const bignum_1 = require("./bignum");
+const float_1 = require("./float");
 const is_1 = require("./is");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
@@ -57,6 +58,8 @@ function valueAtInfinity(f, sign) {
         case defs_1.FACTORIAL:
         case 'Gamma':
         case 'digamma':
+        case 'lambertw':
+        case 'harmonic':
             return inf;
         case 'Ci':
             return defs_1.Constants.zero;
@@ -77,7 +80,12 @@ function settleInfinity(p) {
         const r = is_1.isminusone(defs_1.cadr(p)) && misc_1.length(p) === 3 ? settleInfinity(call) : call;
         return r === call ? p : multiply_1.negate(r);
     }
-    const sign = misc_1.length(p) === 2 ? infinitySign(defs_1.cadr(p)) : 0;
+    const arg = defs_1.cadr(p);
+    if (misc_1.length(p) === 2 && defs_1.isdouble(arg) && Math.abs(arg.d) === Infinity) {
+        const value = valueAtInfinity(defs_1.car(p), Math.sign(arg.d));
+        return value ? float_1.zzfloat(value) : p;
+    }
+    const sign = misc_1.length(p) === 2 ? infinitySign(arg) : 0;
     return (sign !== 0 && valueAtInfinity(defs_1.car(p), sign)) || p;
 }
 exports.settleInfinity = settleInfinity;

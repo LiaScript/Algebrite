@@ -11,9 +11,13 @@ function bake(p1) {
     return defs_1.doexpand(_bake, p1);
 }
 exports.bake = bake;
+function hasInfiniteDouble(p) {
+    return defs_1.isdouble(p) ? !Number.isFinite(p.d) : defs_1.iscons(p) && p.tail().some(hasInfiniteDouble);
+}
 function _bake(p1) {
-    // x+[3,4]: a tensor among the terms is no polynomial coefficient
-    if (defs_1.isadd(p1) && p1.tail().some(defs_1.istensor)) {
+    // x+[3,4]: a tensor among the terms is no polynomial coefficient, inf of
+    // a float neither, coeff puts 0 in for x
+    if ((defs_1.isadd(p1) && p1.tail().some(defs_1.istensor)) || hasInfiniteDouble(p1)) {
         return p1;
     }
     // A product with a sum in it, 4*z*(3*y-5)^2, is a polynomial in z with the

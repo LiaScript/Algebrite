@@ -245,8 +245,10 @@ function convert_rational_to_double(p) {
     const quotientAndRemainder = p.q.a.divmod(p.q.b);
     // harmonic(1000): both above the largest double, the leading bits are enough
     const excess = Math.max(0, p.q.b.bitLength().toJSNumber() - 1000);
+    // the shift of a negative number rounds down: -1/10^400 was -10^(-301)
+    const r = quotientAndRemainder.remainder;
     return (quotientAndRemainder.quotient.toJSNumber() +
-        quotientAndRemainder.remainder.shiftRight(excess).toJSNumber() /
+        ((r.isNegative() ? -1 : 1) * r.abs().shiftRight(excess).toJSNumber()) /
             p.q.b.shiftRight(excess).toJSNumber());
 }
 exports.convert_rational_to_double = convert_rational_to_double;

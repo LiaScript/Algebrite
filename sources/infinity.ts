@@ -15,6 +15,7 @@ import {
   FLOOR,
   INF,
   iscons,
+  isdouble,
   ismultiply,
   issymbol,
   LOG,
@@ -26,6 +27,7 @@ import {
 } from '../runtime/defs';
 import { symbol } from '../runtime/symbol';
 import { integer, rational } from './bignum';
+import { zzfloat } from './float';
 import { isminusone } from './is';
 import { length } from './misc';
 import { multiply, negate } from './multiply';
@@ -80,6 +82,8 @@ export function valueAtInfinity(f: U, sign: number): U | undefined {
     case FACTORIAL:
     case 'Gamma':
     case 'digamma':
+    case 'lambertw':
+    case 'harmonic':
       return inf;
     case 'Ci':
       return Constants.zero;
@@ -100,6 +104,11 @@ export function settleInfinity(p: U): U {
     const r = isminusone(cadr(p)) && length(p) === 3 ? settleInfinity(call) : call;
     return r === call ? p : negate(r);
   }
-  const sign = length(p) === 2 ? infinitySign(cadr(p)) : 0;
+  const arg = cadr(p);
+  if (length(p) === 2 && isdouble(arg) && Math.abs(arg.d) === Infinity) {
+    const value = valueAtInfinity(car(p), Math.sign(arg.d));
+    return value ? zzfloat(value) : p;
+  }
+  const sign = length(p) === 2 ? infinitySign(arg) : 0;
   return (sign !== 0 && valueAtInfinity(car(p), sign)) || p;
 }

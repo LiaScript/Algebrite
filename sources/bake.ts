@@ -7,6 +7,7 @@ import {
   FOR,
   FUNCTION,
   isadd,
+  isdouble,
   iscons,
   ismultiply,
   ispower,
@@ -30,9 +31,14 @@ export function bake(p1: U): U {
   return doexpand(_bake, p1);
 }
 
+function hasInfiniteDouble(p: U): boolean {
+  return isdouble(p) ? !Number.isFinite(p.d) : iscons(p) && p.tail().some(hasInfiniteDouble);
+}
+
 function _bake(p1: U): U {
-  // x+[3,4]: a tensor among the terms is no polynomial coefficient
-  if (isadd(p1) && p1.tail().some(istensor)) {
+  // x+[3,4]: a tensor among the terms is no polynomial coefficient, inf of
+  // a float neither, coeff puts 0 in for x
+  if ((isadd(p1) && p1.tail().some(istensor)) || hasInfiniteDouble(p1)) {
     return p1;
   }
   // A product with a sum in it, 4*z*(3*y-5)^2, is a polynomial in z with the

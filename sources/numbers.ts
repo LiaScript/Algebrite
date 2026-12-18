@@ -48,7 +48,12 @@ export function Eval_harmonic(p1: U) {
   const arg = Eval(cadr(p1));
   const n = nativeInt(arg);
   if (isdouble(arg) && (isNaN(n) || n > 1e4)) {
-    return double(digamma(arg.d + 1) - digamma(1));
+    const x = arg.d;
+    return double(
+      Math.abs(x) < 1e-4 // the two digammas cancel: zeta(2)*x-zeta(3)*x^2+...
+        ? x * (Math.PI ** 2 / 6 - x * (1.2020569031595942 - (x * Math.PI ** 4) / 90))
+        : digamma(x + 1) - digamma(1)
+    );
   }
   if (isNaN(n) || n < 0 || n > 1e4) {
     return makeList(usr_symbol('harmonic'), arg);

@@ -29,11 +29,7 @@ function tanh(p1) {
         return multiply_1.divide(power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)), defs_1.cadr(p1));
     }
     if (defs_1.isdouble(p1)) {
-        let d = Math.tanh(p1.d);
-        if (Math.abs(d) < 1e-10) {
-            d = 0.0;
-        }
-        return bignum_1.double(d);
+        return bignum_1.double(Math.tanh(p1.d));
     }
     if (is_1.isZeroAtomOrTensor(p1)) {
         return defs_1.Constants.zero;

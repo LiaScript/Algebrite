@@ -459,3 +459,48 @@ run_test([
   '(10^5+1)!/(10^5)!',
   '100001',
 ]);
+
+// 1/10^400 is 0 as a double and 10^400 is inf: each was put in first, and the
+// result was divide by zero, Ci(0.0) or Si(inf). Values from mpmath
+run_value_test(
+  [
+    ['cot(1/10^200)/10^200', 1],
+    ['cot(-1/10^400)', -Infinity],
+    ['gamma(-1/10^400)', -Infinity],
+    ['Ci(1/10^400)', -920.45682153271674],
+    ['Ei(-1/10^400)', -920.45682153271674],
+    ['bessely(0,1/10^400)', -586.42228339865088],
+    ['Si(-10^400)', -Math.PI / 2],
+    ['fresnelc(10^400)', 0.5],
+    ['lambertw(10^400)', 914.21597036265133],
+    // sin below 10^(-10) was 0
+    ['sin(1/10^20)*10^20', 1],
+    ['10^5*harmonic(1/10^5)', 1.64492204638742613],
+    ['10^5*harmonic(-1/10^5)', -1.64494608752549139],
+    ['sin(10^15)', 0.8582727931702359],
+  ],
+  /Stop/,
+  1e-12
+);
+
+run_test([
+  'float(cot(1/10^400),20)',
+  '1.0000000000000000000*10^400',
+
+  'float(sin(1/10^20))',
+  '1.0*10^(-20)',
+
+  // the rounding error of pi is no value
+  '[sin(3.141592653589793),cos(1.5707963267948966),tan(3.141592653589793)]',
+  '[0.0,0.0,0.0]',
+
+  '[lambertw(inf),harmonic(inf)]',
+  '[inf,inf]',
+
+  // stopped with divide by zero while the result was put in order
+  'float(y*10^400)',
+  'inf*y',
+
+  'float(log(0))',
+  '-inf',
+]);

@@ -129,7 +129,7 @@ run_test([
   '5.3958656116079009289*10^(-176)',
 
   'float(Si(10^400))',
-  'Si(inf)',
+  '1.570796...',
 
   'float(exp(10^10),20)',
   'Stop: float: cannot evaluate exp(10000000000) to 20 digits',
