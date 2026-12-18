@@ -22,14 +22,14 @@ exports.MAX_DIGITS = 1000;
 class Fixed {
     // maxDigits bounds the size of exp, integer powers and series terms:
     // certifiedSign runs unasked, exp(exp(100)) or erf(1000) must fail
-    // there instead of filling the memory
-    constructor(P, maxDigits = Infinity) {
+    // there instead of filling the memory; exp(10^10) must fail anywhere
+    constructor(P, maxDigits = 1e7) {
         this.P = P;
         this.maxDigits = maxDigits;
         this.S = big_integer_1.default(10).pow(P);
     }
-    checkSize(digits) {
-        if (!(digits <= this.maxDigits)) {
+    checkSize(digits, max = this.maxDigits) {
+        if (!(digits <= Math.min(max, this.maxDigits))) {
             throw new Error('out of reach');
         }
     }
@@ -51,7 +51,13 @@ class Fixed {
         const e = s.length - Math.min(s.length, 17) - this.P;
         return (a.isNegative() ? -1 : 1) * Number(`${s.slice(0, 17)}e${e}`);
     }
+    // of abs(a), which may be beyond a double
+    log10(a) {
+        const s = a.abs().toString();
+        return Math.log10(Number(`0.${s.slice(0, 17)}`)) + s.length - this.P;
+    }
     mul(a, b) {
+        run_1.check_esc_flag();
         return a.multiply(b).divide(this.S);
     }
     div(a, b) {
@@ -64,7 +70,7 @@ class Fixed {
         if (n < 0) {
             return this.div(this.S, this.powInt(a, -n));
         }
-        this.checkSize(n * Math.log10(Math.abs(this.toNumber(a)) || 1));
+        this.checkSize(a.isZero() ? 0 : n * this.log10(a));
         let result = this.S;
         for (let base = a; n > 0; n = Math.floor(n / 2)) {
             if (n % 2 === 1) {
@@ -83,8 +89,7 @@ class Fixed {
             throw new Error('root of a negative number');
         }
         // the start through the logarithm: a itself may be beyond a double
-        const digits = a.toString();
-        const log10 = (Math.log10(Number(`0.${digits.slice(0, 17)}`)) + digits.length - this.P) / q;
+        const log10 = this.log10(a) / q;
         const k = Math.floor(log10) + this.P;
         const lead = big_integer_1.default(Math.round(Math.pow(10, log10 - Math.floor(log10) + 15)));
         let y = k >= 15 ? lead.multiply(big_integer_1.default(10).pow(k - 15)) : lead.divide(big_integer_1.default(10).pow(15 - k));
@@ -203,7 +208,10 @@ class Fixed {
     // for large x is caught by the precision check of bigFloat
     erf(x) {
         const x2 = this.mul(x, x);
-        this.checkSize(this.toNumber(x2) * Math.LOG10E); // the largest term
+        const size = this.toNumber(x2) * Math.LOG10E; // digits of the largest term
+        if (size > this.P + 1) {
+            return x.isNegative() ? this.S.negate() : this.S; // 1-erf(x) < 10^(-size)
+        }
         let term = x;
         let sum = x;
         for (let k = 1; !term.isZero(); k++) {
@@ -325,7 +333,7 @@ class Fixed {
     series(first, step, m, d, alternating) {
         // the largest term: about exp(x), with step = x^2 in the alternating ones
         const size = Math.abs(this.toNumber(step));
-        this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E);
+        this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
         let term = first;
         let sum = first.divide(d(0));
         for (let k = 1; !term.isZero(); k++) {
@@ -348,6 +356,33 @@ class Fixed {
             }
         }
         return w;
+    }
+    // [J_n(x), Y_n(x)] for large x > 0 by Hankel's expansion, see hankel in
+    // runtime/otherCFunctions.ts; undefined when its terms do not reach 0
+    hankel(n, x) {
+        let P = this.S;
+        let Q = big_integer_1.default.zero;
+        for (let a = this.S, k = 1; !a.isZero(); k++) {
+            const next = this.div(a.multiply(4 * n * n - Math.pow((2 * k - 1), 2)), x.multiply(8 * k));
+            if (next.abs().geq(a.abs())) {
+                return undefined;
+            }
+            a = next;
+            const term = k % 4 === 1 || k % 4 === 0 ? a : a.negate();
+            if (k % 2) {
+                Q = Q.add(term);
+            }
+            else {
+                P = P.add(term);
+            }
+        }
+        const c = x.subtract(this.pi().multiply(2 * n + 1).divide(4));
+        const [sin, cos] = [this.sin(c), this.cos(c)];
+        const scale = this.root(this.mul(this.pi(), x).divide(2), 2);
+        return [
+            this.div(this.mul(P, cos).subtract(this.mul(Q, sin)), scale),
+            this.div(this.mul(P, sin).add(this.mul(Q, cos)), scale)
+        ];
     }
     arcsin(x) {
         if (x.abs().gt(this.S)) {
@@ -420,6 +455,8 @@ function evaluate(p, f) {
             case defs_1.ERF:
                 return f.erf(x());
             case defs_1.ERFC:
+                // below 10^(-2500) it would be 0 at every precision of bigFloat
+                f.checkSize(Math.pow(f.toNumber(x()), 2) * Math.LOG10E, 2500);
                 return f.S.subtract(f.erf(x()));
             case defs_1.ABS:
                 return x().abs();
@@ -498,14 +535,25 @@ function evaluate(p, f) {
                 return f.mul(x(), sum);
             }
             // J_n(x) = (x/2)^n/n! sum (-1)^k (x^2/4)^k/(k! (n+1)...(n+k)),
-            // J_(-n) = (-1)^n J_n
+            // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
+            case defs_1.BESSELY:
             case defs_1.BESSELJ: {
                 const order = defs_1.cadr(p);
                 if (!is_1.isinteger(order) || order.a.abs().gt(1000)) {
-                    throw new Error('no arbitrary precision for besselj of this order');
+                    throw new Error(`no arbitrary precision for ${name} of this order`);
                 }
                 const n = Math.abs(order.a.toJSNumber());
                 const z = evaluate(defs_1.caddr(p), f);
+                const large = z.isZero() ? undefined : f.hankel(n, z.abs());
+                if (name === defs_1.BESSELY) {
+                    if (!large || z.isNegative()) {
+                        throw new Error('no arbitrary precision for bessely');
+                    }
+                    return order.a.isNegative() && n % 2 ? large[1].negate() : large[1];
+                }
+                if (large) {
+                    return n % 2 && order.a.isNegative() !== z.isNegative() ? large[0].negate() : large[0];
+                }
                 let first = f.powInt(z.divide(2), n);
                 for (let k = 2; k <= n; k++) {
                     first = first.divide(k);

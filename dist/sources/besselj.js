@@ -8,6 +8,7 @@ const add_1 = require("./add");
 const bignum_1 = require("./bignum");
 const cos_1 = require("./cos");
 const eval_1 = require("./eval");
+const infinity_1 = require("./infinity");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const multiply_1 = require("./multiply");
@@ -68,6 +69,10 @@ function yybesselj(X, N) {
     if (defs_1.isdouble(X) && !isNaN(n)) {
         const d = otherCFunctions_1.jn(n, X.d);
         return bignum_1.double(d);
+    }
+    // the oscillation dies off like 1/sqrt(x)
+    if (defs_1.isrational(N) && (infinity_1.infinitySign(X) > 0 || (infinity_1.infinitySign(X) < 0 && is_1.isinteger(N)))) {
+        return defs_1.Constants.zero;
     }
     // besselj(0,0) = 1
     if (is_1.isZeroAtomOrTensor(X) && is_1.isZeroAtomOrTensor(N)) {

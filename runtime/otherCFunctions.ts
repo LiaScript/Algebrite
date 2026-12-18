@@ -2,7 +2,7 @@ import { nativeInt } from '../sources/bignum';
 import { isZeroAtomOrTensor } from '../sources/is';
 import { makeList } from '../sources/list';
 import { defs, FORCE_FIXED_PRINTOUT, iscons, MAX_FIXED_PRINTOUT_DIGITS, PRINTMODE_LATEX, Sign, U } from './defs';
-import { stop } from './run';
+import { check_esc_flag, stop } from './run';
 import { get_binding, symbol } from './symbol';
 
 export function strcmp(str1: string, str2: string): Sign {
@@ -209,6 +209,9 @@ export function jn(n: number, x: number): number {
   if (x === 0) {
     return n === 0 ? 1 : 0;
   }
+  if (!Number.isFinite(x) || !Number.isFinite(n)) {
+    return 0; // the limit for either; the loops below would not end
+  }
   // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
   const sign = n % 2 !== 0 && n < 0 !== x < 0 ? -1 : 1;
   const [order, a] = [Math.abs(n), Math.abs(x)];
@@ -222,6 +225,7 @@ export function jn(n: number, x: number): number {
   const m = 2 * Math.ceil(Math.abs(x) + Math.abs(n)) + 64;
   let sum = 0;
   for (let k = 0; k < m; k++) {
+    check_esc_flag();
     const t = (2 * Math.PI * k) / m;
     sum += Math.cos(n * t - x * Math.sin(t));
   }
@@ -239,6 +243,7 @@ function millerJ(n: number, x: number): number {
   let sum = 0;
   let answer = 0;
   for (let j = m; j > 0; j--) {
+    check_esc_flag();
     const below = ((2 * j) / x) * here - above;
     above = here;
     here = below;
@@ -268,6 +273,9 @@ function millerJ(n: number, x: number): number {
 export function yn(n: number, x: number): number {
   if (!(x > 0)) {
     stop('bessely: x must be positive');
+  }
+  if (x === Infinity) {
+    return 0;
   }
   const sign = n < 0 && n % 2 !== 0 ? -1 : 1;
   n = Math.abs(n);

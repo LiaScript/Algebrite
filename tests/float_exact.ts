@@ -116,3 +116,21 @@ run_test([
   'float([log(0),inf,exp(1000)])',
   '[-inf,inf,inf]',
 ]);
+
+// the series of these functions are out of reach at such arguments
+run_test([
+  'float(erf(10^400))',
+  '1.0',
+
+  'float(erf(1000),20)',
+  '1.0000000000000000000',
+
+  'float(erfc(20),20)',
+  '5.3958656116079009289*10^(-176)',
+
+  'float(Si(10^400))',
+  'Si(inf)',
+
+  'float(exp(10^10),20)',
+  'Stop: float: cannot evaluate exp(10000000000) to 20 digits',
+]);

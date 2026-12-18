@@ -4,12 +4,14 @@ import {
   cadr,
   Constants,
   isdouble,
+  isrational,
   U
 } from '../runtime/defs';
 import { yn } from '../runtime/otherCFunctions';
 import { symbol } from "../runtime/symbol";
 import { double, nativeInt } from './bignum';
 import { Eval } from './eval';
+import { infinitySign } from './infinity';
 import { isnegativeterm } from './is';
 import { makeList } from './list';
 import { multiply, negate } from './multiply';
@@ -48,6 +50,10 @@ function yybessely(X: U, N: U): U {
   if (isdouble(X) && !isNaN(n)) {
     const d = yn(n, X.d);
     return double(d);
+  }
+
+  if (isrational(N) && infinitySign(X) > 0) {
+    return Constants.zero;
   }
 
   if (isnegativeterm(N)) {

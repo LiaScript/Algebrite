@@ -167,14 +167,19 @@ function yyfloat_(p1) {
     }
     return p1;
 }
-// sin, cos, tan of an exact argument beyond 2^50: the double of the argument
+// sin, cos, tan, besselj of an exact argument beyond 2^50: the double of the argument
 // has lost the digits that count (float(sin(3^34)) was -0.24 for 0.69), so
 // the argument is reduced by bigFloat with enough digits of pi.
 function bigTrig(p1) {
-    if (![defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p1) === symbol_1.symbol(f)) || is_1.isfloating(defs_1.cadr(p1))) {
+    const x = [defs_1.BESSELJ, defs_1.BESSELY].some((f) => defs_1.car(p1) === symbol_1.symbol(f))
+        ? defs_1.caddr(p1)
+        : [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p1) === symbol_1.symbol(f))
+            ? defs_1.cadr(p1)
+            : undefined;
+    if (!x || is_1.isfloating(x)) {
         return undefined;
     }
-    const arg = eval_1.Eval(yyfloat_(defs_1.cadr(p1)));
+    const arg = eval_1.Eval(yyfloat_(x));
     if (!defs_1.isdouble(arg) || !(Math.abs(arg.d) > Math.pow(2, 50))) {
         return undefined;
     }

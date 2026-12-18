@@ -1,6 +1,8 @@
 import { countOccurrencesOfSymbol } from '../runtime/count';
 import {
   ADD,
+  BESSELJ,
+  BESSELY,
   caddr,
   cadr,
   car,
@@ -200,14 +202,19 @@ function yyfloat_(p1: U): U {
   return p1;
 }
 
-// sin, cos, tan of an exact argument beyond 2^50: the double of the argument
+// sin, cos, tan, besselj of an exact argument beyond 2^50: the double of the argument
 // has lost the digits that count (float(sin(3^34)) was -0.24 for 0.69), so
 // the argument is reduced by bigFloat with enough digits of pi.
 function bigTrig(p1: Cons): U | undefined {
-  if (![SIN, COS, TAN].some((f) => car(p1) === symbol(f)) || isfloating(cadr(p1))) {
+  const x = [BESSELJ, BESSELY].some((f) => car(p1) === symbol(f))
+    ? caddr(p1)
+    : [SIN, COS, TAN].some((f) => car(p1) === symbol(f))
+    ? cadr(p1)
+    : undefined;
+  if (!x || isfloating(x)) {
     return undefined;
   }
-  const arg = Eval(yyfloat_(cadr(p1)));
+  const arg = Eval(yyfloat_(x));
   if (!isdouble(arg) || !(Math.abs(arg.d) > 2 ** 50)) {
     return undefined;
   }

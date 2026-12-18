@@ -5,6 +5,7 @@ import {
   Constants,
   defs,
   isdouble,
+  isrational,
   MEQUAL,
   MSIGN,
   NUM,
@@ -17,7 +18,8 @@ import { subtract } from './add';
 import { double, integer, nativeInt, rational } from './bignum';
 import { cosine } from './cos';
 import { Eval } from './eval';
-import { isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
+import { infinitySign } from './infinity';
+import { isinteger, isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
@@ -79,6 +81,11 @@ function yybesselj(X: U, N: U): U {
   if (isdouble(X) && !isNaN(n)) {
     const d = jn(n, X.d);
     return double(d);
+  }
+
+  // the oscillation dies off like 1/sqrt(x)
+  if (isrational(N) && (infinitySign(X) > 0 || (infinitySign(X) < 0 && isinteger(N)))) {
+    return Constants.zero;
   }
 
   // besselj(0,0) = 1
