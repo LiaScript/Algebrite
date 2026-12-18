@@ -199,9 +199,44 @@ run_test([
   'fouriercoeff(x,x,k,1)',
   '[0,-2*(-1)^k/(k*pi)]',
 
-  // sawtooth on [0,1]: b_k = -1/(k pi)
+  // sawtooth on [0,1]: b_k = -1/(k pi), and a_0 = 1
   'fouriercoeff(x,x,k,[0,1])',
-  '[0,-1/(k*pi)]',
+  '[piecewise(1,k==0,0),-1/(k*pi)]',
+
+  // an index where the general formula gives another value or has a pole
+  'fouriercoeff(cos(3*x),x,k)',
+  '[piecewise(1,k==3,0),0]',
+
+  'subst(3,k,fouriercoeff(cos(3*x),x,k))',
+  '[1,0]',
+
+  'fouriercoeff(sin(x)+x,x,k)',
+  '[0,piecewise(3,k==1,-2*(-1)^k/k)]',
+
+  'fouriercoeff(x*sin(2*x),x,k)',
+  '[piecewise(-1/4,k==2,(-1)^k/(-2+k)-(-1)^k/(2+k)),0]',
+
+  'fouriercoeff(1,x,k)',
+  '[piecewise(2,k==0,0),0]',
+
+  // the odd ones, 2*k-1 = 3, and the even ones
+  'fouriercoeff(cos(3*x),x,2*k-1)',
+  '[piecewise(1,k==2,0),0]',
+
+  'fouriercoeff(cos(3*x),x,2*k)',
+  '[0,0]',
+
+  'assume(m,integer)',
+  '',
+
+  'assume(m,positive)',
+  '',
+
+  'fouriercoeff(sin(m*x),x,k)',
+  '[0,piecewise(1,k==m,0)]',
+
+  'forget(m)',
+  '',
 
   'forget(k)',
   '',

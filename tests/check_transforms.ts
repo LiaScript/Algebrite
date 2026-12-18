@@ -336,23 +336,29 @@ function series(f: string, from = -Math.PI, to = Math.PI, period = '') {
   });
 }
 
-// the coefficients for a symbol k, at the k that are no special case
-function symbolic(f: string, ks = [7, 8, 11]) {
+// The coefficients for an integer symbol k, also at the k that are a case of
+// their own. Only at k = 0 the formula may have a pole.
+function symbolic(f: string, ks = [0, 1, 2, 3, 4, 5, 8]) {
   test(`fouriercoeff(${f},x,k)`, (t) => {
     const result = evaluate(t, `fouriercoeff(${f},x,k)`);
     if (!result) {
       return;
     }
-    const parts = compileList(result);
     const g = compile(f);
-    ks.forEach((k) =>
+    ks.forEach((k) => {
+      const at = run(`subst(${k},k,${result})`) as string;
+      if (k === 0 && /divide by zero/.test(at)) {
+        return;
+      }
+      t.is(false, /Stop|nil|piecewise/.test(at), `k=${k}: ${at} with ${result}`);
+      const parts = compileList(at);
       [Math.cos, Math.sin].forEach((trig, j) => {
         const h = Math.PI / 10000;
         const expected = integrate((x) => scale(trig(k * x) / Math.PI, g({ x })), -Math.PI, Math.PI, h)[0][0];
-        const value = parts[j]({ k })[0];
+        const value = parts[j]({})[0];
         t.is(true, Math.abs(value - expected) < 1e-3, `k=${k}: ${value} is not ${expected} with ${result}`);
-      })
-    );
+      });
+    });
   });
 }
 
@@ -424,5 +430,6 @@ setup_test(() => {
   ['x', 'x^2', 'x^3-x', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(-2*x)', 'cos(x/2)', 'sin(x)^2', 'x*cos(x)', 'x*sin(2*x)', 'abs(x-1)', 'x*abs(x)', 'abs(sin(x))', 'abs(cos(x))', 'heaviside(x-1)', 'x*heaviside(x)', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'cosh(x)', 'exp(abs(x))', 'cos(x)^3', 'x*exp(x)', 'sin(3*x/2)', 'abs(abs(x)-1)', 'sgn(sin(x)-1/2)', 'cos(x)*abs(x)', 'sinh(2*x)', 'x^4', 'heaviside(1-abs(x))',
   ].forEach((f) => series(f));
   [['x', -1, 1, ',1'], ['x^2', 0, 1, ',[0,1]'], ['exp(x)', 0, 2 * Math.PI, ',[0,2*pi]'], ['x', 1, 4, ',[1,4]'], ['abs(x)', -2, 2, ',2'], ['sin(x)', 0, Math.PI, ',[0,pi]'], ['heaviside(x-1)', 0, 3, ',[0,3]'], ['x*(2-x)', 0, 2, ',[0,2]'], ['cos(pi*x)', -1 / 2, 1 / 2, ',1/2'], ['abs(x-1)', 0, 2, ',[0,2]']].forEach(([f, from, to, p]) => series(f as string, from as number, to as number, p as string));
-  ['x', 'x^2', 'x^3', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(abs(x))', 'cos(x/2)', 'sin(x/2)', 'x*cos(x)', 'x*sin(x)', 'x*sin(2*x)', 'sin(x)^2', 'cos(3*x)', 'abs(sin(x))', 'abs(cos(x))', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'x*heaviside(x)', 'cosh(x)', 'heaviside(x-1)', 'abs(x-1)', 'x^4', 'x*exp(x)'].forEach((f) => symbolic(f));
+  ['x', 'x^2', 'x^3', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(abs(x))', 'cos(x/2)', 'sin(x/2)', 'x*cos(x)', 'x*sin(x)', 'x*sin(2*x)', 'sin(x)^2', 'cos(3*x)', 'abs(sin(x))', 'abs(cos(x))', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'x*heaviside(x)', 'cosh(x)', 'heaviside(x-1)', 'abs(x-1)', 'x^4', 'x*exp(x)',
+    '1', 'x+1', 'cos(3*x)', 'sin(2*x)+cos(x)', 'cos(2*x)^2', 'sin(x)+x', 'x*sin(3*x)+2', 'sin(x)*abs(x)', 'cos(2*x)*heaviside(x)', 'x^2*cos(2*x)', 'sin(x)^3', 'exp(x)*cos(2*x)', 'sin(x)*cos(x)+x^2', 'sin(5*x)*sgn(x)'].forEach((f) => symbolic(f));
 });

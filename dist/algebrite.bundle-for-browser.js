@@ -15246,8 +15246,60 @@
       }
       exports.Eval_fouriercoeff = Eval_fouriercoeff;
       function fouriercoeff(f, x, k, P) {
-        const c = coefficients(f, x, k, ...period(P));
-        return c ? scan_1.build_tensor(c) : unevaluated("fouriercoeff", f, x, k, P);
+        const [a, b] = period(P);
+        const c = coefficients(f, x, k, a, b);
+        return c ? scan_1.build_tensor(assume_1.isInteger(k) === true ? withSpecialIndices(c, f, x, k, a, b) : c) : unevaluated("fouriercoeff", f, x, k, P);
+      }
+      function withSpecialIndices(c, f, x, k, a, b) {
+        const n = guessSymbol(k);
+        const lin = n && laplace_1.linear(k, n);
+        if (defs_1.isNumericAtom(k) || !lin) {
+          return c;
+        }
+        const q = symbol_1.usr_symbol("$k");
+        const real = coefficients(f, x, q, a, b);
+        const special = [];
+        for (const zero of real ? denominatorZeros(scan_1.build_tensor(real), q) : []) {
+          if (assume_1.isInteger(zero) === true && assume_1.isNegative(zero) !== true && assume_1.isInteger(multiply_1.divide(add_1.subtract(zero, lin[1]), lin[0])) === true && !special.some((p) => misc_1.equal(p, zero))) {
+            special.push(zero);
+          }
+        }
+        const exact = special.map((k0) => coefficients(f, x, k0, a, b));
+        return c.map((general, i2) => {
+          const cases = [];
+          special.forEach((k0, j) => {
+            const at = multiply_1.divide(add_1.subtract(k0, lin[1]), lin[0]);
+            if (exact[j] && !hasValue(general, n, at, exact[j][i2], is_1.isZeroAtomOrTensor(k0))) {
+              cases.push(exact[j][i2], list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), n, at));
+            }
+          });
+          return cases.length ? eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("piecewise"), ...cases, general)) : general;
+        });
+      }
+      function hasValue(p, n, at, value, pole) {
+        try {
+          return is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(eval_1.Eval(subst_1.subst(p, n, at)), value)));
+        } catch (e) {
+          return pole;
+        }
+      }
+      var guessSymbol = (p) => {
+        const found = [];
+        symbol_1.collectUserSymbols(p, found);
+        return found[0];
+      };
+      function denominatorZeros(p, q) {
+        if (defs_1.istensor(p)) {
+          return p.tensor.elem.reduce((acc, e) => [...acc, ...denominatorZeros(e, q)], []);
+        }
+        if (!defs_1.iscons(p) || !find_1.Find(p, q)) {
+          return [];
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(p)) < 0) {
+          const lin = laplace_1.linear(defs_1.cadr(p), q);
+          return lin ? [multiply_1.negate(multiply_1.divide(lin[1], lin[0]))] : realZeros(defs_1.cadr(p), q) || [];
+        }
+        return p.tail().reduce((acc, e) => [...acc, ...denominatorZeros(e, q)], []);
       }
       function Eval_fourierseries(p1) {
         return float_1.evalExactly((p) => {

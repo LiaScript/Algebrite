@@ -32,14 +32,15 @@ import {
   SIN,
   SYMBOL_X,
   TAN,
+  TESTEQ,
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
-import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
+import { collectUserSymbols, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { boundToValue, evalTransform } from './at';
-import { isNegative, isPositive, isReal } from './assume';
+import { isInteger, isNegative, isPositive, isReal } from './assume';
 import { double, integer, nativeInt, rational } from './bignum';
 import { denominator } from './denominator';
 import { derivative } from './derivative';
@@ -68,7 +69,9 @@ import { subst } from './subst';
 //   fourierseries(f,x,n[,P])  a_0/2 + sum_{k=1..n} a_k cos(k pi x/L) + b_k sin(k pi x/L)
 // with a_k = 1/L integral_a^b f cos(k pi x/L) dx, b_k the same with sin. The
 // period P is [-pi,pi] when left out, a half period L for [-L,L], or an
-// interval [a,b] with L = (b-a)/2.
+// interval [a,b] with L = (b-a)/2. With an integer symbol k, k >= 0, an index
+// where the general formula fails comes first in a piecewise, but for k = 0
+// when the formula has a pole there.
 //
 //   fourier(f,x,w)    = integral_{-inf}^{inf} f(x) exp(-i w x) dx
 //   invfourier(F,w,x) = 1/(2 pi) integral_{-inf}^{inf} F(w) exp(i w x) dw
@@ -412,8 +415,78 @@ export function Eval_fouriercoeff(p1: U): U {
 }
 
 function fouriercoeff(f: U, x: U, k: U, P: U): U {
-  const c = coefficients(f, x, k, ...period(P));
-  return c ? build_tensor(c) : unevaluated('fouriercoeff', f, x, k, P);
+  const [a, b] = period(P);
+  const c = coefficients(f, x, k, a, b);
+  return c
+    ? build_tensor(isInteger(k) === true ? withSpecialIndices(c, f, x, k, a, b) : c)
+    : unevaluated('fouriercoeff', f, x, k, P);
+}
+
+// cos(3*x) has a_k = 0 for every integer k but 3: sin(k*pi) = 0 also took the
+// term sin(k*pi)/(k-3). Such indices are zeros of a denominator of the formula
+// for real k. Each one is computed on its own, and comes first in a piecewise
+// when the general formula has another value there, or none. Only k >= 0, and
+// a pole at k = 0 is left to the reader: a_0 is always a case of its own.
+function withSpecialIndices(c: U[], f: U, x: U, k: U, a: U, b: U): U[] {
+  const n = guessSymbol(k);
+  const lin = n && linear(k, n); // k = 2*n-1 is 3 for n = 2
+  if (isNumericAtom(k) || !lin) {
+    return c;
+  }
+  const q = usr_symbol('$k');
+  const real = coefficients(f, x, q, a, b);
+  const special: U[] = [];
+  for (const zero of real ? denominatorZeros(build_tensor(real), q) : []) {
+    if (
+      isInteger(zero) === true &&
+      isNegative(zero) !== true &&
+      isInteger(divide(subtract(zero, lin[1]), lin[0])) === true &&
+      !special.some((p) => equal(p, zero))
+    ) {
+      special.push(zero);
+    }
+  }
+  const exact = special.map((k0) => coefficients(f, x, k0, a, b));
+  return c.map((general, i) => {
+    const cases: U[] = [];
+    special.forEach((k0, j) => {
+      const at = divide(subtract(k0, lin[1]), lin[0]);
+      if (exact[j] && !hasValue(general, n, at, exact[j][i], isZeroAtomOrTensor(k0))) {
+        cases.push(exact[j][i], makeList(symbol(TESTEQ), n, at));
+      }
+    });
+    return cases.length ? Eval(makeList(usr_symbol('piecewise'), ...cases, general)) : general;
+  });
+}
+
+// p is the value at n = at; a pole there counts as `pole`
+function hasValue(p: U, n: U, at: U, value: U, pole: boolean): boolean {
+  try {
+    return isZeroAtomOrTensor(simplify(subtract(Eval(subst(p, n, at)), value)));
+  } catch (e) {
+    return pole;
+  }
+}
+
+const guessSymbol = (p: U): U | undefined => {
+  const found: U[] = [];
+  collectUserSymbols(p, found);
+  return found[0];
+};
+
+// where a denominator in p is 0
+function denominatorZeros(p: U, q: U): U[] {
+  if (istensor(p)) {
+    return p.tensor.elem.reduce((acc: U[], e: U) => [...acc, ...denominatorZeros(e, q)], []);
+  }
+  if (!iscons(p) || !Find(p, q)) {
+    return [];
+  }
+  if (car(p) === symbol(POWER) && nativeInt(caddr(p)) < 0) {
+    const lin = linear(cadr(p), q);
+    return lin ? [negate(divide(lin[1], lin[0]))] : realZeros(cadr(p), q) || [];
+  }
+  return p.tail().reduce((acc: U[], e: U) => [...acc, ...denominatorZeros(e, q)], []);
 }
 
 export function Eval_fourierseries(p1: U): U {
