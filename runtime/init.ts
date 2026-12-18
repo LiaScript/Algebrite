@@ -63,6 +63,7 @@ import {
   Eval_subst,
   Eval_unit
 } from '../sources/eval';
+import { checkBuiltinArgCounts } from '../sources/arity';
 import { Eval_apart, Eval_expand } from '../sources/expand';
 import { Eval_expcos } from '../sources/expcos';
 import { Eval_expsin } from '../sources/expsin';
@@ -611,6 +612,8 @@ export function defn() {
   std_symbol(UNIT, Eval_unit);
   std_symbol(UNITS, Eval_units);
   std_symbol(ZERO, Eval_zero);
+
+  checkBuiltinArgCounts();
 
   std_symbol(NIL);
 

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = void 0;
+exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = exports.Eval_diag = void 0;
 const alloc_1 = require("../runtime/alloc");
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
@@ -48,6 +48,16 @@ function stack(mats) {
     return T;
 }
 const sum = (terms) => terms.reduce(add_1.add, defs_1.Constants.zero);
+// diag([a,b]) = [[a,0],[0,b]]
+function Eval_diag(p1) {
+    misc_1.checkArgCount(p1, 1);
+    const v = eval_1.Eval(defs_1.cadr(p1));
+    if (!defs_1.istensor(v) || v.ndim !== 1) {
+        return run_1.stop('diag: vector expected');
+    }
+    return rref_1.matrix(v.elem.map((_, i) => v.elem.map((el, j) => (i === j ? el : defs_1.Constants.zero))));
+}
+exports.Eval_diag = Eval_diag;
 // norm(v): sqrt of the sum of abs(element)^2, Euclidean for a vector and
 // Frobenius for a matrix
 function Eval_norm(p1) {

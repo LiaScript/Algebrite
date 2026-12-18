@@ -32,8 +32,9 @@ run_test([
   'shape([a,b,c])',
   '[3]',
 
+  // a matrix: its rank, here 1 as a row
   'rank([[a,b,c]])',
-  '2',
+  '1',
 
   // traditional matrix 1x3
   // i.e. one row three columns
@@ -42,7 +43,7 @@ run_test([
   '[1,3]',
 
   'rank([[a],[b],[c]])',
-  '2',
+  '1',
 
   // traditional matrix 3x1
   // i.e. one columns three rows

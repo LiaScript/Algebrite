@@ -123,6 +123,7 @@ export function Eval_user_function(p1: U): U {
   }
 
   // Create the argument substitution list S
+  const name = car(p1);
   p1 = A;
   let p2 = B;
   const S:U[]=[];
@@ -136,6 +137,10 @@ export function Eval_user_function(p1: U): U {
     //Eval()
     p1 = cdr(p1);
     p2 = cdr(p2);
+  }
+  if (iscons(p2)) {
+    const [formal, given] = [A, B].map((p) => (iscons(p) ? p.tail().length + 1 : 0));
+    stop(`${name}: expected ${formal} argument${formal === 1 ? '' : 's'}, got ${given}`);
   }
 
   // Evaluate the function body

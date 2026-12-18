@@ -43,7 +43,7 @@ run_test([
   'Stop: cofactor: 2nd arg: row index expected',
 
   'cofactor([[1,2],[3,4]],1)',
-  'Stop: cofactor: 3rd arg: column index expected',
+  'Stop: cofactor: expected 3 arguments, got 2',
 
   'cofactor([[1,2,3],[4,5,6]],1,1)',
   'Stop: cofactor: 1st arg: square matrix expected',

@@ -996,9 +996,12 @@ run_test([
   'Stop: float: cannot evaluate arctanh(2) to 20 digits',
 ]);
 
-// 7. rank is the number of axes of a tensor, matrixrank the rank of a matrix
+// 7. rank of a matrix, the number of axes of any other tensor
 run_test([
   'rank([[1,2],[2,4]])',
+  '1',
+
+  'dim(shape([[1,2],[2,4]]))',
   '2',
 
   'matrixrank([[1,2],[2,4]])',

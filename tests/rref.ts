@@ -1,7 +1,7 @@
 import { run_test } from '../test-harness';
 
 // rref, nullspace and matrixrank share one exact Gauss-Jordan reduction.
-// (rank() is already taken: it is the tensor rank, 2 for every matrix.)
+// (rank() is the same for a matrix, and the number of indices otherwise.)
 run_test([
   'rref([[1,2],[3,4]])',
   '[[1,0],[0,1]]',
@@ -194,7 +194,7 @@ run_test([
   'matrixrank([1,2,3])',
   'Stop: matrixrank: matrix expected',
 
-  // rank() is the tensor rank (number of indices), not the matrix rank
+  // rank() of a matrix is its rank, otherwise the number of indices
   'rank(5)',
   '0',
 
@@ -202,10 +202,10 @@ run_test([
   '1',
 
   'rank(zero(2,3))',
-  '2',
+  '0',
 
   'rank(zero(2,2))',
-  '2',
+  '0',
 
   'rank([[[1]]])',
   '3',

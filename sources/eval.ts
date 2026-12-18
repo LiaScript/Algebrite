@@ -53,9 +53,10 @@ import { hilbert } from './hilbert';
 import { inv, invg } from './inv';
 import { isfloating, isinteger, isintegerorintegerfloat, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
 import { makeList } from './list';
-import { checkArgCount, exponential } from './misc';
+import { checkArgCount, exponential, length } from './misc';
 import { power } from './power';
 import { makeQuantity, requireDimensionless } from './quantity';
+import { matrixRank } from './rref';
 import { subst } from './subst';
 import { check_tensor_dimensions, Eval_tensor } from './tensor';
 import { Eval_user_function } from './userfunc';
@@ -313,6 +314,9 @@ export function Eval_Eval(p1: U) {
   for (let p = cddr(p1); iscons(p); p = cddr(p)) {
     pairs.push([car(p), cadr(p)]);
   }
+  if (length(p1) % 2 === 1) {
+    stop('eval: expected f,x,value[,y,value...]');
+  }
   return evalSubst(cadr(p1), pairs);
 }
 
@@ -436,11 +440,14 @@ export function Eval_quote(p1: U) {
   return cadr(p1);
 }
 
-// rank definition
+// The rank of a matrix; of any other tensor the number of indices, 0 for a
+// number. (EigenMath gave 2 for every matrix: that is dim(shape(M)).)
 export function Eval_rank(p1: U) {
   p1 = Eval(cadr(p1));
   if (istensor(p1)) {
-    return integer(p1.tensor.ndim);
+    return p1.tensor.ndim === 2
+      ? integer(matrixRank(p1))
+      : integer(p1.tensor.ndim);
   } else {
     return Constants.zero;
   }

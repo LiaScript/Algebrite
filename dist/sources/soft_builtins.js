@@ -1,16 +1,50 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.softBuiltin = void 0;
+const defs_1 = require("../runtime/defs");
+const run_1 = require("../runtime/run");
+const symbol_1 = require("../runtime/symbol");
 const arctan_1 = require("./arctan");
+const eval_1 = require("./eval");
 const fourier_1 = require("./fourier");
 const gamma_1 = require("./gamma");
 const linalg_1 = require("./linalg");
+const list_1 = require("./list");
 const lists_1 = require("./lists");
 const numbers_1 = require("./numbers");
 const piecewise_1 = require("./piecewise");
 const special_1 = require("./special");
 const test_1 = require("./test");
 const zeta_1 = require("./zeta");
+// Names of other systems for the same function. Without them asin(1/2) comes
+// back as it is, like any unknown f(1/2).
+const ALIASES = {
+    acos: 'arccos',
+    acosh: 'arccosh',
+    arcosh: 'arccosh',
+    arsinh: 'arcsinh',
+    artanh: 'arctanh',
+    asin: 'arcsin',
+    asinh: 'arcsinh',
+    atan: 'arctan',
+    atanh: 'arctanh',
+    average: 'mean',
+    ceil: 'ceiling',
+    conjugate: 'conj',
+    degree: 'deg',
+    determinant: 'det',
+    expm: 'exp',
+    fact: 'factorial',
+    integrate: 'integral',
+    inverse: 'inv',
+    matrixexp: 'exp',
+    nCr: 'binomial',
+    sign: 'sgn'
+};
+// Excel and numpy disagree about what it is
+function stopStdev(p1) {
+    return run_1.stop(`${defs_1.car(p1)}: use ssd (sample, n-1) or sd (population, n)`);
+}
 // Builtins that a user definition overrides. They are not keywords: the
 // names stay free for variables (gamma, beta) and for functions of the
 // user's own (the laplacian in spherical coordinates of the hydrogen
@@ -46,6 +80,10 @@ function softBuiltin(name) {
             lu: linalg_1.Eval_lu,
             qr: linalg_1.Eval_qr,
             cholesky: linalg_1.Eval_cholesky,
+            diag: linalg_1.Eval_diag,
+            std: stopStdev,
+            stddev: stopStdev,
+            stdev: stopStdev,
             length: lists_1.Eval_length,
             append: lists_1.Eval_append,
             sort: lists_1.Eval_sort,
@@ -58,6 +96,9 @@ function softBuiltin(name) {
             aspiecewise: piecewise_1.Eval_aspiecewise
         };
         Object.keys(special_1.SPECIAL).forEach((name) => (table[name] = special_1.evalSpecial(name)));
+        Object.keys(ALIASES).forEach((name) => {
+            table[name] = (p1) => eval_1.Eval(list_1.makeList(symbol_1.symbol(ALIASES[name]), ...p1.tail()));
+        });
         table.lambertw = special_1.Eval_lambertw; // takes a branch as 2nd argument
     }
     return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;

@@ -38,6 +38,8 @@ Everything is a `U` (union of `Cons | Num | Double | Str | Tensor | Sym`, see [r
 
 A new operation touches three places: a `sources/<name>.ts` file implementing `Eval_<name>` (+ helpers), a `runtime/defs.ts` constant + `Eval_<name>` import in `runtime/init.ts`'s `defn()` calling `std_symbol(<NAME>, Eval_<name>)` to register it in the symbol table, and an entry in the `builtin_fns` list plus export in [index.ts](index.ts) if it should be reachable from the public JS API (`Algebrite.<name>(...)`).
 
+The number of arguments is checked: a keyword gets its range in the table of [sources/arity.ts](sources/arity.ts), a soft builtin calls `checkArgCount` itself, a user function refuses extra arguments. Names of other systems for the same function (`asin`, `ceil`, `conjugate`, ...) are in `ALIASES` of `soft_builtins.ts`.
+
 ### Global mutable state
 
 `defs` (a `Defs` singleton in `runtime/defs.ts`) holds interpreter-wide flags (`evaluatingAsFloats`, `expanding`, `printMode`, the pattern/dependency-tracking state, etc.) mutated throughout evaluation — most non-trivial `sources/*.ts` functions read or toggle fields on it. Helpers like `noexpand()`, `doexpand()`, `evalFloats()`, `evalPolar()` in `defs.ts` temporarily flip a flag and restore it in a `finally`; prefer these over manually saving/restoring `defs` fields.

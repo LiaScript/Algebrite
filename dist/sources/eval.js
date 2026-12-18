@@ -21,6 +21,7 @@ const list_1 = require("./list");
 const misc_1 = require("./misc");
 const power_1 = require("./power");
 const quantity_1 = require("./quantity");
+const rref_1 = require("./rref");
 const subst_1 = require("./subst");
 const tensor_1 = require("./tensor");
 const userfunc_1 = require("./userfunc");
@@ -259,6 +260,9 @@ function Eval_Eval(p1) {
     for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cddr(p)) {
         pairs.push([defs_1.car(p), defs_1.cadr(p)]);
     }
+    if (misc_1.length(p1) % 2 === 1) {
+        run_1.stop('eval: expected f,x,value[,y,value...]');
+    }
     return evalSubst(defs_1.cadr(p1), pairs);
 }
 exports.Eval_Eval = Eval_Eval;
@@ -372,11 +376,14 @@ function Eval_quote(p1) {
     return defs_1.cadr(p1);
 }
 exports.Eval_quote = Eval_quote;
-// rank definition
+// The rank of a matrix; of any other tensor the number of indices, 0 for a
+// number. (EigenMath gave 2 for every matrix: that is dim(shape(M)).)
 function Eval_rank(p1) {
     p1 = Eval(defs_1.cadr(p1));
     if (defs_1.istensor(p1)) {
-        return bignum_1.integer(p1.tensor.ndim);
+        return p1.tensor.ndim === 2
+            ? bignum_1.integer(rref_1.matrixRank(p1))
+            : bignum_1.integer(p1.tensor.ndim);
     }
     else {
         return defs_1.Constants.zero;

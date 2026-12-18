@@ -282,7 +282,7 @@ run_test([
   '0',
 
   'quantity()',
-  'Stop: quantity: 2nd argument must be a unit symbol or unit expression, e.g. quantity(5, m) or quantity(3, s/kg)',
+  'Stop: quantity: expected 2 arguments, got 0',
 
   'quantity(1,foo)',
   'Stop: quantity: 2nd argument must be a unit symbol or unit expression, e.g. quantity(5, m) or quantity(3, s/kg)',

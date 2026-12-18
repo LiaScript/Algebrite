@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.matrixRank = exports.Eval_matrixrank = exports.Eval_rref = void 0;
 const defs_1 = require("../runtime/defs");
 const alloc_1 = require("../runtime/alloc");
 const assume_1 = require("./assume");
@@ -24,12 +24,15 @@ function Eval_rref(p1) {
     return matrix(rows);
 }
 exports.Eval_rref = Eval_rref;
-// matrixrank(M): number of pivots. (rank() is the tensor rank.)
+// matrixrank(M): number of pivots, the same as rank(M) for a matrix
 function Eval_matrixrank(p1) {
-    const [, pivots] = rowReduce(matrixArg(p1, 'matrixrank'));
-    return bignum_1.integer(pivots.length);
+    return bignum_1.integer(matrixRank(matrixArg(p1, 'matrixrank')));
 }
 exports.Eval_matrixrank = Eval_matrixrank;
+function matrixRank(A) {
+    return rowReduce(A)[1].length;
+}
+exports.matrixRank = matrixRank;
 // nullspace(M): a matrix whose rows are a basis of the null space. One
 // vector per free column: 1 there, minus the rref entries at the pivots.
 // With no free column the only solution is the zero vector, returned as the

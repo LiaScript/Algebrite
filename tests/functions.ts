@@ -15,9 +15,9 @@ run_test([
   'f(y,x)',
   'x+y^2',
 
-  // extra arguments are ignored
+  // extra arguments are an error
   'f(1,2,3)',
-  '3',
+  'Stop: f: expected 2 arguments, got 3',
 
   // parameters don't leak into the global scope
   'x',

@@ -388,6 +388,7 @@ const builtin_fns = [
   'lu',
   'qr',
   'cholesky',
+  'diag',
   'length',
   'append',
   'sort',

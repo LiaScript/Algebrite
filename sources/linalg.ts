@@ -63,6 +63,16 @@ function stack(mats: Tensor[]): Tensor {
 
 const sum = (terms: U[]) => terms.reduce(add, Constants.zero);
 
+// diag([a,b]) = [[a,0],[0,b]]
+export function Eval_diag(p1: U) {
+  checkArgCount(p1, 1);
+  const v = Eval(cadr(p1));
+  if (!istensor(v) || v.ndim !== 1) {
+    return stop('diag: vector expected');
+  }
+  return matrix(v.elem.map((_, i) => v.elem.map((el, j) => (i === j ? el : Constants.zero))));
+}
+
 // norm(v): sqrt of the sum of abs(element)^2, Euclidean for a vector and
 // Frobenius for a matrix
 export function Eval_norm(p1: U) {

@@ -92,6 +92,7 @@ function Eval_user_function(p1) {
         return list_1.makeList(bodyAndFormalArguments, ...eval_1.evalList(B));
     }
     // Create the argument substitution list S
+    const name = defs_1.car(p1);
     p1 = A;
     let p2 = B;
     const S = [];
@@ -104,6 +105,10 @@ function Eval_user_function(p1) {
         //Eval()
         p1 = defs_1.cdr(p1);
         p2 = defs_1.cdr(p2);
+    }
+    if (defs_1.iscons(p2)) {
+        const [formal, given] = [A, B].map((p) => (defs_1.iscons(p) ? p.tail().length + 1 : 0));
+        run_1.stop(`${name}: expected ${formal} argument${formal === 1 ? '' : 's'}, got ${given}`);
     }
     // Evaluate the function body
     if (S.length) {

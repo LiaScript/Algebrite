@@ -41,6 +41,7 @@ const eigen_1 = require("../sources/eigen");
 const erf_1 = require("../sources/erf");
 const erfc_1 = require("../sources/erfc");
 const eval_1 = require("../sources/eval");
+const arity_1 = require("../sources/arity");
 const expand_1 = require("../sources/expand");
 const expcos_1 = require("../sources/expcos");
 const expsin_1 = require("../sources/expsin");
@@ -349,6 +350,7 @@ function defn() {
     symbol_1.std_symbol(defs_1.UNIT, eval_1.Eval_unit);
     symbol_1.std_symbol(defs_1.UNITS, quantity_1.Eval_units);
     symbol_1.std_symbol(defs_1.ZERO, zero_1.Eval_zero);
+    arity_1.checkBuiltinArgCounts();
     symbol_1.std_symbol(defs_1.NIL);
     symbol_1.std_symbol(defs_1.AUTOEXPAND);
     symbol_1.std_symbol(defs_1.BAKE);

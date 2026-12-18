@@ -11897,7 +11897,7 @@
     "bazel-out/k8-fastbuild/bin/sources/rref.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+      exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.matrixRank = exports.Eval_matrixrank = exports.Eval_rref = void 0;
       var defs_1 = require_defs();
       var alloc_1 = require_alloc();
       var assume_1 = require_assume();
@@ -11921,10 +11921,13 @@
       }
       exports.Eval_rref = Eval_rref;
       function Eval_matrixrank(p1) {
-        const [, pivots] = rowReduce(matrixArg(p1, "matrixrank"));
-        return bignum_1.integer(pivots.length);
+        return bignum_1.integer(matrixRank(matrixArg(p1, "matrixrank")));
       }
       exports.Eval_matrixrank = Eval_matrixrank;
+      function matrixRank(A) {
+        return rowReduce(A)[1].length;
+      }
+      exports.matrixRank = matrixRank;
       function Eval_nullspace(p1) {
         return decimals_1.withFractions((M) => {
           const basis = nullBasis(M);
@@ -12063,7 +12066,7 @@
     "bazel-out/k8-fastbuild/bin/sources/linalg.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = void 0;
+      exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = exports.Eval_diag = void 0;
       var alloc_1 = require_alloc();
       var defs_1 = require_defs();
       var run_1 = require_run();
@@ -12109,6 +12112,15 @@
         return T;
       }
       var sum = (terms) => terms.reduce(add_1.add, defs_1.Constants.zero);
+      function Eval_diag(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const v = eval_1.Eval(defs_1.cadr(p1));
+        if (!defs_1.istensor(v) || v.ndim !== 1) {
+          return run_1.stop("diag: vector expected");
+        }
+        return rref_1.matrix(v.elem.map((_, i) => v.elem.map((el, j) => i === j ? el : defs_1.Constants.zero)));
+      }
+      exports.Eval_diag = Eval_diag;
       function Eval_norm(p1) {
         misc_1.checkArgCount(p1, 1);
         const A = eval_1.Eval(defs_1.cadr(p1));
@@ -12532,16 +12544,47 @@
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.softBuiltin = void 0;
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
       var arctan_1 = require_arctan();
+      var eval_1 = require_eval();
       var fourier_1 = require_fourier();
       var gamma_1 = require_gamma();
       var linalg_1 = require_linalg();
+      var list_1 = require_list();
       var lists_1 = require_lists();
       var numbers_1 = require_numbers();
       var piecewise_1 = require_piecewise();
       var special_1 = require_special();
       var test_1 = require_test();
       var zeta_1 = require_zeta();
+      var ALIASES = {
+        acos: "arccos",
+        acosh: "arccosh",
+        arcosh: "arccosh",
+        arsinh: "arcsinh",
+        artanh: "arctanh",
+        asin: "arcsin",
+        asinh: "arcsinh",
+        atan: "arctan",
+        atanh: "arctanh",
+        average: "mean",
+        ceil: "ceiling",
+        conjugate: "conj",
+        degree: "deg",
+        determinant: "det",
+        expm: "exp",
+        fact: "factorial",
+        integrate: "integral",
+        inverse: "inv",
+        matrixexp: "exp",
+        nCr: "binomial",
+        sign: "sgn"
+      };
+      function stopStdev(p1) {
+        return run_1.stop(`${defs_1.car(p1)}: use ssd (sample, n-1) or sd (population, n)`);
+      }
       var table;
       function softBuiltin(name) {
         if (!table) {
@@ -12572,6 +12615,10 @@
             lu: linalg_1.Eval_lu,
             qr: linalg_1.Eval_qr,
             cholesky: linalg_1.Eval_cholesky,
+            diag: linalg_1.Eval_diag,
+            std: stopStdev,
+            stddev: stopStdev,
+            stdev: stopStdev,
             length: lists_1.Eval_length,
             append: lists_1.Eval_append,
             sort: lists_1.Eval_sort,
@@ -12583,6 +12630,9 @@
             aspiecewise: piecewise_1.Eval_aspiecewise
           };
           Object.keys(special_1.SPECIAL).forEach((name2) => table[name2] = special_1.evalSpecial(name2));
+          Object.keys(ALIASES).forEach((name2) => {
+            table[name2] = (p1) => eval_1.Eval(list_1.makeList(symbol_1.symbol(ALIASES[name2]), ...p1.tail()));
+          });
           table.lambertw = special_1.Eval_lambertw;
         }
         return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : void 0;
@@ -18803,6 +18853,7 @@ FACTOR=${p8}`);
         if (defs_1.car(bodyAndFormalArguments) !== symbol_1.symbol(defs_1.FUNCTION) || bodyAndFormalArguments === defs_1.car(p1)) {
           return list_1.makeList(bodyAndFormalArguments, ...eval_1.evalList(B));
         }
+        const name = defs_1.car(p1);
         p1 = A;
         let p2 = B;
         const S = [];
@@ -18811,6 +18862,10 @@ FACTOR=${p8}`);
           S.push(defs_1.car(p2));
           p1 = defs_1.cdr(p1);
           p2 = defs_1.cdr(p2);
+        }
+        if (defs_1.iscons(p2)) {
+          const [formal, given] = [A, B].map((p) => defs_1.iscons(p) ? p.tail().length + 1 : 0);
+          run_1.stop(`${name}: expected ${formal} argument${formal === 1 ? "" : "s"}, got ${given}`);
         }
         if (S.length) {
           F = rewrite_args(F, S);
@@ -18888,6 +18943,7 @@ FACTOR=${p8}`);
       var misc_1 = require_misc();
       var power_1 = require_power();
       var quantity_1 = require_quantity();
+      var rref_1 = require_rref();
       var subst_1 = require_subst();
       var tensor_1 = require_tensor();
       var userfunc_1 = require_userfunc();
@@ -19023,6 +19079,9 @@ FACTOR=${p8}`);
         for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cddr(p)) {
           pairs.push([defs_1.car(p), defs_1.cadr(p)]);
         }
+        if (misc_1.length(p1) % 2 === 1) {
+          run_1.stop("eval: expected f,x,value[,y,value...]");
+        }
         return evalSubst(defs_1.cadr(p1), pairs);
       }
       exports.Eval_Eval = Eval_Eval;
@@ -19121,7 +19180,7 @@ FACTOR=${p8}`);
       function Eval_rank(p1) {
         p1 = Eval(defs_1.cadr(p1));
         if (defs_1.istensor(p1)) {
-          return bignum_1.integer(p1.tensor.ndim);
+          return p1.tensor.ndim === 2 ? bignum_1.integer(rref_1.matrixRank(p1)) : bignum_1.integer(p1.tensor.ndim);
         } else {
           return defs_1.Constants.zero;
         }
@@ -23200,6 +23259,46 @@ FACTOR=${p8}`);
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/arity.js
+  var require_arity = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/arity.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.checkBuiltinArgCounts = void 0;
+      var symbol_1 = require_symbol();
+      var misc_1 = require_misc();
+      var ARITY = [
+        `abs adj approxratio arccos arccosh arcsin arcsinh arctan arctanh arg atomize binding
+   ceiling circexp condense conj cos cosh curl denominator det dimensionof div
+   divisors eigen eigenval eigenvalues eigenvec eigenvectors exp expcos expsin
+   factorial floor hilbert imag inv invg isinteger isnegative isnonzero
+   ispositive isprime isreal lookup matrixrank not nullspace number numerator
+   polar prime rank rationalize real rect rref sgn shape simplify sin sinh sqrt
+   tan tanh trigexpand trigsimp|1`,
+        "apart decomp deg dim expand factorpoly float leading log nroots partfrac roots round|1|2",
+        "units|0|1",
+        "binomial choose convert cross mod power quantity testeq testge testgt testle testlt|2",
+        "coeff quotient resultant|2|3",
+        "at cofactor subst|3",
+        "contract nsolve solve transpose|1|3"
+      ];
+      function checkBuiltinArgCounts() {
+        ARITY.forEach((line) => {
+          const [names, min, max = min] = line.split("|");
+          names.split(/\s+/).forEach((name) => {
+            const sym = symbol_1.symbol(name);
+            const f = sym.keyword;
+            sym.keyword = (p1) => {
+              misc_1.checkArgCount(p1, Number(min), Number(max));
+              return f(p1);
+            };
+          });
+        });
+      }
+      exports.checkBuiltinArgCounts = checkBuiltinArgCounts;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/floor.js
   var require_floor = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/floor.js"(exports) {
@@ -25487,19 +25586,38 @@ FACTOR=${p8}`);
       exports.Eval_round = void 0;
       var assume_1 = require_assume();
       var defs_1 = require_defs();
+      var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
+      var float_1 = require_float();
       var floor_1 = require_floor();
       var is_1 = require_is();
       var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var quantity_1 = require_quantity();
       function Eval_round(p1) {
         const arg = eval_1.Eval(defs_1.cadr(p1));
-        return quantity_1.mapQuantity(arg, yround) || yround(arg);
+        const digits = eval_1.Eval(defs_1.caddr(p1));
+        if (digits === symbol_1.symbol(defs_1.NIL)) {
+          return quantity_1.mapQuantity(arg, yround) || yround(arg);
+        }
+        const n = defs_1.isNumericAtom(digits) ? bignum_1.nativeInt(digits) : NaN;
+        if (isNaN(n)) {
+          run_1.stop("round: the number of digits must be an integer");
+        }
+        const round = (p) => roundDigits(p, n);
+        return quantity_1.mapQuantity(arg, round) || round(arg);
       }
       exports.Eval_round = Eval_round;
+      function roundDigits(p1, n) {
+        const scale = power_1.power(bignum_1.integer(10), bignum_1.integer(n));
+        const r = multiply_1.divide(yround(multiply_1.multiply(decimals_1.decimalsToFractions(p1), scale)), scale);
+        return decimals_1.hasDouble(p1) || defs_1.defs.evaluatingAsFloats ? float_1.zzfloat(r) : r;
+      }
       function yround(p1) {
         if (!defs_1.isNumericAtom(p1)) {
           return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.ROUND), p1);
@@ -26749,6 +26867,7 @@ FACTOR=${p8}`);
       var erf_1 = require_erf();
       var erfc_1 = require_erfc();
       var eval_1 = require_eval();
+      var arity_1 = require_arity();
       var expand_1 = require_expand();
       var expcos_1 = require_expcos();
       var expsin_1 = require_expsin();
@@ -27044,6 +27163,7 @@ FACTOR=${p8}`);
         symbol_1.std_symbol(defs_1.UNIT, eval_1.Eval_unit);
         symbol_1.std_symbol(defs_1.UNITS, quantity_1.Eval_units);
         symbol_1.std_symbol(defs_1.ZERO, zero_1.Eval_zero);
+        arity_1.checkBuiltinArgCounts();
         symbol_1.std_symbol(defs_1.NIL);
         symbol_1.std_symbol(defs_1.AUTOEXPAND);
         symbol_1.std_symbol(defs_1.BAKE);
@@ -32579,6 +32699,7 @@ FACTOR=${p8}`);
         "lu",
         "qr",
         "cholesky",
+        "diag",
         "length",
         "append",
         "sort",

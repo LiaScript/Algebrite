@@ -31,10 +31,13 @@ export function Eval_rref(p1: U) {
   return matrix(rows);
 }
 
-// matrixrank(M): number of pivots. (rank() is the tensor rank.)
+// matrixrank(M): number of pivots, the same as rank(M) for a matrix
 export function Eval_matrixrank(p1: U) {
-  const [, pivots] = rowReduce(matrixArg(p1, 'matrixrank'));
-  return integer(pivots.length);
+  return integer(matrixRank(matrixArg(p1, 'matrixrank')));
+}
+
+export function matrixRank(A: Tensor): number {
+  return rowReduce(A)[1].length;
 }
 
 // nullspace(M): a matrix whose rows are a basis of the null space. One
