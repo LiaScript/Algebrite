@@ -120,3 +120,72 @@ run_test([
   'F',
   '1/3*x^3',
 ]);
+
+// The variable already has a value: the antiderivative in x, then its value
+run_test([
+  'F=integral(f(x),x)',
+  '',
+
+  'x=2',
+  '',
+
+  'integral(x^2,x)',
+  '8/3',
+
+  'integral(x^2)',
+  '8/3',
+
+  // x^4/12 at 2
+  'integral(x^2,x,2)',
+  '4/3',
+
+  'integral(5,x)',
+  '10',
+
+  'integral(x*y,y)',
+  'y^2',
+
+  'integral(f(x),x)',
+  'at(integral(f(x),x),x,2)',
+
+  'F',
+  'at(integral(f(x),x),x,2)',
+
+  'integral(d(f(x),x),x)',
+  'f(2)',
+
+  'at(x^2,x,3)',
+  '9',
+
+  // the value survives, also when integral stops
+  'integral(x^x,x)',
+  'Stop: integral: sorry, could not find a solution',
+
+  'x',
+  '2',
+
+  'x=y^2',
+  '',
+
+  'integral(x,x)',
+  '1/2*y^4',
+
+  'x=quote(x)',
+  '',
+
+  'F',
+  'integral(f(x),x)',
+
+  // a name for the variable, and a name for the order
+  'v=x',
+  '',
+
+  'integral(x^2,v)',
+  '1/3*x^3',
+
+  'n=2',
+  '',
+
+  'integral(x^4,x,n)',
+  '1/30*x^6',
+]);

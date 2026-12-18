@@ -20,7 +20,9 @@ variable alone, d(...d(y(x),x)...,x), it prints as y'(value), y''(value),
 */
 function Eval_at(p1) {
     const x = defs_1.issymbol(defs_1.caddr(p1)) ? defs_1.caddr(p1) : eval_1.Eval(defs_1.caddr(p1));
-    return at(eval_1.Eval(defs_1.cadr(p1)), x, eval_1.Eval(defs_1.cadddr(p1)));
+    const value = eval_1.Eval(defs_1.cadddr(p1));
+    const result = () => at(eval_1.Eval(defs_1.cadr(p1)), x, value);
+    return defs_1.issymbol(x) ? symbol_1.withFreeVariable(x, result) : result();
 }
 exports.Eval_at = Eval_at;
 function at(expr, x, value) {

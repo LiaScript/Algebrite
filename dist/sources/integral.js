@@ -8,6 +8,7 @@ const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const abs_1 = require("./abs");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const log_1 = require("./log");
 const bignum_1 = require("./bignum");
@@ -398,6 +399,16 @@ const itab = [
     'f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))',
 ];
 function Eval_integral(p1) {
+    // x=2, integral(x^2,x): the antiderivative in x, then its value at 2. A
+    // variable that stands for another one (v=x, integral(x^2,v)) is replaced.
+    // shortcut: only the first variable, a later symbol with a number is the
+    // order n of integral(f,x,n)
+    const arg = defs_1.caddr(p1);
+    const x = defs_1.issymbol(arg) && arg !== symbol_1.symbol(defs_1.NIL) ? arg : guess_1.guess(defs_1.cadr(p1));
+    const value = defs_1.issymbol(x) ? eval_1.Eval(x) : x;
+    if (defs_1.issymbol(x) && !defs_1.issymbol(value)) {
+        return symbol_1.withFreeVariable(x, () => at_1.at(float_1.evalExactly(evalIntegral, p1), x, value));
+    }
     return float_1.evalExactly(evalIntegral, p1);
 }
 exports.Eval_integral = Eval_integral;

@@ -26,10 +26,11 @@ import {
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
-import { get_binding, is_usr_symbol, symbol } from '../runtime/symbol';
+import { get_binding, is_usr_symbol, symbol, withFreeVariable } from '../runtime/symbol';
 import { checkArgCount, equal } from '../sources/misc';
 import { abs } from './abs';
 import { add } from './add';
+import { at } from './at';
 import { isPositive, isReal } from './assume';
 import { logarithm } from './log';
 import { double, nativeInt } from './bignum';
@@ -442,6 +443,16 @@ const itab: string[] = [
 ];
 
 export function Eval_integral(p1: U) {
+  // x=2, integral(x^2,x): the antiderivative in x, then its value at 2. A
+  // variable that stands for another one (v=x, integral(x^2,v)) is replaced.
+  // shortcut: only the first variable, a later symbol with a number is the
+  // order n of integral(f,x,n)
+  const arg = caddr(p1);
+  const x = issymbol(arg) && arg !== symbol(NIL) ? arg : guess(cadr(p1));
+  const value = issymbol(x) ? Eval(x) : x;
+  if (issymbol(x) && !issymbol(value)) {
+    return withFreeVariable(x, () => at(evalExactly(evalIntegral, p1), x, value));
+  }
   return evalExactly(evalIntegral, p1);
 }
 

@@ -192,6 +192,18 @@ export function is_usr_symbol(p: U): boolean {
   return /^[abcdjnrstxyz]_?$/.test(p.printname) || !keywordScope.has(p);
 }
 
+// f() with the variable x standing for itself, whatever value it has. Not a
+// child scope: symbols first used in f() would not exist outside of it.
+export function withFreeVariable<T>(x: Sym, f: () => T): T {
+  const saved = get_binding(x);
+  set_binding(x, x);
+  try {
+    return f();
+  } finally {
+    set_binding(x, saved);
+  }
+}
+
 // total clearout of symbol table
 export function reset_symbols() {
   keywordScope = new Scope();

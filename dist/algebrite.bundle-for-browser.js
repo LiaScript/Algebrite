@@ -12858,6 +12858,7 @@
       var misc_1 = require_misc();
       var abs_1 = require_abs();
       var add_1 = require_add();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var log_1 = require_log();
       var bignum_1 = require_bignum();
@@ -13058,6 +13059,12 @@
         "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
       ];
       function Eval_integral(p1) {
+        const arg = defs_1.caddr(p1);
+        const x = defs_1.issymbol(arg) && arg !== symbol_1.symbol(defs_1.NIL) ? arg : guess_1.guess(defs_1.cadr(p1));
+        const value = defs_1.issymbol(x) ? eval_1.Eval(x) : x;
+        if (defs_1.issymbol(x) && !defs_1.issymbol(value)) {
+          return symbol_1.withFreeVariable(x, () => at_1.at(float_1.evalExactly(evalIntegral, p1), x, value));
+        }
         return float_1.evalExactly(evalIntegral, p1);
       }
       exports.Eval_integral = Eval_integral;
@@ -27866,7 +27873,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/runtime/symbol.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
+      exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.withFreeVariable = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
       var count_1 = require_count();
       var defs_1 = require_defs();
       var run_1 = require_run();
@@ -28003,6 +28010,16 @@ FACTOR=${p8}`);
         return /^[abcdjnrstxyz]_?$/.test(p.printname) || !keywordScope.has(p);
       }
       exports.is_usr_symbol = is_usr_symbol;
+      function withFreeVariable(x, f) {
+        const saved = get_binding(x);
+        set_binding(x, x);
+        try {
+          return f();
+        } finally {
+          set_binding(x, saved);
+        }
+      }
+      exports.withFreeVariable = withFreeVariable;
       function reset_symbols() {
         keywordScope = new Scope();
         userScope = new Scope(keywordScope);
@@ -28641,7 +28658,9 @@ FACTOR=${p8}`);
       var subst_1 = require_subst();
       function Eval_at(p1) {
         const x = defs_1.issymbol(defs_1.caddr(p1)) ? defs_1.caddr(p1) : eval_1.Eval(defs_1.caddr(p1));
-        return at(eval_1.Eval(defs_1.cadr(p1)), x, eval_1.Eval(defs_1.cadddr(p1)));
+        const value = eval_1.Eval(defs_1.cadddr(p1));
+        const result = () => at(eval_1.Eval(defs_1.cadr(p1)), x, value);
+        return defs_1.issymbol(x) ? symbol_1.withFreeVariable(x, result) : result();
       }
       exports.Eval_at = Eval_at;
       function at(expr, x, value) {

@@ -13,7 +13,7 @@ import {
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { is_usr_symbol, symbol, usr_symbol } from '../runtime/symbol';
+import { is_usr_symbol, symbol, usr_symbol, withFreeVariable } from '../runtime/symbol';
 import { Eval } from './eval';
 import { makeList } from './list';
 import { subst } from './subst';
@@ -32,7 +32,9 @@ variable alone, d(...d(y(x),x)...,x), it prints as y'(value), y''(value),
 
 export function Eval_at(p1: U): U {
   const x = issymbol(caddr(p1)) ? caddr(p1) : Eval(caddr(p1));
-  return at(Eval(cadr(p1)), x, Eval(cadddr(p1)));
+  const value = Eval(cadddr(p1));
+  const result = () => at(Eval(cadr(p1)), x, value);
+  return issymbol(x) ? withFreeVariable(x, result) : result();
 }
 
 export function at(expr: U, x: U, value: U): U {
