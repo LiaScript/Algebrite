@@ -985,4 +985,19 @@ run_test([
 
   'eval(piecewise(x,and(x>1,x>3),0),x,4)',
   '4',
+
+  // towards inf the branch whose condition holds for all large x, decided
+  // by limit(l-r), not the branch at 10^9: x < 10^10 fails for x > 10^10
+  'limit(piecewise(1,x<10^10,2),x,inf)',
+  '2',
+
+  'limit(piecewise(x,x<10^12,-x),x,inf)',
+  '-inf',
+
+  // x^2 - 10^20 -> inf
+  'limit(piecewise(1,x^2<10^20,2),x,inf)',
+  '2',
+
+  'limit(piecewise(1,x>-10^10,2),x,-inf)',
+  '2',
 ]);

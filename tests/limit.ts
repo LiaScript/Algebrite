@@ -327,6 +327,26 @@ run_test([
   'limit([x,x^2],x,2)',
   '[2,4]',
 
+  // the sign of an infinite limit from the lowest order: 1/x^2-10^7/x =
+  // (1-10^7*x)/x^2 is positive for 0 < abs(x) < 10^(-7), although it is
+  // negative at 10^(-6)
+  'limit(1/x^2-10^7/x,x,0)',
+  'inf',
+
+  // (1-10^7*x)/x^3: the sign of x^3
+  'limit(1/x^3-10^7/x^2,x,0,1)',
+  'inf',
+
+  'limit(1/x^3-10^7/x^2,x,0,-1)',
+  '-inf',
+
+  // sin(x)-x = -x^3/6+...: negative right of 0, positive left
+  'limit(1/(sin(x)-x),x,0,1)',
+  '-inf',
+
+  'limit(1/(sin(x)-x),x,0,-1)',
+  'inf',
+
   // wrong number of arguments
   'limit(x)',
   'Stop: limit: expected 3 to 4 arguments, got 1',

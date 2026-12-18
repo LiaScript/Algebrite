@@ -36,9 +36,26 @@ import {
   TANH,
   U,
   isadd,
+  AND,
+  OR,
+  NOT,
+  TESTEQ,
+  TESTGE,
+  TESTGT,
+  TESTLE,
+  TESTLT,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { facts, isNegative, isNonzero, isPositive, isReal, withSign } from './assume';
+import {
+  constantSign,
+  facts,
+  hasSymbol,
+  isNegative,
+  isNonzero,
+  isPositive,
+  isReal,
+  withSign,
+} from './assume';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { double, integer, nativeInt, rational } from './bignum';
@@ -63,7 +80,13 @@ import {
 import { add, subtract } from './add';
 import { lcm } from './lcm';
 import { logarithm } from './log';
-import { activeBranch, hasPiecewise, isPiecewise, resolvePiecewise } from './piecewise';
+import {
+  activeBranch,
+  hasPiecewise,
+  isPiecewise,
+  resolvePiecewise,
+  resolvePiecewiseWith,
+} from './piecewise';
 import { power } from './power';
 import { makeList } from './list';
 import { checkArgCount, equal, exponential, yyexpand } from './misc';
@@ -209,8 +232,11 @@ export function limit(F: U, X: U, A: U, sides: number[] = [-1, 1]): U {
 
 function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
   if (isInfinite(A) && hasPiecewise(F)) {
-    // ponytail: the branch at +-1e9 is taken for the one near +-inf
-    const G = resolvePiecewise(F, X, double(A === symbol(INF) ? 1e9 : -1e9));
+    // the branch whose condition holds for all large x; when the limits
+    // cannot decide (l-r -> 0), the branch at +-1e9
+    const G =
+      resolvePiecewiseWith(F, (c) => eventually(c, X, A)) ??
+      resolvePiecewise(F, X, double(A === symbol(INF) ? 1e9 : -1e9));
     F = G === undefined ? F : Eval(G);
   }
   F = unboundFloors(F, X, A, sides);
@@ -975,16 +1001,95 @@ function finiteOrInfinite(f: () => U): U | undefined {
   }
 }
 
+// whether condition c holds for all x near A = +-inf: comparisons by the
+// sign of limit(l-r), undefined when that is 0 or unknown
+function eventually(c: U, X: U, A: U): boolean | undefined {
+  if (!iscons(c)) {
+    return undefined;
+  }
+  const head = car(c);
+  if (head === symbol(AND) || head === symbol(OR)) {
+    const v = c.tail().map((q) => eventually(q, X, A));
+    const [win, lose] = head === symbol(AND) ? [false, true] : [true, false];
+    return v.includes(win) ? win : v.every((b) => b === lose) ? lose : undefined;
+  }
+  if (head === symbol(NOT)) {
+    const v = eventually(cadr(c), X, A);
+    return v === undefined ? undefined : !v;
+  }
+  if (![TESTLT, TESTLE, TESTGT, TESTGE, TESTEQ].some((r) => head === symbol(r))) {
+    return undefined;
+  }
+  let L: U;
+  try {
+    L = limit(subtract(cadr(c), caddr(c)), X, A, [1]);
+  } catch (e) {
+    return undefined;
+  }
+  const d = zzfloat(L);
+  const sign =
+    L === symbol(INF) ? 1 : isInfinite(L) ? -1 : isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+  if (!sign) {
+    return undefined;
+  }
+  return head === symbol(TESTEQ)
+    ? false
+    : (head === symbol(TESTLT) || head === symbol(TESTLE)) === sign < 0;
+}
+
+// The sign of g(t) for small t > 0: of its first derivative at 0 that is
+// not 0, for exact zeros and constants of known sign. undefined when one
+// does not exist there (sqrt(t)) or is not decided.
+function lowestOrderSign(g: U, T: U): number | undefined {
+  for (let k = 0; k <= 10; k++) {
+    let v: U;
+    try {
+      v = Eval(subst(g, T, Constants.zero));
+    } catch (e) {
+      return undefined;
+    }
+    if (Find(v, symbol(INF))) {
+      return undefined;
+    }
+    if (!isZeroAtomOrTensor(v)) {
+      const known = facts(v);
+      if (known?.positive || known?.negative) {
+        return known.positive ? 1 : -1;
+      }
+      const c = hasSymbol(v) ? undefined : constantSign(v);
+      return c ? c : undefined;
+    }
+    g = derivative(g, T);
+  }
+  return undefined;
+}
+
 // An infinite limit: the sign of F just beside A, on each requested side.
-// ponytail: numeric probe at a fixed relative distance, needs a numeric A;
-// a symbolic sign analysis would lift both restrictions
+// With x = A + side*t, the sign of the lowest order terms of numerator and
+// denominator in t (1/x^2-10^7/x is positive beside 0 although it is
+// negative at 1e-6), else a numeric probe at a fixed relative distance,
+// which needs a numeric A.
 function infiniteLimit(F: U, X: U, A: U, sides: number[]): U {
   const a = zzfloat(A);
-  if (!isdouble(a)) {
-    stop(VANISHING_DENOMINATOR);
-  }
-  const eps = 1e-6 * Math.max(1, Math.abs(a.d));
+  const T = usr_symbol('$t');
   const positive = sides.map((side) => {
+    let Ft: U | undefined;
+    try {
+      Ft = Eval(subst(F, X, add(A, multiply(integer(side), T))));
+    } catch (e) {
+      Ft = undefined;
+    }
+    if (Ft !== undefined) {
+      const sn = lowestOrderSign(numerator(Ft), T);
+      const sd = sn && lowestOrderSign(denominator(Ft), T);
+      if (sn && sd) {
+        return sn * sd > 0;
+      }
+    }
+    if (!isdouble(a)) {
+      stop(VANISHING_DENOMINATOR);
+    }
+    const eps = 1e-6 * Math.max(1, Math.abs(a.d));
     const v = zzfloat(subst(F, X, double(a.d + side * eps)));
     // symbolic: the sign may be known from the assumptions (a/x, a > 0)
     const known = isdouble(v) ? undefined : facts(v);

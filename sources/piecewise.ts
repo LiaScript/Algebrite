@@ -180,6 +180,32 @@ export function resolvePiecewise(p: U, X: U, at: U): U | undefined {
   return parts.some((q) => q === undefined) ? undefined : makeList(car(p), ...parts);
 }
 
+// p with every piecewise replaced by the branch whose condition decide()
+// calls true first; undefined when decide cannot tell
+export function resolvePiecewiseWith(
+  p: U,
+  decide: (condition: U) => boolean | undefined
+): U | undefined {
+  if (!iscons(p)) {
+    return p;
+  }
+  if (isPiecewise(p)) {
+    const { pairs, otherwise } = branches(p);
+    for (const [value, condition] of pairs) {
+      const c = decide(condition);
+      if (c === undefined) {
+        return undefined;
+      }
+      if (c) {
+        return resolvePiecewiseWith(value, decide);
+      }
+    }
+    return otherwise === undefined ? undefined : resolvePiecewiseWith(otherwise, decide);
+  }
+  const parts = p.tail().map((q) => resolvePiecewiseWith(q, decide));
+  return parts.some((q) => q === undefined) ? undefined : makeList(car(p), ...parts);
+}
+
 type Cut = { u: U; d: number };
 
 // The break points of the piecewise functions in p: the zeros of l-r for

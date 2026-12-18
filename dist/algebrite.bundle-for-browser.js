@@ -10616,8 +10616,9 @@
       }
       exports.limit = limit;
       function limitGuarded(F, X, A, sides) {
+        var _a;
         if (isInfinite(A) && piecewise_1.hasPiecewise(F)) {
-          const G = piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
+          const G = (_a = piecewise_1.resolvePiecewiseWith(F, (c) => eventually(c, X, A))) !== null && _a !== void 0 ? _a : piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
           F = G === void 0 ? F : eval_1.Eval(G);
         }
         F = unboundFloors(F, X, A, sides);
@@ -11202,13 +11203,80 @@
           probing = false;
         }
       }
+      function eventually(c, X, A) {
+        if (!defs_1.iscons(c)) {
+          return void 0;
+        }
+        const head = defs_1.car(c);
+        if (head === symbol_1.symbol(defs_1.AND) || head === symbol_1.symbol(defs_1.OR)) {
+          const v = c.tail().map((q) => eventually(q, X, A));
+          const [win, lose] = head === symbol_1.symbol(defs_1.AND) ? [false, true] : [true, false];
+          return v.includes(win) ? win : v.every((b) => b === lose) ? lose : void 0;
+        }
+        if (head === symbol_1.symbol(defs_1.NOT)) {
+          const v = eventually(defs_1.cadr(c), X, A);
+          return v === void 0 ? void 0 : !v;
+        }
+        if (![defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE, defs_1.TESTEQ].some((r) => head === symbol_1.symbol(r))) {
+          return void 0;
+        }
+        let L;
+        try {
+          L = limit(add_1.subtract(defs_1.cadr(c), defs_1.caddr(c)), X, A, [1]);
+        } catch (e) {
+          return void 0;
+        }
+        const d = float_1.zzfloat(L);
+        const sign = L === symbol_1.symbol(defs_1.INF) ? 1 : isInfinite(L) ? -1 : defs_1.isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+        if (!sign) {
+          return void 0;
+        }
+        return head === symbol_1.symbol(defs_1.TESTEQ) ? false : (head === symbol_1.symbol(defs_1.TESTLT) || head === symbol_1.symbol(defs_1.TESTLE)) === sign < 0;
+      }
+      function lowestOrderSign(g, T) {
+        for (let k = 0; k <= 10; k++) {
+          let v;
+          try {
+            v = eval_1.Eval(subst_1.subst(g, T, defs_1.Constants.zero));
+          } catch (e) {
+            return void 0;
+          }
+          if (find_1.Find(v, symbol_1.symbol(defs_1.INF))) {
+            return void 0;
+          }
+          if (!is_1.isZeroAtomOrTensor(v)) {
+            const known = assume_1.facts(v);
+            if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
+              return known.positive ? 1 : -1;
+            }
+            const c = assume_1.hasSymbol(v) ? void 0 : assume_1.constantSign(v);
+            return c ? c : void 0;
+          }
+          g = derivative_1.derivative(g, T);
+        }
+        return void 0;
+      }
       function infiniteLimit(F, X, A, sides) {
         const a = float_1.zzfloat(A);
-        if (!defs_1.isdouble(a)) {
-          run_1.stop(VANISHING_DENOMINATOR);
-        }
-        const eps = 1e-6 * Math.max(1, Math.abs(a.d));
+        const T = symbol_1.usr_symbol("$t");
         const positive = sides.map((side) => {
+          let Ft;
+          try {
+            Ft = eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.multiply(bignum_1.integer(side), T))));
+          } catch (e) {
+            Ft = void 0;
+          }
+          if (Ft !== void 0) {
+            const sn = lowestOrderSign(numerator_1.numerator(Ft), T);
+            const sd = sn && lowestOrderSign(denominator_1.denominator(Ft), T);
+            if (sn && sd) {
+              return sn * sd > 0;
+            }
+          }
+          if (!defs_1.isdouble(a)) {
+            run_1.stop(VANISHING_DENOMINATOR);
+          }
+          const eps = 1e-6 * Math.max(1, Math.abs(a.d));
           const v = float_1.zzfloat(subst_1.subst(F, X, bignum_1.double(a.d + side * eps)));
           const known = defs_1.isdouble(v) ? void 0 : assume_1.facts(v);
           if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
@@ -11424,7 +11492,7 @@
     "bazel-out/k8-fastbuild/bin/sources/piecewise.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+      exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseWith = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -11541,6 +11609,27 @@
         return parts.some((q) => q === void 0) ? void 0 : list_1.makeList(defs_1.car(p), ...parts);
       }
       exports.resolvePiecewise = resolvePiecewise;
+      function resolvePiecewiseWith(p, decide) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        if (isPiecewise(p)) {
+          const { pairs, otherwise } = branches(p);
+          for (const [value, condition] of pairs) {
+            const c = decide(condition);
+            if (c === void 0) {
+              return void 0;
+            }
+            if (c) {
+              return resolvePiecewiseWith(value, decide);
+            }
+          }
+          return otherwise === void 0 ? void 0 : resolvePiecewiseWith(otherwise, decide);
+        }
+        const parts = p.tail().map((q) => resolvePiecewiseWith(q, decide));
+        return parts.some((q) => q === void 0) ? void 0 : list_1.makeList(defs_1.car(p), ...parts);
+      }
+      exports.resolvePiecewiseWith = resolvePiecewiseWith;
       function breakPoints(p, X) {
         const cuts = [];
         const walk = (q, inCondition) => {

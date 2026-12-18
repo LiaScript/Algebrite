@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseWith = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -144,6 +144,29 @@ function resolvePiecewise(p, X, at) {
     return parts.some((q) => q === undefined) ? undefined : list_1.makeList(defs_1.car(p), ...parts);
 }
 exports.resolvePiecewise = resolvePiecewise;
+// p with every piecewise replaced by the branch whose condition decide()
+// calls true first; undefined when decide cannot tell
+function resolvePiecewiseWith(p, decide) {
+    if (!defs_1.iscons(p)) {
+        return p;
+    }
+    if (isPiecewise(p)) {
+        const { pairs, otherwise } = branches(p);
+        for (const [value, condition] of pairs) {
+            const c = decide(condition);
+            if (c === undefined) {
+                return undefined;
+            }
+            if (c) {
+                return resolvePiecewiseWith(value, decide);
+            }
+        }
+        return otherwise === undefined ? undefined : resolvePiecewiseWith(otherwise, decide);
+    }
+    const parts = p.tail().map((q) => resolvePiecewiseWith(q, decide));
+    return parts.some((q) => q === undefined) ? undefined : list_1.makeList(defs_1.car(p), ...parts);
+}
+exports.resolvePiecewiseWith = resolvePiecewiseWith;
 // The break points of the piecewise functions in p: the zeros of l-r for
 // every comparison of their conditions, sorted. undefined when one cannot
 // be found.
