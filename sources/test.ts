@@ -6,11 +6,13 @@ import {
   cddr,
   cdr,
   Constants,
+  defs,
   DOUBLE,
   INF,
   iscons,
   MSIGN,
   NIL,
+  noFloats,
   NUM,
   Sign,
   Sym,
@@ -24,15 +26,19 @@ import {
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
 import { Eval } from './eval';
+import { zzfloat } from './float';
 import {
+  isfloating,
   isZeroAtomOrTensor,
   isZeroLikeOrNonZeroLikeOrUndetermined
 } from './is';
 import { Find } from '../runtime/find';
 import { comparable, evalLogic, evalNot, simplifyComparison } from './logic_simplify';
+import { makeList } from './list';
 import { equal } from './misc';
 import { negate } from './multiply';
 import { isQuantity } from './quantity';
+import { decimalsToFractions } from './roots';
 import { simplify } from './simplify';
 
 // If the number of args is odd then the last arg is the default result.
@@ -78,8 +84,10 @@ export function Eval_test(p1: U) {
 // If we get something else, then we don't know and we return the
 // unaveluated test, which is the same as saying "maybe".
 export function Eval_testeq(p1: U) {
-  const lhs = Eval(cadr(p1));
-  const rhs = Eval(caddr(p1));
+  return onFractions(testeq, p1);
+}
+
+function testeq(_: string, lhs: U, rhs: U): U {
   // identical sides: no need to subtract (and inf-inf is indeterminate)
   if (equal(lhs, rhs)) {
     return Constants.one;
@@ -105,8 +113,8 @@ export function Eval_testeq(p1: U) {
   // we didn't get a simple numeric result but
   // let's try again after doing
   // a simplification on both sides
-  const arg1 = simplify(Eval(cadr(p1)));
-  const arg2 = simplify(Eval(caddr(p1)));
+  const arg1 = simplify(lhs);
+  const arg2 = simplify(rhs);
   subtractionResult = subtract(arg1, arg2);
 
   checkResult = isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
@@ -131,9 +139,32 @@ export function Eval_testeq(p1: U) {
 // number, or known from the assumptions, also as "not negative" for >= and
 // <), otherwise the comparison comes back simplified (logic_simplify.ts).
 function Eval_relation(p1: U) {
-  const name = (car(p1) as Sym).printname;
-  const lhs = Eval(cadr(p1));
-  const rhs = Eval(caddr(p1));
+  return onFractions(relation, p1);
+}
+
+// Comparisons with symbols and decimal numbers: simplify and gcd stop or
+// recurse without end on 0.5*x+y, and 0.1*x+0.2*x is not 0.3*x there. They
+// are decided and simplified with fractions, what is left is decimal again.
+function onFractions(test: (op: string, lhs: U, rhs: U) => U, p1: U): U {
+  const op = (car(p1) as Sym).printname;
+  const sides = [Eval(cadr(p1)), Eval(caddr(p1))];
+  if (!hasDecimals(sides)) {
+    return test(op, sides[0], sides[1]);
+  }
+  const [lhs, rhs] = sides.map(decimalsToFractions);
+  const result = noFloats(test, op, lhs, rhs);
+  if (!iscons(result)) {
+    return result;
+  }
+  return equal(result, makeList(car(p1), lhs, rhs))
+    ? makeList(car(p1), ...sides)
+    : makeList(car(result), ...result.tail().map(zzfloat));
+}
+
+const hasDecimals = (sides: U[]): boolean =>
+  sides.some(hasSymbol) && (defs.evaluatingAsFloats || sides.some(isfloating));
+
+function relation(name: string, lhs: U, rhs: U): U {
   const { sign, known } = compare(lhs, rhs);
   const holds = (s: number) =>
     ({ [TESTGE]: s >= 0, [TESTGT]: s > 0, [TESTLE]: s <= 0, [TESTLT]: s < 0 }[name]);
@@ -181,6 +212,9 @@ export function compare(arg1: U, arg2: U): { sign: Sign; known: Facts } {
   // identical arguments: no need to subtract (and inf-inf is indeterminate)
   if (equal(arg1, arg2)) {
     return { sign: 0, known: {} };
+  }
+  if (hasDecimals([arg1, arg2])) {
+    return noFloats(compare, decimalsToFractions(arg1), decimalsToFractions(arg2));
   }
   // an infinity against a real value
   const finite = (p: U) => !Find(p, symbol(INF)) && comparable(p) && facts(p).real === true;

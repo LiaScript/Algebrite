@@ -6,12 +6,15 @@ const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const eval_1 = require("./eval");
+const float_1 = require("./float");
 const is_1 = require("./is");
 const find_1 = require("../runtime/find");
 const logic_simplify_1 = require("./logic_simplify");
+const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const quantity_1 = require("./quantity");
+const roots_1 = require("./roots");
 const simplify_1 = require("./simplify");
 // If the number of args is odd then the last arg is the default result.
 // Works like a switch statement. Could also be used for piecewise
@@ -56,8 +59,10 @@ exports.Eval_test = Eval_test;
 // If we get something else, then we don't know and we return the
 // unaveluated test, which is the same as saying "maybe".
 function Eval_testeq(p1) {
-    const lhs = eval_1.Eval(defs_1.cadr(p1));
-    const rhs = eval_1.Eval(defs_1.caddr(p1));
+    return onFractions(testeq, p1);
+}
+exports.Eval_testeq = Eval_testeq;
+function testeq(_, lhs, rhs) {
     // identical sides: no need to subtract (and inf-inf is indeterminate)
     if (misc_1.equal(lhs, rhs)) {
         return defs_1.Constants.one;
@@ -81,8 +86,8 @@ function Eval_testeq(p1) {
     // we didn't get a simple numeric result but
     // let's try again after doing
     // a simplification on both sides
-    const arg1 = simplify_1.simplify(eval_1.Eval(defs_1.cadr(p1)));
-    const arg2 = simplify_1.simplify(eval_1.Eval(defs_1.caddr(p1)));
+    const arg1 = simplify_1.simplify(lhs);
+    const arg2 = simplify_1.simplify(rhs);
     subtractionResult = add_1.subtract(arg1, arg2);
     checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
     if (checkResult) {
@@ -100,14 +105,32 @@ function Eval_testeq(p1) {
     // different: the equation comes back simplified
     return logic_simplify_1.simplifyComparison(defs_1.TESTEQ, lhs, rhs);
 }
-exports.Eval_testeq = Eval_testeq;
 // Relational operators: decided by the sign of the operand difference (a
 // number, or known from the assumptions, also as "not negative" for >= and
 // <), otherwise the comparison comes back simplified (logic_simplify.ts).
 function Eval_relation(p1) {
-    const name = defs_1.car(p1).printname;
-    const lhs = eval_1.Eval(defs_1.cadr(p1));
-    const rhs = eval_1.Eval(defs_1.caddr(p1));
+    return onFractions(relation, p1);
+}
+// Comparisons with symbols and decimal numbers: simplify and gcd stop or
+// recurse without end on 0.5*x+y, and 0.1*x+0.2*x is not 0.3*x there. They
+// are decided and simplified with fractions, what is left is decimal again.
+function onFractions(test, p1) {
+    const op = defs_1.car(p1).printname;
+    const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
+    if (!hasDecimals(sides)) {
+        return test(op, sides[0], sides[1]);
+    }
+    const [lhs, rhs] = sides.map(roots_1.decimalsToFractions);
+    const result = defs_1.noFloats(test, op, lhs, rhs);
+    if (!defs_1.iscons(result)) {
+        return result;
+    }
+    return misc_1.equal(result, list_1.makeList(defs_1.car(p1), lhs, rhs))
+        ? list_1.makeList(defs_1.car(p1), ...sides)
+        : list_1.makeList(defs_1.car(result), ...result.tail().map(float_1.zzfloat));
+}
+const hasDecimals = (sides) => sides.some(assume_1.hasSymbol) && (defs_1.defs.evaluatingAsFloats || sides.some(is_1.isfloating));
+function relation(name, lhs, rhs) {
     const { sign, known } = compare(lhs, rhs);
     const holds = (s) => ({ [defs_1.TESTGE]: s >= 0, [defs_1.TESTGT]: s > 0, [defs_1.TESTLE]: s <= 0, [defs_1.TESTLT]: s < 0 }[name]);
     if (sign != null) {
@@ -150,6 +173,9 @@ function compare(arg1, arg2) {
     // identical arguments: no need to subtract (and inf-inf is indeterminate)
     if (misc_1.equal(arg1, arg2)) {
         return { sign: 0, known: {} };
+    }
+    if (hasDecimals([arg1, arg2])) {
+        return defs_1.noFloats(compare, roots_1.decimalsToFractions(arg1), roots_1.decimalsToFractions(arg2));
     }
     // an infinity against a real value
     const finite = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && logic_simplify_1.comparable(p) && assume_1.facts(p).real === true;

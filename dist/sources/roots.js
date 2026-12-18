@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.withDecimals = exports.normalizeEquation = exports.equationToExpr = void 0;
+exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.decimalsToFractions = exports.withDecimals = exports.normalizeEquation = exports.equationToExpr = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const alloc_1 = require("../runtime/alloc");
 const defs_1 = require("../runtime/defs");
@@ -69,14 +69,8 @@ function withDecimals(f) {
     return (p1) => {
         let found = false;
         const exact = (p) => {
-            if (defs_1.isdouble(p) && Number.isFinite(p.d)) {
-                found = true;
-                return decimalToRational(p.d);
-            }
-            if (defs_1.istensor(p)) {
-                return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(exact)) : p;
-            }
-            return defs_1.iscons(p) ? list_1.makeList(...[...p].map(exact)) : p;
+            found = found || hasDouble(p);
+            return decimalsToFractions(p);
         };
         const relations = [defs_1.SETQ, defs_1.TESTEQ, defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE];
         const sides = (p) => {
@@ -98,6 +92,23 @@ function withDecimals(f) {
     };
 }
 exports.withDecimals = withDecimals;
+// isfloating() does not look into lists
+function hasDouble(p) {
+    return (defs_1.isdouble(p) ||
+        (defs_1.istensor(p) && p.elem.some(hasDouble)) ||
+        (defs_1.iscons(p) && [...p].some(hasDouble)));
+}
+// p with fractions in place of its decimal numbers, 0.5*x is 1/2*x
+function decimalsToFractions(p) {
+    if (defs_1.isdouble(p)) {
+        return Number.isFinite(p.d) ? decimalToRational(p.d) : p;
+    }
+    if (defs_1.istensor(p)) {
+        return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(decimalsToFractions)) : p;
+    }
+    return defs_1.iscons(p) ? list_1.makeList(...[...p].map(decimalsToFractions)) : p;
+}
+exports.decimalsToFractions = decimalsToFractions;
 // The decimal number that d is printed as, without the rounding error of
 // 0.1+0.2 = 0.30000000000000004.
 function decimalToRational(d) {

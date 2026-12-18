@@ -977,3 +977,63 @@ run_test([
   'max(x,0)',
   'max(x,0)',
 ]);
+
+// decimal numbers next to symbols: compared as fractions, printed as decimals
+run_test([
+  'x+y>0.5',
+  'x+y>0.5',
+
+  '0.5*x+y>1',
+  '0.5*x+y>1.0',
+
+  'x-y==0.5',
+  'x==y+0.5',
+
+  '0.5*x+0.5*y>1',
+  'x+y>2.0',
+
+  '0.5*x>1.5*y',
+  'x>3.0*y',
+
+  'x+y>x+0.5',
+  'y>0.5',
+
+  // 0.1+0.2 is 0.30000000000000004 as a double
+  '0.1*x+0.2*x>0.3*x',
+  '0',
+
+  '0.1*x+0.2*x==0.3*x',
+  '1',
+
+  'not(x+y>0.5)',
+  'x+y<=0.5',
+
+  'and(x+y>0.5,x>1)',
+  'and(x+y>0.5,x>1.0)',
+
+  'float(x/2+y>1)',
+  '0.5*x+y>1.0',
+
+  'min(x+y,0.5)',
+  'min(x+y,0.5)',
+
+  'max(x+y,x+y-0.5)',
+  'x+y',
+
+  'assume(a,positive)\na*x>0.5*a',
+  'x>0.5',
+
+  'forget(a)',
+  '',
+
+  // a list of equations under a name
+  'L=[0.5*x+y==1,x-y==0.5]\nsolve(L,[x,y])',
+  '[1.0,0.5]',
+
+  // numbers alone are compared as doubles
+  '0.1+0.2==0.3',
+  '0',
+
+  '0.5==1/2',
+  '1',
+]);

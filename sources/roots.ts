@@ -97,14 +97,8 @@ export function withDecimals(f: (p1: U) => U): (p1: U) => U {
   return (p1) => {
     let found = false;
     const exact = (p: U): U => {
-      if (isdouble(p) && Number.isFinite(p.d)) {
-        found = true;
-        return decimalToRational(p.d);
-      }
-      if (istensor(p)) {
-        return p.ndim === 1 ? build_tensor(p.elem.map(exact)) : p;
-      }
-      return iscons(p) ? makeList(...[...p].map(exact)) : p;
+      found = found || hasDouble(p);
+      return decimalsToFractions(p);
     };
     const relations = [SETQ, TESTEQ, TESTLT, TESTLE, TESTGT, TESTGE];
     const sides = (p: U): U => {
@@ -124,6 +118,26 @@ export function withDecimals(f: (p1: U) => U): (p1: U) => U {
     }
     return zzfloat(f(makeList(car(p1), equation, ...(p1 as Cons).tail().slice(1))));
   };
+}
+
+// isfloating() does not look into lists
+function hasDouble(p: U): boolean {
+  return (
+    isdouble(p) ||
+    (istensor(p) && p.elem.some(hasDouble)) ||
+    (iscons(p) && [...p].some(hasDouble))
+  );
+}
+
+// p with fractions in place of its decimal numbers, 0.5*x is 1/2*x
+export function decimalsToFractions(p: U): U {
+  if (isdouble(p)) {
+    return Number.isFinite(p.d) ? decimalToRational(p.d) : p;
+  }
+  if (istensor(p)) {
+    return p.ndim === 1 ? build_tensor(p.elem.map(decimalsToFractions)) : p;
+  }
+  return iscons(p) ? makeList(...[...p].map(decimalsToFractions)) : p;
 }
 
 // The decimal number that d is printed as, without the rounding error of
