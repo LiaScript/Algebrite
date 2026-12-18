@@ -9,11 +9,13 @@ const abs_1 = require("./abs");
 const assume_1 = require("./assume");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
+const coeff_1 = require("./coeff");
 const denominator_1 = require("./denominator");
 const imag_1 = require("./imag");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
+const gcd_1 = require("./gcd");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
@@ -148,6 +150,9 @@ function solveInKernel(E, x, depth) {
         if (rewritten !== undefined) {
             return solveEquation(rewritten, x, depth + 1);
         }
+    }
+    if (kinds.every((k) => k === 'sin' || k === 'cos' || k === 'tan')) {
+        return equalAngles(E, ks, kinds, x, depth) || onUnitCircle(E, ks, kinds, x, depth) || cannot(x);
     }
     // several kernels: isolate a radical or abs, the rest stays on the other
     // side and is handled by the recursive call
@@ -548,6 +553,199 @@ function asTangent(E, ks, kinds, x) {
     }
     return add_1.add(call(defs_1.TAN, defs_1.cadr(s)), multiply_1.divide(b, a));
 }
+// Every g is an integer multiple of one angle t: [t, the integers], or
+// undefined when the ratios are not rational.
+function commonAngle(gs) {
+    const ratios = gs.map((g) => (misc_1.equal(g, gs[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, gs[0]))));
+    if (!ratios.every(defs_1.isrational)) {
+        return undefined;
+    }
+    const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
+    const ks = ratios.map((r) => (r.a.toJSNumber() * L) / r.b.toJSNumber());
+    const d = ks.reduce((a, b) => (a * b) / lcm(a, b));
+    return [multiply_1.multiply(gs[0], bignum_1.rational(Math.abs(d), L)), ks.map((k) => k / Math.abs(d))];
+}
+// s moved by a multiple of the period to (-period/2, period/2], where the
+// float value decides (a family in n, or a period with symbols, stays)
+function intoPeriod(s, period) {
+    const turns = toNumber(multiply_1.divide(s, period));
+    return family !== undefined || Number.isNaN(turns)
+        ? s
+        : add_1.subtract(s, multiply_1.multiply(period, bignum_1.integer(Math.ceil(turns - 0.5 - 1e-9))));
+}
+// a*f(A) + b*g(B) = 0 with a = +-b and f, g in sin, cos, or both tan: the
+// angles are equal up to sign and period. With sin(A) = cos(A-pi/2) and
+// -cos(B) = cos(B+pi) it is cos(A) = cos(B), A-B or A+B = 2*pi*k. Without n
+// every k of one period of the equation is taken. undefined: other shape.
+function equalAngles(E, ks, kinds, x, depth) {
+    const isTan = kinds[0] === 'tan';
+    if (ks.length !== 2 || isTan !== (kinds[1] === 'tan')) {
+        return undefined;
+    }
+    const us = [symbol_1.usr_symbol('solve_u0'), symbol_1.usr_symbol('solve_u1')];
+    const Eu = subst_1.subst(subst_1.subst(E, ks[0], us[0]), ks[1], us[1]);
+    const [a, b] = us.map((u) => derivative_1.derivative(Eu, u));
+    const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us[0]), multiply_1.multiply(b, us[1]))));
+    if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => [x, ...us].some((v) => find_1.Find(p, v)))) {
+        return undefined;
+    }
+    const opposite = misc_1.equal(a, multiply_1.negate(b));
+    if (!opposite && !misc_1.equal(a, b)) {
+        return undefined;
+    }
+    const pi = defs_1.Constants.Pi();
+    const slopes = ks.map((k) => derivative_1.derivative(defs_1.cadr(k), x));
+    const linear = !slopes.some((s) => find_1.Find(s, x) || is_1.isZeroAtomOrTensor(s));
+    const common = linear ? commonAngle(slopes) : undefined;
+    const turn = isTan ? pi : multiply_1.multiply(bignum_1.integer(2), pi);
+    let [A, B] = ks.map((k, i) => kinds[i] === 'sin' ? add_1.subtract(defs_1.cadr(k), multiply_1.divide(pi, bignum_1.integer(2))) : defs_1.cadr(k));
+    if (isTan) {
+        B = opposite ? B : multiply_1.negate(B); // -tan(B) = tan(-B)
+    }
+    else if (!opposite) {
+        B = add_1.add(B, pi);
+    }
+    const result = [];
+    for (const sign of isTan ? [-1] : [-1, 1]) {
+        let g = add_1.add(A, multiply_1.multiply(bignum_1.integer(sign), B));
+        if (!find_1.Find(g, x)) {
+            continue; // equal slopes: sin(x+1) = sin(x) has A-B = 1, never 2*pi*k
+        }
+        let count = 1;
+        if (common) {
+            const k = Math.round(toNumber(multiply_1.divide(derivative_1.derivative(g, x), common[0])));
+            g = k < 0 ? multiply_1.negate(g) : g;
+            count = family === undefined ? Math.abs(k) : 1;
+            if (count > 100) {
+                return undefined;
+            }
+        }
+        for (let j = 0; j < count; j++) {
+            const eq = add_1.subtract(g, periodic(multiply_1.multiply(bignum_1.integer(j), turn), turn));
+            for (const s of solveEquation(misc_1.yyexpand(eq), x, depth + 1)) {
+                result.push(common ? intoPeriod(s, multiply_1.divide(turn, common[0])) : s);
+            }
+        }
+    }
+    return result;
+}
+const MAX_MULTIPLE = 12; // cos(k*t) is a polynomial of degree k in cos(t)
+// sin, cos and tan of integer multiples of one angle t: a polynomial in
+// s = sin(t), c = cos(t), which s^2 = 1-c^2 brings to A(c) + s*B(c), or to
+// A(s) + c*B(s). The common factor of A and B is solved by itself. When the
+// rest is not s or c alone, or tan(t), it vanishes where s = -A/B and
+// A^2 = (1-c^2)*B^2: each root c belongs to one s, whose sign picks
+// arccos(c) or -arccos(c). undefined: other shape.
+function onUnitCircle(E, ks, kinds, x, depth) {
+    const common = commonAngle(ks.map((k) => defs_1.cadr(k)));
+    if (!common || common[1].some((k) => Math.abs(k) > MAX_MULTIPLE)) {
+        return undefined;
+    }
+    const [t, multiples] = common;
+    const [s, c] = [symbol_1.usr_symbol('solve_u0'), symbol_1.usr_symbol('solve_u1')];
+    const Eu = ks.reduce((acc, k, i) => {
+        let [sk, ck] = [defs_1.Constants.zero, defs_1.Constants.one];
+        for (let j = Math.abs(multiples[i]); j > 0; j--) {
+            [sk, ck] = [
+                misc_1.yyexpand(add_1.add(multiply_1.multiply(sk, c), multiply_1.multiply(ck, s))),
+                misc_1.yyexpand(add_1.subtract(multiply_1.multiply(ck, c), multiply_1.multiply(sk, s)))
+            ];
+        }
+        sk = multiples[i] < 0 ? multiply_1.negate(sk) : sk;
+        return subst_1.subst(acc, k, kinds[i] === 'sin' ? sk : kinds[i] === 'cos' ? ck : multiply_1.divide(sk, ck));
+    }, E);
+    const P = misc_1.yyexpand(numerator_1.numerator(rationalize_1.rationalize(eval_1.Eval(Eu))));
+    if (find_1.Find(P, x)) {
+        return undefined;
+    }
+    const normal = misc_1.yyexpand(subst_1.subst(P, power_1.power(s, bignum_1.integer(2)), add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))));
+    if (is_1.isZeroAtomOrTensor(normal)) {
+        run_1.stop('solve: infinitely many solutions');
+    }
+    // P = g(c)*(A(c) + s*B(c)), and the same with s and c exchanged
+    const split = (s, c) => {
+        const parts = [defs_1.Constants.zero, defs_1.Constants.zero];
+        const square = add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)));
+        coeff_1.coeff(P, s).forEach((q, j) => {
+            parts[j % 2] = add_1.add(parts[j % 2], multiply_1.multiply(q, power_1.power(square, bignum_1.integer(j >> 1))));
+        });
+        const [A, B] = parts.map(misc_1.yyexpand);
+        const g = gcd_1.gcd(A, B);
+        return find_1.Find(g, c) ? [g, ...[A, B].map((p) => eval_1.Eval(quotient_1.divpoly(p, g, c)))] : [defs_1.Constants.one, A, B];
+    };
+    const kernel = (f) => list_1.makeList(symbol_1.symbol(f), t);
+    const result = [];
+    const solved = (f, what, v) => result.push(...invert(kernel(f), what, v, x, depth));
+    const roots = (p, u) => {
+        try {
+            return find_1.Find(p, u) ? exactRoots(p, u) : [];
+        }
+        catch (e) {
+            return cannot(x); // not "try nroots", the polynomial is not the user's
+        }
+    };
+    const free = (p) => !find_1.Find(p, s) && !find_1.Find(p, c);
+    const pi = defs_1.Constants.Pi();
+    // f(t) = v for an f of period pi: twice in the period 2*pi of P
+    const solvedTwice = (kernel, what, v) => {
+        for (const r of invert(kernel, what, v, x, depth)) {
+            result.push(r);
+            if (family === undefined) {
+                result.push(add_1.add(r, multiply_1.divide(pi, derivative_1.derivative(t, x))));
+            }
+        }
+    };
+    const [inC, inS] = [split(s, c), split(c, s)];
+    // the rest is a number, or linear in s (first form) or in c (second)
+    const simple = ([, A, B]) => free(A) && free(B);
+    if (simple(inC) || simple(inS)) {
+        const [[g, A, B], u, f, v, h] = simple(inC)
+            ? [inC, c, defs_1.COS, defs_1.SIN, 'sin']
+            : [inS, s, defs_1.SIN, defs_1.COS, 'cos'];
+        roots(g, u).forEach((r) => solved(f, f === defs_1.COS ? 'cos' : 'sin', r));
+        if (!is_1.isZeroAtomOrTensor(B)) {
+            solved(v, h, multiply_1.negate(multiply_1.divide(A, B)));
+        }
+    }
+    else {
+        const [g, A, B] = inC;
+        roots(g, c).forEach((r) => solved(defs_1.COS, 'cos', r));
+        const [a1, b1] = [A, B].map((p) => derivative_1.derivative(p, c));
+        const proportional = (p) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(p, c, defs_1.Constants.zero)));
+        if (free(B) && free(a1) && proportional(A)) {
+            solvedTwice(kernel(defs_1.TAN), 'tan', multiply_1.negate(multiply_1.divide(a1, B)));
+        }
+        else if (free(A) && free(b1) && proportional(B)) {
+            // A + b*s*c = 0
+            const sin2t = list_1.makeList(symbol_1.symbol(defs_1.SIN), multiply_1.multiply(bignum_1.integer(2), t));
+            solvedTwice(sin2t, 'sin', multiply_1.negate(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), A), b1)));
+        }
+        else {
+            const square = add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)));
+            const R = misc_1.yyexpand(add_1.subtract(power_1.power(A, bignum_1.integer(2)), multiply_1.multiply(square, power_1.power(B, bignum_1.integer(2)))));
+            for (const r of roots(R, c)) {
+                if (notReal(r) || outsideUnitInterval(r)) {
+                    continue;
+                }
+                const [a, b] = [A, B].map((p) => toNumber(eval_1.Eval(subst_1.subst(p, c, r))));
+                if (Number.isNaN(a) || Number.isNaN(b)) {
+                    cannot(x);
+                }
+                // a = b = 0 is a common root gcd did not see: both signs
+                const signs = Math.abs(b) < 1e-9 ? [1, -1] : [-a / b < 0 ? -1 : 1];
+                for (const sign of signs) {
+                    const angle = multiply_1.multiply(bignum_1.integer(sign), call(defs_1.ARCCOS, r));
+                    const eq = add_1.subtract(t, periodic(angle, multiply_1.multiply(bignum_1.integer(2), pi)));
+                    result.push(...solveEquation(misc_1.yyexpand(eq), x, depth + 1));
+                }
+            }
+        }
+    }
+    const slope = derivative_1.derivative(t, x);
+    return find_1.Find(slope, x)
+        ? result
+        : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
+}
 // Whether E vanishes at x = c: exactly, after simplifying, or numerically.
 // A value that still holds other symbols cannot be decided and is kept.
 function holds(E, x, c) {
@@ -581,6 +779,7 @@ function tidySolutions(sols, n) {
     let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
     if (n !== undefined) {
         uniq = mergePeriods(uniq, n);
+        uniq = uniq.filter((s) => !uniq.some((t) => t !== s && contains(t, s, n)));
     }
     const value = (s) => toNumber(n === undefined ? s : offset(s, n));
     if (uniq.every((s) => !Number.isNaN(value(s)))) {
@@ -589,6 +788,17 @@ function tidySolutions(sols, n) {
     return uniq;
 }
 exports.tidySolutions = tidySolutions;
+// the family t in n has every value of the family s, and more:
+// 2*n*pi is part of 2/3*n*pi
+function contains(t, s, n) {
+    const [p, q] = [t, s].map((f) => derivative_1.derivative(f, n));
+    if (is_1.isZeroAtomOrTensor(p) || find_1.Find(p, n) || find_1.Find(q, n)) {
+        return false;
+    }
+    return (!misc_1.equal(p, q) &&
+        is_1.isinteger(eval_1.Eval(multiply_1.divide(q, p))) &&
+        is_1.isinteger(eval_1.Eval(multiply_1.divide(add_1.subtract(offset(s, n), offset(t, n)), p))));
+}
 function offset(s, n) {
     return eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero));
 }

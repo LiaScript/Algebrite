@@ -14853,11 +14853,13 @@ FACTOR=${p8}`);
       var assume_1 = require_assume();
       var add_1 = require_add();
       var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
       var denominator_1 = require_denominator();
       var imag_1 = require_imag();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var float_1 = require_float();
+      var gcd_1 = require_gcd();
       var is_1 = require_is();
       var list_1 = require_list();
       var misc_1 = require_misc();
@@ -14977,6 +14979,9 @@ FACTOR=${p8}`);
           if (rewritten !== void 0) {
             return solveEquation(rewritten, x, depth + 1);
           }
+        }
+        if (kinds.every((k) => k === "sin" || k === "cos" || k === "tan")) {
+          return equalAngles(E, ks, kinds, x, depth) || onUnitCircle(E, ks, kinds, x, depth) || cannot(x);
         }
         const i = kinds.findIndex((k) => k === "radical" || k === "abs");
         if (i < 0) {
@@ -15316,6 +15321,169 @@ FACTOR=${p8}`);
         }
         return add_1.add(call(defs_1.TAN, defs_1.cadr(s)), multiply_1.divide(b, a));
       }
+      function commonAngle(gs) {
+        const ratios = gs.map((g) => misc_1.equal(g, gs[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, gs[0])));
+        if (!ratios.every(defs_1.isrational)) {
+          return void 0;
+        }
+        const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
+        const ks = ratios.map((r) => r.a.toJSNumber() * L / r.b.toJSNumber());
+        const d = ks.reduce((a, b) => a * b / lcm(a, b));
+        return [multiply_1.multiply(gs[0], bignum_1.rational(Math.abs(d), L)), ks.map((k) => k / Math.abs(d))];
+      }
+      function intoPeriod(s, period) {
+        const turns = toNumber(multiply_1.divide(s, period));
+        return family !== void 0 || Number.isNaN(turns) ? s : add_1.subtract(s, multiply_1.multiply(period, bignum_1.integer(Math.ceil(turns - 0.5 - 1e-9))));
+      }
+      function equalAngles(E, ks, kinds, x, depth) {
+        const isTan = kinds[0] === "tan";
+        if (ks.length !== 2 || isTan !== (kinds[1] === "tan")) {
+          return void 0;
+        }
+        const us = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = subst_1.subst(subst_1.subst(E, ks[0], us[0]), ks[1], us[1]);
+        const [a, b] = us.map((u) => derivative_1.derivative(Eu, u));
+        const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us[0]), multiply_1.multiply(b, us[1]))));
+        if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => [x, ...us].some((v) => find_1.Find(p, v)))) {
+          return void 0;
+        }
+        const opposite = misc_1.equal(a, multiply_1.negate(b));
+        if (!opposite && !misc_1.equal(a, b)) {
+          return void 0;
+        }
+        const pi = defs_1.Constants.Pi();
+        const slopes = ks.map((k) => derivative_1.derivative(defs_1.cadr(k), x));
+        const linear = !slopes.some((s) => find_1.Find(s, x) || is_1.isZeroAtomOrTensor(s));
+        const common = linear ? commonAngle(slopes) : void 0;
+        const turn = isTan ? pi : multiply_1.multiply(bignum_1.integer(2), pi);
+        let [A, B] = ks.map((k, i) => kinds[i] === "sin" ? add_1.subtract(defs_1.cadr(k), multiply_1.divide(pi, bignum_1.integer(2))) : defs_1.cadr(k));
+        if (isTan) {
+          B = opposite ? B : multiply_1.negate(B);
+        } else if (!opposite) {
+          B = add_1.add(B, pi);
+        }
+        const result = [];
+        for (const sign of isTan ? [-1] : [-1, 1]) {
+          let g = add_1.add(A, multiply_1.multiply(bignum_1.integer(sign), B));
+          if (!find_1.Find(g, x)) {
+            continue;
+          }
+          let count = 1;
+          if (common) {
+            const k = Math.round(toNumber(multiply_1.divide(derivative_1.derivative(g, x), common[0])));
+            g = k < 0 ? multiply_1.negate(g) : g;
+            count = family === void 0 ? Math.abs(k) : 1;
+            if (count > 100) {
+              return void 0;
+            }
+          }
+          for (let j = 0; j < count; j++) {
+            const eq = add_1.subtract(g, periodic(multiply_1.multiply(bignum_1.integer(j), turn), turn));
+            for (const s of solveEquation(misc_1.yyexpand(eq), x, depth + 1)) {
+              result.push(common ? intoPeriod(s, multiply_1.divide(turn, common[0])) : s);
+            }
+          }
+        }
+        return result;
+      }
+      var MAX_MULTIPLE = 12;
+      function onUnitCircle(E, ks, kinds, x, depth) {
+        const common = commonAngle(ks.map((k) => defs_1.cadr(k)));
+        if (!common || common[1].some((k) => Math.abs(k) > MAX_MULTIPLE)) {
+          return void 0;
+        }
+        const [t, multiples] = common;
+        const [s, c] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = ks.reduce((acc, k, i) => {
+          let [sk, ck] = [defs_1.Constants.zero, defs_1.Constants.one];
+          for (let j = Math.abs(multiples[i]); j > 0; j--) {
+            [sk, ck] = [
+              misc_1.yyexpand(add_1.add(multiply_1.multiply(sk, c), multiply_1.multiply(ck, s))),
+              misc_1.yyexpand(add_1.subtract(multiply_1.multiply(ck, c), multiply_1.multiply(sk, s)))
+            ];
+          }
+          sk = multiples[i] < 0 ? multiply_1.negate(sk) : sk;
+          return subst_1.subst(acc, k, kinds[i] === "sin" ? sk : kinds[i] === "cos" ? ck : multiply_1.divide(sk, ck));
+        }, E);
+        const P = misc_1.yyexpand(numerator_1.numerator(rationalize_1.rationalize(eval_1.Eval(Eu))));
+        if (find_1.Find(P, x)) {
+          return void 0;
+        }
+        const normal = misc_1.yyexpand(subst_1.subst(P, power_1.power(s, bignum_1.integer(2)), add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))));
+        if (is_1.isZeroAtomOrTensor(normal)) {
+          run_1.stop("solve: infinitely many solutions");
+        }
+        const split = (s2, c2) => {
+          const parts = [defs_1.Constants.zero, defs_1.Constants.zero];
+          const square = add_1.subtract(defs_1.Constants.one, power_1.power(c2, bignum_1.integer(2)));
+          coeff_1.coeff(P, s2).forEach((q, j) => {
+            parts[j % 2] = add_1.add(parts[j % 2], multiply_1.multiply(q, power_1.power(square, bignum_1.integer(j >> 1))));
+          });
+          const [A, B] = parts.map(misc_1.yyexpand);
+          const g = gcd_1.gcd(A, B);
+          return find_1.Find(g, c2) ? [g, ...[A, B].map((p) => eval_1.Eval(quotient_1.divpoly(p, g, c2)))] : [defs_1.Constants.one, A, B];
+        };
+        const kernel = (f) => list_1.makeList(symbol_1.symbol(f), t);
+        const result = [];
+        const solved = (f, what, v) => result.push(...invert(kernel(f), what, v, x, depth));
+        const roots = (p, u) => {
+          try {
+            return find_1.Find(p, u) ? exactRoots(p, u) : [];
+          } catch (e) {
+            return cannot(x);
+          }
+        };
+        const free = (p) => !find_1.Find(p, s) && !find_1.Find(p, c);
+        const pi = defs_1.Constants.Pi();
+        const solvedTwice = (kernel2, what, v) => {
+          for (const r of invert(kernel2, what, v, x, depth)) {
+            result.push(r);
+            if (family === void 0) {
+              result.push(add_1.add(r, multiply_1.divide(pi, derivative_1.derivative(t, x))));
+            }
+          }
+        };
+        const [inC, inS] = [split(s, c), split(c, s)];
+        const simple = ([, A, B]) => free(A) && free(B);
+        if (simple(inC) || simple(inS)) {
+          const [[g, A, B], u, f, v, h] = simple(inC) ? [inC, c, defs_1.COS, defs_1.SIN, "sin"] : [inS, s, defs_1.SIN, defs_1.COS, "cos"];
+          roots(g, u).forEach((r) => solved(f, f === defs_1.COS ? "cos" : "sin", r));
+          if (!is_1.isZeroAtomOrTensor(B)) {
+            solved(v, h, multiply_1.negate(multiply_1.divide(A, B)));
+          }
+        } else {
+          const [g, A, B] = inC;
+          roots(g, c).forEach((r) => solved(defs_1.COS, "cos", r));
+          const [a1, b1] = [A, B].map((p) => derivative_1.derivative(p, c));
+          const proportional = (p) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(p, c, defs_1.Constants.zero)));
+          if (free(B) && free(a1) && proportional(A)) {
+            solvedTwice(kernel(defs_1.TAN), "tan", multiply_1.negate(multiply_1.divide(a1, B)));
+          } else if (free(A) && free(b1) && proportional(B)) {
+            const sin2t = list_1.makeList(symbol_1.symbol(defs_1.SIN), multiply_1.multiply(bignum_1.integer(2), t));
+            solvedTwice(sin2t, "sin", multiply_1.negate(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), A), b1)));
+          } else {
+            const square = add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)));
+            const R = misc_1.yyexpand(add_1.subtract(power_1.power(A, bignum_1.integer(2)), multiply_1.multiply(square, power_1.power(B, bignum_1.integer(2)))));
+            for (const r of roots(R, c)) {
+              if (notReal(r) || outsideUnitInterval(r)) {
+                continue;
+              }
+              const [a, b] = [A, B].map((p) => toNumber(eval_1.Eval(subst_1.subst(p, c, r))));
+              if (Number.isNaN(a) || Number.isNaN(b)) {
+                cannot(x);
+              }
+              const signs = Math.abs(b) < 1e-9 ? [1, -1] : [-a / b < 0 ? -1 : 1];
+              for (const sign of signs) {
+                const angle = multiply_1.multiply(bignum_1.integer(sign), call(defs_1.ARCCOS, r));
+                const eq = add_1.subtract(t, periodic(angle, multiply_1.multiply(bignum_1.integer(2), pi)));
+                result.push(...solveEquation(misc_1.yyexpand(eq), x, depth + 1));
+              }
+            }
+          }
+        }
+        const slope = derivative_1.derivative(t, x);
+        return find_1.Find(slope, x) ? result : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
+      }
       function holds(E, x, c) {
         try {
           let v = eval_1.Eval(subst_1.subst(E, x, c));
@@ -15343,6 +15511,7 @@ FACTOR=${p8}`);
         let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
         if (n !== void 0) {
           uniq = mergePeriods(uniq, n);
+          uniq = uniq.filter((s) => !uniq.some((t) => t !== s && contains(t, s, n)));
         }
         const value = (s) => toNumber(n === void 0 ? s : offset(s, n));
         if (uniq.every((s) => !Number.isNaN(value(s)))) {
@@ -15351,6 +15520,13 @@ FACTOR=${p8}`);
         return uniq;
       }
       exports.tidySolutions = tidySolutions;
+      function contains(t, s, n) {
+        const [p, q] = [t, s].map((f) => derivative_1.derivative(f, n));
+        if (is_1.isZeroAtomOrTensor(p) || find_1.Find(p, n) || find_1.Find(q, n)) {
+          return false;
+        }
+        return !misc_1.equal(p, q) && is_1.isinteger(eval_1.Eval(multiply_1.divide(q, p))) && is_1.isinteger(eval_1.Eval(multiply_1.divide(add_1.subtract(offset(s, n), offset(t, n)), p)));
+      }
       function offset(s, n) {
         return eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero));
       }

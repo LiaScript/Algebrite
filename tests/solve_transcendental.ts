@@ -442,3 +442,71 @@ run_test([
   'd(lambertw(x,-1),x)',
   'lambertw(x,-1)/(x+x*lambertw(x,-1))',
 ]);
+
+// multiples of an angle: every solution of one period of the equation
+// (checked against a numeric scan for zeros)
+run_test([
+  // x = 2*pi*k or 3*x = pi+2*pi*k
+  'solve(sin(2*x)=sin(x),x)',
+  '[-1/3*pi,0,1/3*pi,pi]',
+
+  'solve(sin(2*x)=sin(x),x,n)',
+  '[2*n*pi,1/3*pi+2/3*n*pi]',
+
+  // cos(x)*(2*sin(x)-1) = 0
+  'solve(sin(2*x)=cos(x),x)',
+  '[-1/2*pi,1/6*pi,1/2*pi,5/6*pi]',
+
+  // x = 2*pi*k is part of 3*x = 2*pi*k
+  'solve(cos(2*x)=cos(x),x)',
+  '[-2/3*pi,0,2/3*pi]',
+
+  'solve(cos(2*x)=cos(x),x,n)',
+  '2/3*n*pi',
+
+  // sin(x)*(1+2*cos(x)) = 0
+  'solve(sin(x)+sin(2*x)=0,x)',
+  '[-2/3*pi,0,2/3*pi,pi]',
+
+  // 3*x = -1/3*pi+pi+2*pi*k or x = -1/3*pi+2*pi*k
+  'solve(sin(2*x+pi/3)=sin(x),x)',
+  '[-4/9*pi,-1/3*pi,2/9*pi,8/9*pi]',
+
+  // period 4*pi: (1+s)*(1-2*s) = 0 with s = sin(x/2)
+  'solve(cos(x)=sin(x/2),x)',
+  '[-pi,1/3*pi,5/3*pi]',
+
+  // x = pi*k; tan has no value at the zeros of cos
+  'solve(tan(2*x)=tan(x),x)',
+  '0',
+
+  // sin(2*x)*(1+2*cos(x)) = 0
+  'solve(sin(x)+sin(2*x)+sin(3*x)=0,x)',
+  '[-2/3*pi,-1/2*pi,0,1/2*pi,2/3*pi,pi]',
+
+  // 2*s^2-3*s+1 = 0
+  'solve(cos(2*x)+3*sin(x)=2,x)',
+  '[1/6*pi,1/2*pi,5/6*pi]',
+
+  // sin(2*x) = 1/2
+  'solve(sin(x)*cos(x)=1/4,x)',
+  '[-11/12*pi,-7/12*pi,1/12*pi,5/12*pi]',
+
+  // on the unit circle: s = 1-c, 2*c^2-2*c = 0
+  'solve(sin(x)+cos(x)=1,x)',
+  '[0,1/2*pi]',
+
+  // touches: cos(x-arccos(4/5)) = 1
+  'solve(3*sin(x)+4*cos(x)=5,x)',
+  'arccos(4/5)',
+
+  'solve(sin(x)+cos(x)=3,x)',
+  'Stop: solve: no solution',
+
+  'solve(sin(2*x)=2*sin(x)*cos(x),x)',
+  'Stop: solve: infinitely many solutions',
+
+  // t = tan(x): t^3-t^2-1 = 0 has no nice root
+  'solve(sin(x)^3=cos(x),x)',
+  'Stop: solve: cannot solve the equation for x',
+]);
