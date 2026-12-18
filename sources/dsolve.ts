@@ -44,6 +44,7 @@ import { add, subtract } from './add';
 import { at, boundToValue, evalFreeThenAt, primeOrder } from './at';
 import { integer, rational } from './bignum';
 import { coeff } from './coeff';
+import { denominator } from './denominator';
 import { det } from './det';
 import { derivative } from './derivative';
 import { Eval } from './eval';
@@ -63,6 +64,7 @@ import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { power } from './power';
+import { rationalize } from './rationalize';
 import { real } from './real';
 import { equationToExpr, roots, rootsList } from './roots';
 import { matrix } from './rref';
@@ -80,7 +82,8 @@ branches (y' = x/y) come as a list. Covered:
 
   first order, y' = f(x,y): linear, separable, Bernoulli, homogeneous
     y' = F(y/x), exact M + N y' = 0, Riccati y' = q0 + q1 y + q2 y^2 (when
-    its linear second-order equation is solvable)
+    its linear second-order equation is solvable), y' = F(k x + y); an
+    equation that is not linear in y', y'^2 = y, for each real y'
   any order: linear with constant coefficients (forcing via laplace, else
     undetermined coefficients, else variation of parameters), Euler-Cauchy sum a_k (x-x0)^k y^(k) = q(x),
     and equations without y, which are one order lower in y'
@@ -230,27 +233,28 @@ export function dsolve(ode: U, Y: U, conds: Condition[]): U[] {
   if (sols === null) {
     stop(
       'dsolve: unsupported equation. Supported: first order separable, linear, ' +
-        "Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant " +
+        "Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant " +
         "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')"
     );
   }
-  return conds.length === 0 || linearCoefficients(E, [y, ...ds])
-    ? sols
-    : sols.filter(
-        (sol, i) =>
-          sols.findIndex((s) => equal(s, sol)) === i && fulfils(sol, E, [y, ...ds], x, conds[0].at)
-      );
+  if (linearCoefficients(E, [y, ...ds])) {
+    return sols;
+  }
+  return sols.filter(
+    (sol, i) =>
+      sols.findIndex((s) => equal(s, sol)) === i && fulfils(sol, E, [y, ...ds], x, conds)
+  );
 }
 
 // A root that was squared on the way gives solutions of the equation with the
 // other sign, too: y'' = -(1+y'^2)^(1/2). False when sol certainly does not
-// solve E = 0 at x0+1/100 and x0-1/100.
-function fulfils(sol: U, E: U, vars: U[], x: U, x0: U): boolean {
-  return [1, -1].some((side) => {
+// solve E = 0 beside x0 or, without conditions, at any of some points for any
+// of some values of the constants.
+function fulfils(sol: U, E: U, vars: U[], x: U, conds: Condition[]): boolean {
+  const solves = (p: U, at: U): boolean => {
     try {
-      const at = add(x0, rational(side, 100));
       const residual = vars.reduce(
-        (acc, v, k) => subst(acc, v, atOrder(sol, x, { index: 0, order: k, at, value: at })),
+        (acc, v, k) => subst(acc, v, atOrder(p, x, { index: 0, order: k, at, value: at })),
         subst(E, x, at)
       );
       const sign = constantSign(Eval(residual));
@@ -258,7 +262,23 @@ function fulfils(sol: U, E: U, vars: U[], x: U, x0: U): boolean {
     } catch (e) {
       return true; // a pole
     }
+  };
+  if (conds.length > 0) {
+    return [1, -1].some((side) => solves(sol, add(conds[0].at, rational(side, 100))));
+  }
+  return [[2, 3], [-2, -3], [2, -3], [-2, 3]].some((values) => {
+    const p = vars.slice(1).reduce((acc, _, i) => {
+      return subst(acc, constant(i + 1), rational(values[i % 2], 5));
+    }, sol);
+    return [1, -1, 4].some((k) => solves(Eval(p), rational(k, 2)));
   });
+}
+
+// near x0 y has the sign of y(x0): (y^4)^(1/2) is y^2
+function near<T>(y: U, y0: U, f: () => T): T {
+  return isPositive(y0)
+    ? withSign(y, 'positive', f)
+    : isNegative(y0) ? withSign(y, 'negative', f) : f();
 }
 
 // E = 0 in vars = [y, y', ..., y^(n)]; Ys are their names for messages
@@ -313,13 +333,10 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
       if (isZero(c1.value) && isZero(Eval(vars.reduce((acc, v, k) => subst(acc, v, rest[k]), E)))) {
         return [c0.value]; // at rest
       }
-      // near x0 y has the sign of y(x0): (y^4)^(1/2) is y^2
-      const near = <T>(v: U, f: () => T): T =>
-        isPositive(c0.value) ? withSign(v, 'positive', f) : isNegative(c0.value) ? withSign(v, 'negative', f) : f();
-      const ps = near(Yv, () =>
+      const ps = near(Yv, c0.value, () =>
         firstOrder(Ep, p, dp, Yv, [{ ...c0, at: c0.value, value: c1.value }], Ys[1])
       );
-      const sols = near(vars[0], () =>
+      const sols = near(vars[0], c0.value, () =>
         (ps || []).reduce((acc: U[], P) => {
           const f = Eval(subst(P, Yv, vars[0]));
           return acc.concat(separable(f, vars[0], x, [c0], Ys[0], false) ?? []);
@@ -333,7 +350,10 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
     if (ps !== null) {
       const sols = ps.reduce((acc: U[], P) => {
         const f = Eval(subst(subst(P, constant(1), constant(2)), Yv, vars[0]));
-        return acc.concat(separable(f, vars[0], x, [], Ys[0]) ?? []);
+        const found =
+          separable(f, vars[0], x, [], Ys[0]) ??
+          withSign(vars[0], 'positive', () => separable(f, vars[0], x, [], Ys[0]));
+        return acc.concat(found ?? []);
       }, []);
       if (sols.length > 0) {
         return fitAll(sols, x, n, conds);
@@ -362,7 +382,10 @@ function order(p: U, Y: U, x: U): number {
 
 function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | null {
   const lin = linear(E, d1);
-  if (lin === null || isZero(lin[0])) {
+  if (lin === null) {
+    return nonlinearInSlope(E, y, d1, x, conds, Y);
+  }
+  if (isZero(lin[0])) {
     return null;
   }
   const f = divide(negate(lin[1]), lin[0]); // y' = f(x, y)
@@ -374,6 +397,7 @@ function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | nu
     () => homogeneous(f, y, x, conds, Y),
     () => tryExact(lin),
     () => tryExact(linear(numerator(E), d1)), // with the denominators cleared
+    () => linearArgument(f, y, d1, x, conds, Y),
     () => riccati(f, y, x, conds),
   ];
   let implicit: Error | null = null;
@@ -395,6 +419,52 @@ function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | nu
     throw implicit;
   }
   return null;
+}
+
+// y'^2 = y: each real y' = f(x, y) on its own
+function nonlinearInSlope(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | null {
+  const p = numerator(E);
+  const slopes = (ispolyexpandedform(p, d1) ? polyRoots(p, d1) : solvedFor(E, d1))
+    .map(realRoots)
+    .filter((f) => isReal(f) !== false && !Find(f, Constants.imaginaryunit) && !Find(f, d1));
+  if (slopes.length === 0) {
+    return null;
+  }
+  const pair = slopes.length === 2 && isZero(add(slopes[0], slopes[1]));
+  let sols: U[] = [];
+  for (const f of slopes) {
+    const solve = () => solveOrder(subtract(d1, f), [y, d1], x, conds, [Y]);
+    // what is right for y' = f and y > 0 is so for y' = -f and y < 0
+    const found = solve() ?? (pair ? withSign(y, 'positive', solve) : null);
+    if (found === null) {
+      return null; // an incomplete list would pass for all solutions
+    }
+    sols = sols.concat(found);
+  }
+  // 1/4*(x-C1)^2 is 1/4*(x+C1)^2 and -sin(x-C1) is sin(x+C1) for another C1
+  const C = constant(1);
+  const others = [C, negate(C), subtract(Constants.Pi(), C), add(Constants.Pi(), C)];
+  const same = (s: U, t: U) => others.some((c) => isZero(subtract(Eval(subst(s, C, c)), t)));
+  sols = sols.filter((s, i) => !sols.slice(i + 1).some((t) => same(s, t)));
+  return sols;
+}
+
+// y' = F(k x + y): u = k x + y solves u' = F(u) + k
+function linearArgument(f: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | null {
+  const fy = derivative(f, y);
+  const k = isZero(fy) ? Constants.zero : simplify(divide(simplify(derivative(f, x)), simplify(fy)));
+  if (isZero(k) || !freeOf(k, x, y)) {
+    return null;
+  }
+  const F = simplify(Eval(subst(f, y, subtract(y, multiply(k, x)))));
+  if (Find(F, x)) {
+    return null;
+  }
+  const shifted = conds.map((c) => ({ ...c, value: add(c.value, multiply(k, c.at)) }));
+  const us = firstOrder(
+    subtract(d1, add(F, k)), y, d1, x, shifted, add(Y, multiply(k, x))
+  );
+  return us && us.map((u) => simplify(subtract(u, multiply(k, x))));
 }
 
 // y' = q0 + q1 y + q2 y^2: y = -u'/(q2 u) for the linear
@@ -511,6 +581,11 @@ function separableRelation(
     const I = tryIntegral(over(negate(h)), y); // h = -(y+4)*log(y+4)
     G = I && negate(I);
   }
+  // 1/(2+1/y) is y/(2*y+1)
+  G =
+    G ??
+    tryIntegral(rationalize(divide(Constants.one, rationalize(h))), y) ??
+    near(y, conds.length ? conds[0].value : y, () => tryIntegral(overRoot(over(h)), y));
   const F = tryIntegral(g, x);
   if (G === null || F === null) {
     return null;
@@ -537,6 +612,22 @@ function separableRelation(
   return { H, C };
 }
 
+// (c+1/y^2)^(-1/2) as y*(c*y^2+1)^(-1/2) where y is known to be positive
+function overRoot(p: U): U {
+  if (!iscons(p)) {
+    return p;
+  }
+  const q = Eval(p.map(overRoot));
+  if (car(q) !== symbol(POWER) || !isadd(cadr(q))) {
+    return q;
+  }
+  const b = rationalize(cadr(q));
+  const D = denominator(b);
+  return isPositive(D)
+    ? multiply(power(numerator(b), caddr(q)), power(D, negate(caddr(q))))
+    : q;
+}
+
 // H(x, y) = C solved for y: linear, a polynomial in y, or by inverting
 // functions, exp(y) = x+C1 is y = log(x+C1)
 function explicit(H: U, C: U, y: U, x: U, conds: Condition[], Y: U): U[] {
@@ -552,7 +643,7 @@ function explicit(H: U, C: U, y: U, x: U, conds: Condition[], Y: U): U[] {
       const K = isadd(C) && Find(C, symbol(POWER)) ? usr_symbol('$K') : C;
       sols = keepSatisfying(
         solvedFor(subtract(H, K), y).map((sol) =>
-          onBranch(simplify(Eval(subst(sol, K, C))), E, y, x, conds)
+          onBranch(realRoots(simplify(Eval(subst(sol, K, C)))), E, y, x, conds)
         ),
         x,
         conds
@@ -565,6 +656,19 @@ function explicit(H: U, C: U, y: U, x: U, conds: Condition[], Y: U): U[] {
     sols = polyRoots(p, y);
   }
   return keepSatisfying(sols.map(simplify), x, conds);
+}
+
+// i*(x^2-1)^(1/2) as (1-x^2)^(1/2), real where the solution is; the other
+// sign is another solution
+function realRoots(p: U): U {
+  if (!Find(p, Constants.imaginaryunit)) {
+    return p;
+  }
+  const fs = factors(p);
+  const root = fs.find((q) => car(q) === symbol(POWER) && isadd(cadr(q)) && equal(caddr(q), rational(1, 2)));
+  return root && fs.some((q) => equal(q, Constants.imaginaryunit))
+    ? multiply(multiply(divide(p, root), Constants.imaginaryunit), power(negate(cadr(root)), rational(1, 2)))
+    : iscons(p) && !equal(p, Constants.imaginaryunit) ? Eval(p.map(realRoots)) : p;
 }
 
 // tan(y) = x with y(0) = pi is y = arctan(x)+pi: the inverse functions give
@@ -602,6 +706,13 @@ function bernoulli(f: U, y: U, x: U, conds: Condition[]): U[] | null {
   // y = 0 is the solution for k > 1, where v = y^(1-k) has no value
   if (isPositive(subtract(k, Constants.one)) && conds.length === 1 && conds[0].order === 0 && isZero(conds[0].value)) {
     return [Constants.zero];
+  }
+  if (Find(b, y)) {
+    // (x*y)^(1/2) is x^(1/2)*y^(1/2) for y > 0
+    if (conds.some((c) => isNegative(c.value))) {
+      return null;
+    }
+    b = Eval(subst(b, y, Constants.one));
   }
   const m = subtract(Constants.one, k); // v = y^m
   const vconds = conds.map((c) => {
@@ -912,8 +1023,13 @@ function polyRoots(p: U, y: U): U[] {
   const cs = coeff(p, y);
   const n = cs.length - 1;
   if (n > 1 && cs.slice(1, n).every(isZero)) {
-    const root = power(negate(divide(cs[0], cs[n])), rational(1, n));
-    return n % 2 === 0 ? [negate(root), root] : [root];
+    let root = power(negate(divide(cs[0], cs[n])), rational(1, n));
+    if (n % 2 === 0) {
+      // y^2 = u^2: -abs(u) and abs(u) are -u and u
+      root = factors(root).reduce((acc, q) => multiply(acc, car(q) === symbol(ABS) ? cadr(q) : q), Constants.one);
+      return [negate(root), root];
+    }
+    return [root];
   }
   const r = roots(p, y);
   return istensor(r) ? r.tensor.elem : [r];

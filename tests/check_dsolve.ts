@@ -103,10 +103,9 @@ function dsolve(t: any, args: string): string {
 
 // no solution is found for these: such a test fails as soon as it passes
 const UNSOLVED = [
-  'd(y(x),x)=(x+y(x))^2',
-  'd(y(x),x)=cos(x+y(x))',
-  'd(y(x),x)^2=y(x)',
-  'd(y(x),x)=(y(x)-x)/(y(x)+x)',
+  'd(y(x),x)=(x+y(x)-3)/(x-y(x)-1)',
+  'd(y(x),x)=(x+2*y(x)-3)/(2*x+y(x)-3)',
+  'y(x)=x*d(y(x),x)+d(y(x),x)^2',
 ];
 
 // where the solution holds, when that is not everywhere: the root of
@@ -199,10 +198,44 @@ setup_test(() => {
     [`${y1}=-(4+y(x))*log(4+y(x))`, 'y(0)=1'],
     // separable gives only a relation, Bernoulli the function
     [`${y1}+y(x)=y(x)^3`, 'y(0)=1/2'],
+    // a function of k*x+y
     [`${y1}=(x+y(x))^2`],
+    [`${y1}=(x+y(x))^2`, 'y(0)=1'],
+    [`${y1}=(a*x+b*y(x))^2`],
+    [`${y1}=(2*x-y(x)+1)^2`, 'y(0)=0'],
     [`${y1}=cos(x+y(x))`],
+    [`${y1}=sin(x-y(x))`, 'y(0)=0'],
+    [`${y1}=exp(x+y(x))-1`, 'y(0)=-1'],
+    [`${y1}=1+(x-y(x))^2`, 'y(0)=1'],
+    [`${y1}=1+(x-y(x))^2`, 'y(0)=0'],
+    [`${y1}=1/(x+y(x))`],
+    [`${y1}=1/(x+y(x))`, 'y(0)=1'],
+    [`${y1}=1/(2*x+y(x))`, 'y(0)=1'],
+    [`${y1}=(x+y(x)+1)/(x+y(x)-1)`],
+    [`${y1}=1/(1+exp(y(x)))`],
+    [`${y1}=1/(1+exp(y(x)))`, 'y(0)=1'],
+    [`${y1}=sqrt(x*y(x))`, 'y(0)=4'],
+    // not linear in y'
     [`${y1}^2=y(x)`],
-    [`${y1}=(y(x)-x)/(y(x)+x)`],
+    [`${y1}^2=y(x)`, 'y(0)=1'],
+    [`${y1}^2=x*y(x)`],
+    [`${y1}^2=x`],
+    [`${y1}^2+y(x)^2=1`],
+    [`${y1}^2+y(x)^2=1`, 'y(0)=0'],
+    [`${y1}^2=y(x)^2`],
+    [`${y1}^2-3*${y1}+2=0`],
+    [`${y1}^3=y(x)`, 'y(0)=1'],
+    [`${y1}=sqrt(1+${y1})`],
+    [`exp(${y1})=x`],
+    [`sqrt(1+${y1}^2)=y(x)`, 'y(0)=2'],
+    [`y(x)*sqrt(1+${y1}^2)=3`, 'y(0)=2'],
+    [`y(x)^2*(1+${y1}^2)=9`],
+    [`y(x)*sqrt(1+${y1}^2)=3`],
+    [`${y2}^2=${y1}`],
+    // no solution yet: the lines meet beside 0, Clairaut
+    [`${y1}=(x+y(x)-3)/(x-y(x)-1)`],
+    [`${y1}=(x+2*y(x)-3)/(2*x+y(x)-3)`],
+    [`y(x)=x*${y1}+${y1}^2`],
     // Bernoulli, homogeneous, exact, Riccati
     [`${y1}+y(x)=y(x)^2`, 'y(0)=2'],
     [`${y1}+y(x)/x=y(x)^2`],
@@ -288,6 +321,10 @@ setup_test(() => {
     [`${y2}+${y1}^2=1`, "y'(0)=1/2"],
     [`${y2}=-${y1}^3`, 'y(0)=1', "y'(0)=1"],
     [`${y2}=${y1}^3`, 'y(0)=1', "y'(0)=0"],
+    [`${y2}=-1/y(x)^3`],
+    [`${y2}=-1/y(x)^3`, 'y(0)=1', "y'(0)=0"],
+    [`${y2}=-1/y(x)^3`, 'y(0)=-1', "y'(0)=2"],
+    [`${y2}=1/y(x)^3`, 'y(0)=1', "y'(0)=0"],
     // 2-cosh(x) solves the squared equation only
     [`${y2}=sqrt(1+${y1}^2)`, 'y(0)=1', "y'(0)=0"],
   ].forEach(([equation, ...conds]) => checkEquation(equation, ...conds));

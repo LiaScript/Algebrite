@@ -225,9 +225,10 @@ const JS: { [name: string]: unknown } = {
   round: (t: number) => Math.floor(t + 0.5),
   sgn: Math.sign,
   mod: (a: number, b: number) => ((a % b) + b) % b,
-  // principal branch, Newton for w*exp(w) = t
-  lambertw: (t: number) => {
-    let w = t > 1 ? log(t) : t;
+  // Newton for w*exp(w) = t; branch -1 starts below w = -1
+  lambertw: (t: number, branch = 0) => {
+    const near = sqrt(2 * (1 + Math.E * t)); // NaN where no branch is real
+    let w = branch ? (t > -0.25 ? log(-t) - log(-log(-t)) : -1 - near) : t > 1 ? log(t) : near - 1;
     for (let i = 0; i < 50; i++) {
       w -= (w - t * exp(-w)) / (1 + w);
     }

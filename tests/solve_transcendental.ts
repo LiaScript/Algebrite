@@ -93,7 +93,27 @@ run_test([
   'solve(x*exp(x)=1,x)',
   'lambertw(1)',
 
+  // no real solution, lambertw(-1) is complex
   'solve(exp(x)=x,x)',
+  '-lambertw(-1)',
+
+  // a linear factor and a linear exponent, also one on each side
+  'solve((1+x)*exp(-x)=1/3,x)',
+  '[-1-lambertw(-1/3*exp(-1)),-1-lambertw(-1/3*exp(-1),-1)]',
+
+  'solve(x+exp(x)=k,x)',
+  'k-lambertw(exp(k))',
+
+  'solve(2^x=x+3,x)',
+  '[-3-lambertw(-1/8*log(2))/log(2),-3-lambertw(-1/8*log(2),-1)/log(2)]',
+
+  'solve(2*x+3*log(x)=5,x)',
+  '3/2*lambertw(2/3*exp(5/3))',
+
+  'solve(exp(x)>3*x,x)',
+  'or(x<-lambertw(-1/3),x>-lambertw(-1/3,-1))',
+
+  'solve(x=cos(x),x)',
   'Stop: solve: cannot solve the equation for x, try nsolve',
 
   // logarithms

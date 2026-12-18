@@ -333,11 +333,12 @@ function asExp(k: U): U {
     : divide(car(k) === symbol(SINH) ? s : c, integer(2));
 }
 
-// Equations that need the Lambert W function, W(z)*exp(W(z)) = z:
-//   alpha*x*b^(beta*x+gamma) + c = 0   x = W(r*B/b^gamma)/B, r = -c/alpha,
-//                                      B = beta*log(b)
-//   alpha*x*log(x) + c = 0       x = exp(W(r))
-//   a*x^x + c = 0                x = exp(W(log(-c/a)))
+// Equations that need the Lambert W function, W(z)*exp(W(z)) = z. With L and
+// M linear in x:
+//   L*b^M + c = 0, b^M + L = 0      L*b^M = -c, L*b^(-M) = -1
+//   a*log(L) + M = 0                L*exp(M/a) = 1
+//   alpha*x*log(x) + c = 0          x = exp(W(-c/alpha))
+//   a*x^x + c = 0                   x = exp(W(log(-c/a)))
 // undefined for any other shape.
 function lambertForm(E: U, ks: U[], kinds: Kind[], x: U): U[] | undefined {
   if (ks.length !== 1) {
@@ -348,39 +349,51 @@ function lambertForm(E: U, ks: U[], kinds: Kind[], x: U): U[] | undefined {
   const Eu = subst(E, k, u);
   const a = derivative(Eu, u);
   const c = Eval(subtract(Eu, multiply(a, u)));
-  if (Find(a, u) || Find(c, u) || Find(c, x) || isZeroAtomOrTensor(a)) {
+  if (Find(a, u) || Find(c, u) || isZeroAtomOrTensor(a)) {
     return undefined;
   }
   // W0(z), and W-1(z) as well for -1/e < z < 0, where both are real
   const W = (z: U): U[] => {
     const f = zzfloat(z);
-    const two = isdouble(f) && f.d < 0 && f.d > -1 / Math.E;
+    const two = isdouble(f) ? f.d < 0 && f.d > -1 / Math.E : isNegative(z);
     return (two ? [call('lambertw', z, Constants.negOne)] : []).concat([call('lambertw', z)]);
   };
-  if (ispower(k) && equal(cadr(k), x) && equal(caddr(k), x)) {
-    return Find(a, x)
-      ? undefined
-      : W(call(LOG, divide(negate(c), a))).map((w) => exponential(w));
-  }
-  const alpha = divide(a, x);
-  if (Find(alpha, x)) {
-    return undefined;
-  }
-  const r = divide(negate(c), alpha);
-  if (kinds[0] === 'log' && equal(cadr(k), x)) {
-    return W(r).map((w) => exponential(w));
-  }
-  if (kinds[0] === 'exp') {
-    // b^(beta*x+gamma) = b^gamma * exp(B*x): x*exp(B*x) = r/b^gamma
-    const beta = derivative(caddr(k), x);
-    const gamma = Eval(subtract(caddr(k), multiply(beta, x)));
-    if (Find(beta, x) || Find(gamma, x) || isZeroAtomOrTensor(beta)) {
+  // [alpha, delta] of p = alpha*x+delta, alpha not 0
+  const linear = (p: U): [U, U] | undefined => {
+    const alpha = derivative(p, x);
+    const delta = Eval(subtract(p, multiply(alpha, x)));
+    return Find(alpha, x) || Find(delta, x) || isZeroAtomOrTensor(alpha) ? undefined : [alpha, delta];
+  };
+  // L*b^M = r: t = x+delta/alpha has t*exp(B*t) = r/alpha*b^(-M(-delta/alpha))
+  const product = (L: U, b: U, M: U, r: U): U[] | undefined => {
+    const [l, m] = [linear(L), linear(M)];
+    if (!l || !m) {
       return undefined;
     }
     // (E is the equation in here, YYE the number e)
-    const B = cadr(k) === symbol(YYE) ? beta : multiply(beta, call(LOG, cadr(k)));
-    const shifted = divide(r, power(cadr(k), gamma));
-    return W(multiply(shifted, B)).map((w) => divide(w, B));
+    const B = b === symbol(YYE) ? m[0] : multiply(m[0], call(LOG, b));
+    const shift = divide(l[1], l[0]);
+    const rest = power(b, subtract(multiply(m[0], shift), m[1]));
+    return W(multiply(multiply(divide(r, l[0]), rest), B)).map((w) => subtract(divide(w, B), shift));
+  };
+  if (ispower(k) && equal(cadr(k), x) && equal(caddr(k), x)) {
+    return Find(a, x) || Find(c, x)
+      ? undefined
+      : W(call(LOG, divide(negate(c), a))).map((w) => exponential(w));
+  }
+  if (kinds[0] === 'exp') {
+    return Find(a, x)
+      ? Find(c, x) ? undefined : product(a, cadr(k), caddr(k), negate(c))
+      : product(c, cadr(k), negate(caddr(k)), negate(a));
+  }
+  if (kinds[0] === 'log') {
+    if (!Find(a, x)) {
+      return product(cadr(k), symbol(YYE), divide(c, a), Constants.one);
+    }
+    const alpha = divide(a, x);
+    return !Find(alpha, x) && !Find(c, x) && equal(cadr(k), x)
+      ? W(divide(negate(c), alpha)).map((w) => exponential(w))
+      : undefined;
   }
   return undefined;
 }

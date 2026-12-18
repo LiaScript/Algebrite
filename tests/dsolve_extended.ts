@@ -423,9 +423,9 @@ run_test([
   'simplify(t^2*s[2]+t+s[2]^2)',
   'C1',
 
-  // no formula for y: the relation, as for separable equations
+  // y = C1/s-W, W*exp(W) = x^2/s*exp(C1/s) with s = sin(x)-1
   'dsolve(y(x)*cos(x)+2*x*exp(y(x))+(sin(x)+x^2*exp(y(x))-1)*d(y(x),x)=0,y(x))',
-  'Stop: dsolve: can only give the implicit solution -y(x)+x^2*exp(y(x))+sin(x)*y(x) = C1',
+  'C1/(-1+sin(x))-lambertw(x^2*exp(C1/(-1+sin(x)))/(-1+sin(x)))',
 ]);
 
 // homogeneous equations y' = F(y/x): y = v x gives the separable
@@ -544,22 +544,22 @@ run_test([
 run_test([
   // Riccati whose linear equation u'' + x u = 0 is Airy's
   'dsolve(d(y(x),x)-x-y(x)^2,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   // x and y both, nonlinear
   'dsolve(d(y(x),x,2)=x*y(x)*d(y(x),x),y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   // Bessel-like, not Euler-Cauchy
   'dsolve(x*d(y(x),x,2)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   'dsolve(x^2*d(y(x),x,2)+x^2*d(y(x),x)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 
   // not exact, not homogeneous
   'dsolve(y(x)+(2*x+y(x)^2*exp(y(x)))*d(y(x),x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
 ]);
 
 // the classes of tests/dsolve.ts keep their results

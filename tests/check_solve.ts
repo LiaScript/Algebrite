@@ -97,6 +97,14 @@ setup_test(() => {
     'x^4-5*x^2+4=0',
     'sqrt(x+1)=x-1',
     'abs(x-1)=2',
+    // through lambertw, with two, one or no real branch
+    '(1+x)*exp(-x)=1/3',
+    '(2*x-3)*2^(1-x)=-5',
+    '2^x=x+3',
+    'x+exp(x)=a',
+    '3*exp(2*x+1)=1-2*x',
+    '2*x+3*log(x)=5',
+    'log(2*x+1)=x/2',
   ].forEach((equation) => checkEquation(equation, 9.01));
 
   [

@@ -257,11 +257,12 @@ function asExp(k) {
         ? multiply_1.divide(s, c)
         : multiply_1.divide(defs_1.car(k) === symbol_1.symbol(defs_1.SINH) ? s : c, bignum_1.integer(2));
 }
-// Equations that need the Lambert W function, W(z)*exp(W(z)) = z:
-//   alpha*x*b^(beta*x+gamma) + c = 0   x = W(r*B/b^gamma)/B, r = -c/alpha,
-//                                      B = beta*log(b)
-//   alpha*x*log(x) + c = 0       x = exp(W(r))
-//   a*x^x + c = 0                x = exp(W(log(-c/a)))
+// Equations that need the Lambert W function, W(z)*exp(W(z)) = z. With L and
+// M linear in x:
+//   L*b^M + c = 0, b^M + L = 0      L*b^M = -c, L*b^(-M) = -1
+//   a*log(L) + M = 0                L*exp(M/a) = 1
+//   alpha*x*log(x) + c = 0          x = exp(W(-c/alpha))
+//   a*x^x + c = 0                   x = exp(W(log(-c/a)))
 // undefined for any other shape.
 function lambertForm(E, ks, kinds, x) {
     if (ks.length !== 1) {
@@ -272,39 +273,51 @@ function lambertForm(E, ks, kinds, x) {
     const Eu = subst_1.subst(E, k, u);
     const a = derivative_1.derivative(Eu, u);
     const c = eval_1.Eval(add_1.subtract(Eu, multiply_1.multiply(a, u)));
-    if (find_1.Find(a, u) || find_1.Find(c, u) || find_1.Find(c, x) || is_1.isZeroAtomOrTensor(a)) {
+    if (find_1.Find(a, u) || find_1.Find(c, u) || is_1.isZeroAtomOrTensor(a)) {
         return undefined;
     }
     // W0(z), and W-1(z) as well for -1/e < z < 0, where both are real
     const W = (z) => {
         const f = float_1.zzfloat(z);
-        const two = defs_1.isdouble(f) && f.d < 0 && f.d > -1 / Math.E;
+        const two = defs_1.isdouble(f) ? f.d < 0 && f.d > -1 / Math.E : assume_1.isNegative(z);
         return (two ? [call('lambertw', z, defs_1.Constants.negOne)] : []).concat([call('lambertw', z)]);
     };
-    if (defs_1.ispower(k) && misc_1.equal(defs_1.cadr(k), x) && misc_1.equal(defs_1.caddr(k), x)) {
-        return find_1.Find(a, x)
-            ? undefined
-            : W(call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c), a))).map((w) => misc_1.exponential(w));
-    }
-    const alpha = multiply_1.divide(a, x);
-    if (find_1.Find(alpha, x)) {
-        return undefined;
-    }
-    const r = multiply_1.divide(multiply_1.negate(c), alpha);
-    if (kinds[0] === 'log' && misc_1.equal(defs_1.cadr(k), x)) {
-        return W(r).map((w) => misc_1.exponential(w));
-    }
-    if (kinds[0] === 'exp') {
-        // b^(beta*x+gamma) = b^gamma * exp(B*x): x*exp(B*x) = r/b^gamma
-        const beta = derivative_1.derivative(defs_1.caddr(k), x);
-        const gamma = eval_1.Eval(add_1.subtract(defs_1.caddr(k), multiply_1.multiply(beta, x)));
-        if (find_1.Find(beta, x) || find_1.Find(gamma, x) || is_1.isZeroAtomOrTensor(beta)) {
+    // [alpha, delta] of p = alpha*x+delta, alpha not 0
+    const linear = (p) => {
+        const alpha = derivative_1.derivative(p, x);
+        const delta = eval_1.Eval(add_1.subtract(p, multiply_1.multiply(alpha, x)));
+        return find_1.Find(alpha, x) || find_1.Find(delta, x) || is_1.isZeroAtomOrTensor(alpha) ? undefined : [alpha, delta];
+    };
+    // L*b^M = r: t = x+delta/alpha has t*exp(B*t) = r/alpha*b^(-M(-delta/alpha))
+    const product = (L, b, M, r) => {
+        const [l, m] = [linear(L), linear(M)];
+        if (!l || !m) {
             return undefined;
         }
         // (E is the equation in here, YYE the number e)
-        const B = defs_1.cadr(k) === symbol_1.symbol(defs_1.YYE) ? beta : multiply_1.multiply(beta, call(defs_1.LOG, defs_1.cadr(k)));
-        const shifted = multiply_1.divide(r, power_1.power(defs_1.cadr(k), gamma));
-        return W(multiply_1.multiply(shifted, B)).map((w) => multiply_1.divide(w, B));
+        const B = b === symbol_1.symbol(defs_1.YYE) ? m[0] : multiply_1.multiply(m[0], call(defs_1.LOG, b));
+        const shift = multiply_1.divide(l[1], l[0]);
+        const rest = power_1.power(b, add_1.subtract(multiply_1.multiply(m[0], shift), m[1]));
+        return W(multiply_1.multiply(multiply_1.multiply(multiply_1.divide(r, l[0]), rest), B)).map((w) => add_1.subtract(multiply_1.divide(w, B), shift));
+    };
+    if (defs_1.ispower(k) && misc_1.equal(defs_1.cadr(k), x) && misc_1.equal(defs_1.caddr(k), x)) {
+        return find_1.Find(a, x) || find_1.Find(c, x)
+            ? undefined
+            : W(call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c), a))).map((w) => misc_1.exponential(w));
+    }
+    if (kinds[0] === 'exp') {
+        return find_1.Find(a, x)
+            ? find_1.Find(c, x) ? undefined : product(a, defs_1.cadr(k), defs_1.caddr(k), multiply_1.negate(c))
+            : product(c, defs_1.cadr(k), multiply_1.negate(defs_1.caddr(k)), multiply_1.negate(a));
+    }
+    if (kinds[0] === 'log') {
+        if (!find_1.Find(a, x)) {
+            return product(defs_1.cadr(k), symbol_1.symbol(defs_1.YYE), multiply_1.divide(c, a), defs_1.Constants.one);
+        }
+        const alpha = multiply_1.divide(a, x);
+        return !find_1.Find(alpha, x) && !find_1.Find(c, x) && misc_1.equal(defs_1.cadr(k), x)
+            ? W(multiply_1.divide(multiply_1.negate(c), alpha)).map((w) => misc_1.exponential(w))
+            : undefined;
     }
     return undefined;
 }
