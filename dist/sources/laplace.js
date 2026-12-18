@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const assume_1 = require("./assume");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
@@ -12,8 +13,13 @@ const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const expand_1 = require("./expand");
 const factorial_1 = require("./factorial");
+const gamma_1 = require("./gamma");
+const integral_1 = require("./integral");
+const integral_heuristic_1 = require("./integral_heuristic");
 const is_1 = require("./is");
+const limit_1 = require("./limit");
 const list_1 = require("./list");
+const log_1 = require("./log");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const power_1 = require("./power");
@@ -33,7 +39,9 @@ function Eval_invlaplace(p1) {
 exports.Eval_invlaplace = Eval_invlaplace;
 const call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));
 const factors = (p) => (defs_1.ismultiply(p) ? p.tail() : [p]);
+const terms = (p) => (defs_1.isadd(p) ? p.tail() : [p]);
 const product = (ps) => ps.reduce(multiply_1.multiply, defs_1.Constants.one);
+const sum = (ps) => ps.reduce(add_1.add, defs_1.Constants.zero);
 const isexp = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.POWER) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E);
 // u = a*x + c with a, c free of x, else null
 function linear(u, x) {
@@ -51,12 +59,16 @@ function laplace(f, t, s) {
         return multiply_1.divide(f, s);
     }
     if (defs_1.isadd(f)) {
-        return f.tail().reduce((acc, g) => add_1.add(acc, laplace(g, t, s)), defs_1.Constants.zero);
+        const results = f.tail().map((g) => laplace(g, t, s));
+        // 1/t and exp(-t)/t have no transform, their difference has one
+        const open = f.tail().filter((_, k) => failed(results[k]));
+        const group = open.length > 1 && open.every((g) => overPower(g, t)) ? divided(sum(open), t, s) : null;
+        return group ? add_1.add(sum(results.filter((F) => !failed(F))), group) : sum(results);
     }
     const constant = factors(f).filter((g) => !find_1.Find(g, t));
     const dep = factors(f).filter((g) => find_1.Find(g, t));
     const c = product(constant);
-    const result = dep.length === 1 ? single(dep[0], t, s) : productRule(dep, t, s);
+    const result = (dep.length === 1 && single(dep[0], t, s)) || productRule(dep, t, s) || rewritten(product(dep), t, s);
     return result === null
         ? is_1.isplusone(c)
             ? unevaluated
@@ -64,27 +76,151 @@ function laplace(f, t, s) {
         : multiply_1.multiply(c, result);
 }
 exports.laplace = laplace;
+const failed = (F) => find_1.Find(F, symbol_1.symbol(defs_1.LAPLACE));
+// [a, C] when g = C*exp(a*t), also for 2^(t+1)
+function exponent(g, t) {
+    const isPower = defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && !find_1.Find(defs_1.cadr(g), t) && !is_1.isZeroAtomOrTensor(defs_1.cadr(g));
+    const lin = isPower ? linear(defs_1.caddr(g), t) : null;
+    return lin && [multiply_1.multiply(lin[0], log_1.logarithm(defs_1.cadr(g))), power_1.power(defs_1.cadr(g), lin[1])];
+}
 // Products of t-dependent factors: shift theorem and multiplication by t^n.
 function productRule(dep, t, s) {
-    const e = dep.findIndex((g) => isexp(g) && linear(defs_1.caddr(g), t));
+    const others = (k) => product(dep.filter((_, i) => i !== k));
+    const e = dep.findIndex((g) => exponent(g, t));
     if (e >= 0) {
-        // L{exp(a t + c) g(t)} = exp(c) G(s - a)
-        const [a, c] = linear(defs_1.caddr(dep[e]), t);
-        const rest = product(dep.filter((_, i) => i !== e));
-        const G = laplace(rest, t, s);
-        return multiply_1.multiply(misc_1.exponential(c), eval_1.Eval(subst_1.subst(G, s, add_1.subtract(s, a))));
+        // L{C exp(a t) g(t)} = C G(s - a)
+        const [a, C] = exponent(dep[e], t);
+        return multiply_1.multiply(C, eval_1.Eval(subst_1.subst(laplace(others(e), t, s), s, add_1.subtract(s, a))));
     }
     const p = dep.findIndex((g) => tPower(g, t) > 0);
     if (p >= 0) {
         // L{t^n g(t)} = (-1)^n d^n/ds^n G(s)
         const n = tPower(dep[p], t);
-        let G = laplace(product(dep.filter((_, i) => i !== p)), t, s);
+        let G = laplace(others(p), t, s);
         for (let i = 0; i < n; i++) {
             G = multiply_1.negate(derivative_1.derivative(G, s));
         }
         return G;
     }
+    for (let k = 0; k < dep.length; k++) {
+        const F = impulse(dep[k], others(k), t, s) || jump(dep[k], others(k), t, s);
+        if (F && !failed(F)) {
+            return F;
+        }
+    }
     return null;
+}
+// t0 and the sign of a for u = a*t + c = a*(t - t0)
+function zeroOf(u, t) {
+    const lin = linear(u, t);
+    const sign = lin && test_1.cmp_values(lin[0], defs_1.Constants.zero);
+    return sign ? [multiply_1.negate(multiply_1.divide(lin[1], lin[0])), sign] : null;
+}
+const before0 = (t0) => test_1.cmp_values(t0, defs_1.Constants.zero) === -1;
+// L{dirac(a (t - t0)) g(t)} = exp(-t0 s) g(t0)/abs(a). A t0 of unknown sign
+// counts as a delay, t0 >= 0, here and in jump().
+function impulse(f, g, t, s) {
+    const zero = defs_1.car(f) === symbol_1.symbol(defs_1.DIRAC) ? zeroOf(defs_1.cadr(f), t) : null;
+    if (!zero) {
+        return null;
+    }
+    const [t0, sign] = zero;
+    if (before0(t0)) {
+        return defs_1.Constants.zero;
+    }
+    const a = multiply_1.multiply(bignum_1.integer(sign), derivative_1.derivative(defs_1.cadr(f), t));
+    try {
+        return multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s))), eval_1.Eval(subst_1.subst(g, t, t0))), a);
+    }
+    catch (e) {
+        return null; // a pole of g at t0
+    }
+}
+// sgn(u)^n g(t) and abs(u)^n g(t) = sgn(u)^n u^n g(t) for linear u with its
+// zero at t0. Even n: the sign is 1. Odd n: h(t) = sgn(a) u^n g(t) with the
+// other sign before t0, so L = 2 exp(-t0 s) L{h(t + t0)} - L{h}
+function jump(f, g, t, s) {
+    const [base, n] = defs_1.car(f) === symbol_1.symbol(defs_1.POWER) ? [defs_1.cadr(f), bignum_1.nativeInt(defs_1.caddr(f))] : [f, 1];
+    const isabs = defs_1.car(base) === symbol_1.symbol(defs_1.ABS);
+    const zero = n > 0 && (isabs || defs_1.car(base) === symbol_1.symbol(defs_1.SGN)) ? zeroOf(defs_1.cadr(base), t) : null;
+    if (!zero) {
+        return null;
+    }
+    const [t0, sign] = zero;
+    const h = isabs ? multiply_1.multiply(g, power_1.power(defs_1.cadr(base), bignum_1.integer(n))) : g;
+    const H = laplace(h, t, s);
+    if (n % 2 === 0) {
+        return H;
+    }
+    if (before0(t0)) {
+        return multiply_1.multiply(bignum_1.integer(sign), H);
+    }
+    const later = laplace(eval_1.Eval(subst_1.subst(h, t, add_1.add(t, t0))), t, s);
+    const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
+    return multiply_1.multiply(bignum_1.integer(sign), add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), shift), later), H));
+}
+// f in another form that has a transform, else null
+function rewritten(f, t, s) {
+    if (overPower(f, t)) {
+        return divided(f, t, s);
+    }
+    // sin(t)^2, sin(t)*cos(2*t): a sum of single ones
+    const trig = integral_heuristic_1.trigProductToSum(f, t);
+    let g = trig ? sum(trig.terms.map((p) => multiply_1.multiply(p, product(trig.others)))) : f;
+    // cosh(t)^2, sinh(t)*sin(t): through exp
+    if (misc_1.equal(g, f) && factors(f).length + (defs_1.car(f) === symbol_1.symbol(defs_1.POWER) ? 1 : 0) > 1) {
+        g = eval_1.Eval(withExp(f));
+    }
+    if (misc_1.equal(g, f)) {
+        return null;
+    }
+    const F = laplace(g, t, s);
+    return failed(F) ? null : F;
+}
+function withExp(p) {
+    if (!defs_1.iscons(p)) {
+        return p;
+    }
+    const sign = defs_1.car(p) === symbol_1.symbol(defs_1.COSH) ? 1 : defs_1.car(p) === symbol_1.symbol(defs_1.SINH) ? -1 : 0;
+    if (sign) {
+        const [plus, minus] = [misc_1.exponential(defs_1.cadr(p)), misc_1.exponential(multiply_1.negate(defs_1.cadr(p)))];
+        return multiply_1.divide(add_1.add(plus, multiply_1.multiply(bignum_1.integer(sign), minus)), bignum_1.integer(2));
+    }
+    return list_1.makeList(...[...p].map(withExp));
+}
+// g has a factor 1/t^n
+const overPower = (g, t) => factors(g).some((p) => defs_1.car(p) === symbol_1.symbol(defs_1.POWER) && defs_1.cadr(p) === t && bignum_1.nativeInt(defs_1.caddr(p)) < 0);
+// L{h(t)/t} = integral of L{h} from s to infinity, if h(0) = 0
+function divided(f, t, s) {
+    try {
+        const h = multiply_1.multiply(t, f);
+        if (!is_1.isZeroAtomOrTensor(limit_1.limit(h, t, defs_1.Constants.zero, [1]))) {
+            return null;
+        }
+        const H = laplace(h, t, s);
+        if (failed(H)) {
+            return null;
+        }
+        // apart: one log per pole, with the pole itself as zero of its argument
+        const G = sum(terms(expand_1.apart(H, s)).map((p) => integral_1.integral(p, s)));
+        const end = limit_1.limit(G, s, symbol_1.symbol(defs_1.INF));
+        return find_1.Find(end, symbol_1.symbol(defs_1.INF)) ? null : add_1.subtract(end, withoutAbs(G, s));
+    }
+    catch (e) {
+        return null; // a limit or an integral that is not found
+    }
+}
+// log(abs(u)) -> log(u): s is right of every pole, and the result has to hold
+// for complex s, too
+function withoutAbs(p, s) {
+    if (!defs_1.iscons(p)) {
+        return p;
+    }
+    const lin = defs_1.car(p) === symbol_1.symbol(defs_1.ABS) ? linear(defs_1.cadr(p), s) : null;
+    if (lin) {
+        return multiply_1.multiply(bignum_1.integer(test_1.cmp_values(lin[0], defs_1.Constants.zero) || 1), defs_1.cadr(p));
+    }
+    return eval_1.Eval(list_1.makeList(...[...p].map((q) => withoutAbs(q, s))));
 }
 // n for t or t^n (n a positive integer), else 0
 function tPower(g, t) {
@@ -107,19 +243,34 @@ function single(g, t, s) {
         const inner = defs_1.cadr(g);
         return add_1.subtract(multiply_1.multiply(s, laplace(inner, t, s)), initialValue(inner, t));
     }
-    const arg = isexp(g) ? defs_1.caddr(g) : defs_1.cadr(g);
-    const lin = linear(arg, t);
+    const f = defs_1.car(g);
+    if (f === symbol_1.symbol(defs_1.POWER)) {
+        return powerOfT(defs_1.cadr(g), defs_1.caddr(g), t, s) || bellCurve(g, t, s);
+    }
+    const positive = (p) => test_1.cmp_values(p, defs_1.Constants.zero) === 1;
+    const special = f === symbol_1.symbol(defs_1.BESSELJ) ? defs_1.caddr(g) : defs_1.cadr(g);
+    const lin = linear(special, t);
     if (lin === null) {
         return null;
     }
-    let [a, c] = lin;
-    const f = defs_1.car(g);
-    if (f === symbol_1.symbol(defs_1.DIRAC) && test_1.cmp_values(a, defs_1.Constants.zero) === -1) {
-        // dirac is even: dirac(-t + 3) = dirac(t - 3)
-        [a, c] = [multiply_1.negate(a), multiply_1.negate(c)];
-    }
-    if (isexp(g)) {
-        return multiply_1.divide(misc_1.exponential(c), add_1.subtract(s, a));
+    const [a, c] = lin;
+    if (is_1.isZeroAtomOrTensor(c) && positive(a)) {
+        if (f === symbol_1.symbol(defs_1.LOG)) {
+            // digamma(1) is -0.5772..., minus Euler's constant
+            const euler = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol('digamma'), defs_1.Constants.one));
+            return multiply_1.divide(add_1.add(euler, add_1.subtract(log_1.logarithm(a), log_1.logarithm(s))), s);
+        }
+        if (f === symbol_1.symbol(defs_1.ERF)) {
+            return multiply_1.divide(gaussErfc(multiply_1.divide(s, multiply_1.multiply(bignum_1.integer(2), a))), s);
+        }
+        if (f === symbol_1.symbol(defs_1.ERFC)) {
+            return multiply_1.divide(add_1.subtract(defs_1.Constants.one, gaussErfc(multiply_1.divide(s, multiply_1.multiply(bignum_1.integer(2), a)))), s);
+        }
+        const n = f === symbol_1.symbol(defs_1.BESSELJ) ? bignum_1.nativeInt(defs_1.cadr(g)) : NaN;
+        if (n >= 0) {
+            const root = power_1.power(add_1.add(power_1.power(s, bignum_1.integer(2)), power_1.power(a, bignum_1.integer(2))), bignum_1.rational(1, 2));
+            return multiply_1.divide(power_1.power(multiply_1.divide(add_1.subtract(root, s), a), bignum_1.integer(n)), root);
+        }
     }
     // sin/cos(a t + c) = sin/cos(a t) cos(c) +/- cos/sin(a t) sin(c)
     const trig = (sq, x, y) => multiply_1.divide(add_1.add(multiply_1.multiply(a, x), multiply_1.multiply(s, y)), sq);
@@ -137,20 +288,39 @@ function single(g, t, s) {
     if (f === symbol_1.symbol(defs_1.COSH)) {
         return trig(hyp, call(defs_1.SINH, c), call(defs_1.COSH, c));
     }
-    // sgn(a t + c) = sgn(t - t0) for a > 0, t0 = -c/a >= 0:
-    // L = (2 exp(-t0 s) - 1)/s, so heaviside(t - t0) -> exp(-t0 s)/s
-    // dirac(a t + c) = dirac(t - t0)/a -> exp(-t0 s)/a
-    if (f === symbol_1.symbol(defs_1.SGN) || f === symbol_1.symbol(defs_1.DIRAC)) {
-        const t0 = multiply_1.negate(multiply_1.divide(c, a));
-        if (test_1.cmp_values(a, defs_1.Constants.zero) !== 1 || test_1.cmp_values(t0, defs_1.Constants.zero) === -1) {
-            return null;
-        }
-        const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
-        return f === symbol_1.symbol(defs_1.SGN)
-            ? multiply_1.divide(add_1.subtract(multiply_1.multiply(bignum_1.integer(2), shift), defs_1.Constants.one), s)
-            : multiply_1.divide(shift, a);
-    }
     return null;
+}
+// exp(x^2)*erfc(x)
+const gaussErfc = (x) => multiply_1.multiply(misc_1.exponential(multiply_1.multiply(x, x)), call(defs_1.ERFC, x));
+// (b t)^p -> b^p Gamma(p+1)/s^(p+1) for b > 0 and p > -1
+function powerOfT(base, p, t, s) {
+    const lin = find_1.Find(p, t) ? null : linear(base, t);
+    if (!lin ||
+        !is_1.isZeroAtomOrTensor(lin[1]) ||
+        test_1.cmp_values(lin[0], defs_1.Constants.zero) !== 1 ||
+        test_1.cmp_values(p, bignum_1.integer(-1)) !== 1) {
+        return null;
+    }
+    const q = add_1.add(p, defs_1.Constants.one);
+    const c = assume_1.isInteger(p) === true ? factorial_1.factorial(p) : gamma_1.gamma(q);
+    return multiply_1.multiply(power_1.power(lin[0], p), multiply_1.divide(c, power_1.power(s, q)));
+}
+// exp(-a t^2 + b t + c), a > 0: with x = (s - b)/(2 sqrt(a)) it is
+// exp(c) sqrt(pi)/(2 sqrt(a)) exp(x^2) erfc(x)
+function bellCurve(g, t, s) {
+    if (!isexp(g)) {
+        return null;
+    }
+    const u = defs_1.caddr(g);
+    const du = derivative_1.derivative(u, t);
+    const lin = linear(du, t);
+    if (!lin || test_1.cmp_values(lin[0], defs_1.Constants.zero) !== -1) {
+        return null;
+    }
+    const r = power_1.power(multiply_1.multiply(bignum_1.integer(-2), lin[0]), bignum_1.rational(1, 2)); // 2 sqrt(a)
+    const c = misc_1.exponential(eval_1.Eval(subst_1.subst(u, t, defs_1.Constants.zero)));
+    const bell = multiply_1.divide(power_1.power(symbol_1.symbol(defs_1.PI), bignum_1.rational(1, 2)), r);
+    return multiply_1.multiply(multiply_1.multiply(c, bell), gaussErfc(multiply_1.divide(add_1.subtract(s, lin[1]), r)));
 }
 // g(0); a derivative becomes y'(0)
 function initialValue(g, t) {
@@ -191,6 +361,10 @@ function invterm(G, s, t) {
         return invlaplace(G, s, t);
     }
     const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.INVLAPLACE), G, s, t);
+    const fractional = fractionalPower(G, s, t);
+    if (fractional) {
+        return fractional;
+    }
     // the s-dependent factor with a negative integer exponent is the
     // denominator base^n; power() is avoided, it would expand (s+1)^3
     const isden = (g) => defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(g)) < 0 && find_1.Find(g, s);
@@ -238,6 +412,22 @@ function invterm(G, s, t) {
     const hyperbolic = sign === -1;
     const [p, q] = quadratic(n, hyperbolic ? multiply_1.negate(w2) : w2, hyperbolic, t);
     return multiply_1.multiply(eht, add_1.add(multiply_1.multiply(A, p), multiply_1.multiply(B, q)));
+}
+// c (b s + d)^(-p) -> c b^(-p) t^(p-1) exp(-d/b t)/Gamma(p), p > 0 no integer
+function fractionalPower(G, s, t) {
+    const dep = factors(G).filter((g) => find_1.Find(g, s));
+    const [base, e] = [defs_1.cadr(dep[0]), defs_1.caddr(dep[0])];
+    if (dep.length !== 1 || defs_1.car(dep[0]) !== symbol_1.symbol(defs_1.POWER) || find_1.Find(e, s) || !isNaN(bignum_1.nativeInt(e))) {
+        return null;
+    }
+    const lin = linear(base, s);
+    if (!lin || test_1.cmp_values(lin[0], defs_1.Constants.zero) !== 1 || test_1.cmp_values(e, defs_1.Constants.zero) !== -1) {
+        return null;
+    }
+    const p = multiply_1.negate(e);
+    const c = multiply_1.multiply(multiply_1.divide(G, dep[0]), power_1.power(lin[0], e));
+    const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(multiply_1.divide(lin[1], lin[0]), t)));
+    return multiply_1.divide(multiply_1.multiply(multiply_1.multiply(c, power_1.power(t, add_1.subtract(p, defs_1.Constants.one))), shift), gamma_1.gamma(p));
 }
 // Inverses of u/(u^2 + c)^n and 1/(u^2 + c)^n (u^2 - c when hyperbolic).
 // n = 1 is the table; since d/dc (u^2 + c)^-n = -n (u^2 + c)^-(n+1),

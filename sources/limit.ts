@@ -739,7 +739,8 @@ function invert(F: U, X: U, A: U, sides: number[]): U | undefined {
   }
 }
 
-// the sum of the limits of the expanded terms, when each one exists
+// the sum of the limits of the expanded terms, when each one exists; terms
+// that give inf - inf are taken together, apart from the finite ones
 function termwise(F: U, X: U, A: U, sides: number[]): U | undefined {
   const expanded = yyexpand(F);
   if (!isadd(expanded)) {
@@ -749,7 +750,12 @@ function termwise(F: U, X: U, A: U, sides: number[]): U | undefined {
     const parts = expanded.tail().map((t) => limit(t, X, A, sides));
     const infinite = parts.filter(isInfinite);
     if (infinite.some((p) => !equal(p, infinite[0]))) {
-      return undefined; // inf - inf
+      const rest = expanded.tail().filter((_: U, k: number) => isInfinite(parts[k]));
+      if (rest.length === parts.length) {
+        return undefined; // inf - inf
+      }
+      const finite = parts.filter((p) => !isInfinite(p)).reduce(add, Constants.zero);
+      return add(finite, limit(rest.reduce(add, Constants.zero), X, A, sides));
     }
     return infinite.length > 0 ? infinite[0] : parts.reduce(add, Constants.zero);
   } catch (e) {

@@ -11256,6 +11256,1433 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/asymptotic.js
+  var require_asymptotic = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/asymptotic.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.growsFast = exports.asymptoticLimit = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var log_1 = require_log();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var simplify_1 = require_simplify();
+      var EPS = 1e-9;
+      var compare = (p, q) => Math.abs(p[0] - q[0]) > EPS ? p[0] - q[0] : Math.abs(p[1] - q[1]) > EPS ? p[1] - q[1] : 0;
+      var plus = (p, q) => [p[0] + q[0], p[1] + q[1]];
+      var larger = (p, q) => !p ? q : !q ? p : compare(p, q) > 0 ? p : q;
+      var MAX_TERMS = 40;
+      var ORDERS = 6;
+      var isZero = (c) => {
+        if (is_1.isZeroAtomOrTensor(c)) {
+          return true;
+        }
+        return !assume_1.hasSymbol(c) && !(Math.abs(toNumber(c)) > 1e-6) && assume_1.constantSign(c) === 0;
+      };
+      function collect(terms, err) {
+        const groups = [];
+        for (const t of terms) {
+          const g = groups.find((h) => compare(h.o, t.o) === 0);
+          if (g) {
+            g.c = add_1.add(g.c, t.c);
+          } else {
+            groups.push(Object.assign({}, t));
+          }
+        }
+        let result = groups.filter((t) => !err || compare(t.o, err) > 0).map((t) => ({ c: simplify_1.simplify(t.c), o: t.o })).filter((t) => !is_1.isZeroAtomOrTensor(t.c)).sort((p, q) => compare(q.o, p.o));
+        while (result.length > 0 && isZero(result[0].c)) {
+          result.shift();
+        }
+        if (result.length > MAX_TERMS) {
+          err = larger(err, result[MAX_TERMS].o);
+          result = result.slice(0, MAX_TERMS);
+        }
+        return { terms: result, err };
+      }
+      var constant = (c) => collect([{ c, o: [0, 0] }]);
+      var sum = (p, q) => collect([...p.terms, ...q.terms], larger(p.err, q.err));
+      var scale = (p, c) => ({
+        terms: p.terms.map((t) => ({ c: multiply_1.multiply(t.c, c), o: t.o })),
+        err: p.err
+      });
+      function product(p, q) {
+        run_1.check_esc_flag();
+        const top = (s) => s.terms.length ? s.terms[0].o : s.err;
+        const error = (s, t) => s.err && top(t) && plus(s.err, top(t));
+        const terms = [];
+        p.terms.forEach((s) => q.terms.forEach((t) => terms.push({ c: multiply_1.multiply(s.c, t.c), o: plus(s.o, t.o) })));
+        return collect(terms, larger(error(p, q), error(q, p)));
+      }
+      function split(p) {
+        if (p.terms.length === 0) {
+          return void 0;
+        }
+        const T = p.terms[0];
+        const inverse = { terms: [{ c: multiply_1.divide(defs_1.Constants.one, T.c), o: [-T.o[0], -T.o[1]] }] };
+        return { T, u: product({ terms: p.terms.slice(1), err: p.err }, inverse) };
+      }
+      function powerSeries(u, a) {
+        var _a;
+        let result = constant(a(0));
+        if (u.terms.length === 0 && !u.err) {
+          return result;
+        }
+        let un = constant(defs_1.Constants.one);
+        for (let n = 1; n < ORDERS; n++) {
+          un = product(un, u);
+          result = sum(result, scale(un, a(n)));
+        }
+        const rest = product(un, u);
+        return sum(result, { terms: [], err: larger((_a = rest.terms[0]) === null || _a === void 0 ? void 0 : _a.o, rest.err) });
+      }
+      function powerOf(p, r) {
+        const s = split(p);
+        const e = toNumber(r);
+        if (!s || isNaN(e) || !is_1.isinteger(r) && assume_1.isPositive(s.T.c) !== true) {
+          return void 0;
+        }
+        const T = { c: power_1.power(s.T.c, r), o: [s.T.o[0] * e, s.T.o[1] * e] };
+        const binomials = [defs_1.Constants.one];
+        for (let n = 1; n < ORDERS; n++) {
+          binomials.push(multiply_1.divide(multiply_1.multiply(binomials[n - 1], add_1.add(r, bignum_1.integer(1 - n))), bignum_1.integer(n)));
+        }
+        return product({ terms: [T] }, powerSeries(s.u, (n) => binomials[n]));
+      }
+      function logOfSeries(p) {
+        const s = split(p);
+        if (!s || Math.abs(s.T.o[1]) > EPS) {
+          return void 0;
+        }
+        return sum(collect([
+          { c: log_1.logarithm(abs_1.abs(s.T.c)), o: [0, 0] },
+          { c: toRational(s.T.o[0]), o: [0, 1] }
+        ]), powerSeries(s.u, (n) => n ? bignum_1.rational(n % 2 ? 1 : -1, n) : defs_1.Constants.zero));
+      }
+      function toRational(x) {
+        for (let q = 1; q <= 60; q++) {
+          if (Math.abs(x * q - Math.round(x * q)) < EPS * q) {
+            return multiply_1.divide(bignum_1.integer(Math.round(x * q)), bignum_1.integer(q));
+          }
+        }
+        return run_1.stop("limit: exponent");
+      }
+      var toNumber = (p) => {
+        const v = float_1.zzfloat(p);
+        return defs_1.isdouble(v) ? v.d : NaN;
+      };
+      var isFn = (p, name) => defs_1.iscons(p) && defs_1.car(p) === symbol_1.usr_symbol(name);
+      function valueOf(p, X) {
+        if (!find_1.Find(p, X)) {
+          return constant(p);
+        }
+        if (p === X) {
+          return { terms: [{ c: defs_1.Constants.one, o: [1, 0] }] };
+        }
+        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
+          const parts = p.tail().map((q) => valueOf(q, X));
+          return parts.every((s) => s) ? parts.reduce(defs_1.isadd(p) ? sum : product) : defs_1.ismultiply(p) ? expOfLog(p, X) : void 0;
+        }
+        if (defs_1.ispower(p)) {
+          const s = find_1.Find(defs_1.caddr(p), X) ? void 0 : valueOf(defs_1.cadr(p), X);
+          return s && powerOf(s, defs_1.caddr(p)) || expOfLog(p, X);
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG)) {
+          const g = logOf(defs_1.cadr(p), X);
+          return g && g.sign === 1 ? g.log : void 0;
+        }
+        if (isFn(p, "harmonic")) {
+          const digamma = (q) => list_1.makeList(symbol_1.usr_symbol("digamma"), q);
+          return valueOf(add_1.subtract(digamma(add_1.add(defs_1.cadr(p), defs_1.Constants.one)), digamma(defs_1.Constants.one)), X);
+        }
+        if (isFn(p, "digamma")) {
+          const g = valueOf(defs_1.cadr(p), X);
+          const L = g && growsToInfinity(g) && logOfSeries(g);
+          const inverse = g && powerOf(g, defs_1.Constants.negOne);
+          if (!L || !inverse) {
+            return void 0;
+          }
+          const square = product(inverse, inverse);
+          const rest = product(square, square);
+          return [
+            scale(inverse, bignum_1.rational(-1, 2)),
+            scale(square, bignum_1.rational(-1, 12)),
+            { terms: [], err: rest.terms[0].o }
+          ].reduce(sum, L);
+        }
+        return void 0;
+      }
+      function expOfLog(p, X) {
+        const g = logOf(p, X);
+        if (!g || !g.sign) {
+          return void 0;
+        }
+        const front = { c: bignum_1.integer(g.sign), o: [0, 0] };
+        const small = [];
+        for (const t of g.log.terms) {
+          const order = compare(t.o, [0, 0]);
+          if (order < 0) {
+            small.push(t);
+          } else if (order === 0) {
+            front.c = multiply_1.multiply(front.c, expOfSum(t.c));
+          } else if (compare(t.o, [0, 1]) === 0 && defs_1.isNumericAtom(t.c)) {
+            front.o = [toNumber(t.c), 0];
+          } else {
+            return void 0;
+          }
+        }
+        if (g.log.err && compare(g.log.err, [0, 0]) >= 0) {
+          return void 0;
+        }
+        let factorial = defs_1.Constants.one;
+        const exp = powerSeries({ terms: small, err: g.log.err }, (n) => {
+          factorial = n ? multiply_1.multiply(factorial, bignum_1.integer(n)) : factorial;
+          return multiply_1.divide(defs_1.Constants.one, factorial);
+        });
+        return product({ terms: [front] }, exp);
+      }
+      function expOfSum(c) {
+        const p = misc_1.yyexpand(c);
+        return (defs_1.isadd(p) ? p.tail() : [p]).map(misc_1.exponential).reduce(multiply_1.multiply);
+      }
+      var growsToInfinity = (g) => g.terms.length > 0 && compare(g.terms[0].o, [0, 0]) > 0 && assume_1.isPositive(g.terms[0].c) === true;
+      function logOf(p, X) {
+        var _a;
+        if (!find_1.Find(p, X)) {
+          const sign = assume_1.isPositive(p) === true ? 1 : assume_1.isNegative(p) === true ? -1 : 0;
+          return is_1.isZeroAtomOrTensor(p) ? void 0 : { log: constant(log_1.logarithm(abs_1.abs(p))), sign };
+        }
+        if (defs_1.ismultiply(p)) {
+          let result = { log: { terms: [] }, sign: 1 };
+          for (const q of p.tail()) {
+            const s = logOf(q, X);
+            if (!s) {
+              return void 0;
+            }
+            result = {
+              log: sum(result.log, s.log),
+              sign: result.sign * s.sign,
+              alternating: result.alternating || s.alternating
+            };
+          }
+          return result;
+        }
+        if (defs_1.isfactorial(p) || isFn(p, "gamma") || isFn(p, "Gamma")) {
+          return stirling(p, X);
+        }
+        if (defs_1.ispower(p)) {
+          const [b, e] = [defs_1.cadr(p), defs_1.caddr(p)];
+          const g = logOf(b, X);
+          const exponent = valueOf(e, X);
+          if (!g || !exponent) {
+            return void 0;
+          }
+          const log = product(exponent, g.log);
+          if (g.sign === 1) {
+            return { log, sign: 1 };
+          }
+          const n = is_1.isinteger(e) ? toNumber(e) : NaN;
+          return isNaN(n) ? { log, sign: 0, alternating: g.sign < 0 && find_1.Find(e, X) ? p : g.alternating } : { log, sign: n % 2 === 0 ? 1 : g.sign, alternating: n % 2 === 0 ? void 0 : g.alternating };
+        }
+        const value = valueOf(p, X);
+        if (value) {
+          const log = logOfSeries(value);
+          const c = (_a = value.terms[0]) === null || _a === void 0 ? void 0 : _a.c;
+          return log && { log, sign: assume_1.isPositive(c) === true ? 1 : assume_1.isNegative(c) === true ? -1 : 0 };
+        }
+        if (defs_1.isadd(p)) {
+          const terms = p.tail();
+          const logs = terms.map((q) => logOf(q, X));
+          const i = logs.every((g) => g) ? logs.findIndex((g) => logs.every((h) => {
+            const d = h === g ? void 0 : sum(g.log, scale(h.log, defs_1.Constants.negOne));
+            return !d || growsToInfinity(d) && d.terms[0].o[0] > EPS;
+          })) : -1;
+          return i < 0 ? void 0 : Object.assign(Object.assign({}, logs[i]), { main: terms[i] });
+        }
+        return void 0;
+      }
+      function stirling(p, X) {
+        const g = valueOf(defs_1.cadr(p), X);
+        if (!g || !growsToInfinity(g)) {
+          return void 0;
+        }
+        const L = logOfSeries(g);
+        const inverse = powerOf(g, defs_1.Constants.negOne);
+        if (!L || !inverse) {
+          return void 0;
+        }
+        const cube = product(inverse, product(inverse, inverse));
+        const rest = product(cube, product(inverse, inverse));
+        const front = sum(g, constant(bignum_1.rational(defs_1.isfactorial(p) ? 1 : -1, 2)));
+        const log = [
+          scale(g, defs_1.Constants.negOne),
+          constant(multiply_1.divide(log_1.logarithm(multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI))), bignum_1.integer(2))),
+          scale(inverse, bignum_1.rational(1, 12)),
+          scale(cube, bignum_1.rational(-1, 360)),
+          { terms: [], err: rest.terms[0].o }
+        ].reduce(sum, product(front, L));
+        return { log, sign: 1 };
+      }
+      function limitOf(s) {
+        const zero = [0, 0];
+        const T = s.terms[0];
+        if (!T || compare(T.o, zero) < 0) {
+          return !s.err || compare(s.err, zero) < 0 ? defs_1.Constants.zero : void 0;
+        }
+        if (compare(T.o, zero) === 0) {
+          return !s.err || compare(s.err, zero) < 0 ? T.c : void 0;
+        }
+        const sign = assume_1.isPositive(T.c) === true ? 1 : assume_1.isNegative(T.c) === true ? -1 : 0;
+        if (!sign) {
+          run_1.stop(`limit: the result depends on the sign of ${T.c}, use assume`);
+        }
+        return multiply_1.multiply(bignum_1.integer(sign), symbol_1.symbol(defs_1.INF));
+      }
+      function asymptoticLimit(F, X) {
+        const constants = defs_1.ismultiply(F) ? F.tail().filter((p) => !find_1.Find(p, X)) : [];
+        if (constants.length > 0) {
+          const c = constants.reduce(multiply_1.multiply);
+          const r = asymptoticLimit(multiply_1.divide(F, c), X);
+          return r === void 0 || is_1.isZeroAtomOrTensor(r) ? r : !find_1.Find(r, symbol_1.symbol(defs_1.INF)) ? multiply_1.multiply(c, r) : assume_1.isPositive(c) === true ? r : assume_1.isNegative(c) === true ? multiply_1.negate(r) : run_1.stop(`limit: the result depends on the sign of ${c}, use assume`);
+        }
+        const value = valueOf(F, X);
+        if (value) {
+          return limitOf(value);
+        }
+        const g = logOf(F, X);
+        if (!g) {
+          return void 0;
+        }
+        const L = limitOf(g.log);
+        if (L === void 0) {
+          return void 0;
+        }
+        if (g.main && L === symbol_1.symbol(defs_1.INF)) {
+          return asymptoticLimit(g.main, X);
+        }
+        if (equalsMinusInf(L)) {
+          return defs_1.Constants.zero;
+        }
+        if (g.alternating) {
+          run_1.stop(`limit: the limit does not exist: ${g.alternating} keeps changing its sign`);
+        }
+        return g.sign ? multiply_1.multiply(bignum_1.integer(g.sign), L === symbol_1.symbol(defs_1.INF) ? L : expOfSum(L)) : void 0;
+      }
+      exports.asymptoticLimit = asymptoticLimit;
+      var equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
+      function growsFast(p, X) {
+        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic"].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
+      }
+      exports.growsFast = growsFast;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/limit.js
+  var require_limit = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var assume_1 = require_assume();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var asymptotic_1 = require_asymptotic();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var condense_1 = require_condense();
+      var cos_1 = require_cos();
+      var sin_1 = require_sin();
+      var degree_1 = require_degree();
+      var eval_1 = require_eval();
+      var derivative_1 = require_derivative();
+      var denominator_1 = require_denominator();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var add_1 = require_add();
+      var at_1 = require_at();
+      var lcm_1 = require_lcm();
+      var factorial_1 = require_factorial();
+      var log_1 = require_log();
+      var piecewise_1 = require_piecewise();
+      var power_1 = require_power();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var infinity_1 = require_infinity();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var rationalize_1 = require_rationalize();
+      var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
+      var MAX_LHOPITAL_ITERATIONS = 5;
+      var INDETERMINATE = Symbol("indeterminate");
+      function tryEvalAt(expr, X, A) {
+        try {
+          const r = evalWatchingPoles(subst_1.subst(expr, X, A));
+          return zeroPowerExponent(r) ? INDETERMINATE : r;
+        } catch (e) {
+          return INDETERMINATE;
+        }
+      }
+      function zeroPowerExponent(p) {
+        if (!defs_1.iscons(p)) {
+          return void 0;
+        }
+        if (defs_1.ispower(p) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
+          return defs_1.caddr(p);
+        }
+        for (const q of p.tail()) {
+          const g = zeroPowerExponent(q);
+          if (g) {
+            return g;
+          }
+        }
+        return void 0;
+      }
+      exports.zeroPowerExponent = zeroPowerExponent;
+      function hasPole(p) {
+        if (!defs_1.iscons(p)) {
+          return false;
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
+          return true;
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.ARCTANH) && (is_1.isplusone(defs_1.cadr(p)) || is_1.isminusone(defs_1.cadr(p)))) {
+          return true;
+        }
+        return p.tail().some(hasPole);
+      }
+      function evalWatchingPoles(p) {
+        const arithmetic = defs_1.isadd(p) || defs_1.ismultiply(p) || defs_1.ispower(p);
+        if (!defs_1.iscons(p) || !arithmetic || !(find_1.Find(p, symbol_1.symbol(defs_1.LOG)) || find_1.Find(p, symbol_1.symbol(defs_1.ARCTANH)))) {
+          return eval_1.Eval(p);
+        }
+        const args = p.tail().map(evalWatchingPoles);
+        const polar = args.filter(hasPole);
+        const plainPower = defs_1.ispower(p) && !hasPole(args[1]) && defs_1.isNumericAtom(args[1]) && !is_1.isZeroAtomOrTensor(args[1]);
+        if (polar.length > 1 || defs_1.ispower(p) && polar.length > 0 && !plainPower) {
+          run_1.stop("limit: poles meet");
+        }
+        return eval_1.Eval(list_1.makeList(defs_1.car(p), ...args));
+      }
+      function isInfiniteAtPole(p) {
+        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
+          return p.tail().some(isInfiniteAtPole);
+        }
+        if (defs_1.ispower(p)) {
+          return is_1.ispositivenumber(defs_1.caddr(p)) && isInfiniteAtPole(defs_1.cadr(p));
+        }
+        return defs_1.iscons(p) && hasPole(p) && !p.tail().some(hasPole);
+      }
+      function Eval_limit(p1) {
+        misc_1.checkArgCount(p1, 3, 4);
+        const A = eval_1.Eval(defs_1.cadddr(p1));
+        let sides = [-1, 1];
+        const side = defs_1.caddddr(p1);
+        const sideName = defs_1.issymbol(side) ? side.printname : "";
+        if (sideName === "left" || sideName === "right") {
+          sides = [sideName === "left" ? -1 : 1];
+        } else if (side !== symbol_1.symbol(defs_1.NIL)) {
+          const direction = eval_1.Eval(side);
+          if (!defs_1.isNumericAtom(direction) || is_1.isZeroAtomOrTensor(direction)) {
+            run_1.stop("limit: 4th argument must be left, right or a positive or negative number");
+          }
+          sides = [is_1.isnegativenumber(direction) ? -1 : 1];
+        }
+        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
+      }
+      exports.Eval_limit = Eval_limit;
+      var VANISHING_DENOMINATOR = "limit: denominator vanishes while numerator does not \u2014 limit is infinite or does not exist";
+      var depth = 0;
+      var memo = new Map();
+      function limit(F, X, A, sides = [-1, 1]) {
+        if (depth > 20) {
+          run_1.stop("limit: nested too deeply");
+        }
+        const context = [JSON.stringify(assume_1.facts(X)), inverting, probing, lhopitalOnceRunning];
+        const key = [F, X, A, sides, ...context].join("|");
+        const known = memo.get(key);
+        if (known instanceof Error) {
+          throw known;
+        }
+        if (known !== void 0) {
+          return known;
+        }
+        depth++;
+        try {
+          const result = limitGuarded(F, X, A, sides);
+          memo.set(key, result);
+          return result;
+        } catch (e) {
+          memo.set(key, e);
+          throw e;
+        } finally {
+          if (--depth === 0) {
+            memo.clear();
+          }
+        }
+      }
+      exports.limit = limit;
+      function limitGuarded(F, X, A, sides) {
+        if (isInfinite(A) && piecewise_1.hasPiecewise(F)) {
+          let oscillates = false;
+          const Fs = piecewise_1.resolvePiecewiseAll(F, (c) => eventually(c, X, A, () => oscillates = true));
+          if (Fs === void 0) {
+            const G = piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
+            F = G === void 0 ? F : eval_1.Eval(G);
+          } else if (Fs.length === 1) {
+            F = eval_1.Eval(Fs[0]);
+          } else if (Fs.length > 1) {
+            const Ls = Fs.map((G) => limit(eval_1.Eval(G), X, A, sides));
+            if (Ls.every((L) => misc_1.equal(L, Ls[0]))) {
+              return Ls[0];
+            }
+            run_1.stop(oscillates ? "limit: the limit does not exist: piecewise keeps switching between branches with different limits" : "limit: could not decide which branch of piecewise holds for large values");
+          }
+        }
+        F = unboundFloors(F, X, A, sides);
+        if (A === symbol_1.symbol(defs_1.INF) && asymptotic_1.growsFast(F, X)) {
+          const r = asymptotic_1.asymptoticLimit(F, X);
+          if (r !== void 0) {
+            return r;
+          }
+        }
+        if (["Ei", "Ci"].some((f) => find_1.Find(F, symbol_1.usr_symbol(f)))) {
+          const G = regularizePoles(F, X, A);
+          if (G !== F) {
+            return limit(G, X, A, sides);
+          }
+        }
+        const viaExp = powerLimit(F, X, A, sides);
+        if (viaExp !== void 0) {
+          return viaExp;
+        }
+        try {
+          return limitCore(F, X, A, sides);
+        } catch (e) {
+          const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
+          const r = growthLimit(F, X, A) || polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || collectLog(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
+          if (r !== void 0) {
+            return r;
+          }
+          const wave = oscillating(F, X, A, sides);
+          if (wave !== void 0) {
+            run_1.stop(`limit: the limit does not exist: ${wave} oscillates`);
+          }
+          if (sides.length === 2) {
+            let each;
+            try {
+              each = sides.map((side) => limit(F, X, A, [side]));
+            } catch (e2) {
+              throw e;
+            }
+            if (!misc_1.equal(each[0], each[1])) {
+              run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
+            }
+            return each[0];
+          }
+          throw e;
+        }
+      }
+      function oscillating(F, X, A, sides) {
+        const limitOf = (f, side) => {
+          try {
+            return limit(f, X, A, [side]);
+          } catch (e) {
+            return void 0;
+          }
+        };
+        const onSide = (f, side) => {
+          if (defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f))) {
+            return onSide(defs_1.cadr(f), side);
+          }
+          const toInfinity = (g) => {
+            const L2 = find_1.Find(g, X) && !hasJump(g, X) && limitOf(g, side);
+            return !!L2 && isInfinite(L2);
+          };
+          if (defs_1.car(f) === symbol_1.symbol(defs_1.SIN) || defs_1.car(f) === symbol_1.symbol(defs_1.COS)) {
+            return toInfinity(defs_1.cadr(f)) ? f : void 0;
+          }
+          if (defs_1.car(f) === symbol_1.symbol(defs_1.MOD) && !find_1.Find(defs_1.caddr(f), X)) {
+            return toInfinity(defs_1.cadr(f)) ? f : void 0;
+          }
+          if (defs_1.ispower(f) && is_1.isnegativenumber(defs_1.cadr(f)) && isRounding(defs_1.car(defs_1.caddr(f)))) {
+            return toInfinity(defs_1.cadr(defs_1.caddr(f))) ? f : void 0;
+          }
+          if (defs_1.iscons(f) && isJumpFunction(defs_1.car(f)) && defs_1.car(f) !== symbol_1.symbol(defs_1.MOD)) {
+            const inner = defs_1.cadr(f);
+            return defs_1.car(f) === symbol_1.symbol(defs_1.ABS) || !defs_1.isadd(inner) ? onSide(inner, side) : void 0;
+          }
+          if (!defs_1.ismultiply(f) && !defs_1.isadd(f)) {
+            return void 0;
+          }
+          const parts = f.tail();
+          const waves = parts.filter((q) => onSide(q, side) !== void 0);
+          if (waves.length !== 1) {
+            return void 0;
+          }
+          const others = parts.filter((q) => q !== waves[0]);
+          const L = limitOf(defs_1.ismultiply(f) ? multiply_1.multiply_all(others) : others.reduce(add_1.add, defs_1.Constants.zero), side);
+          const keeps = L !== void 0 && (defs_1.ismultiply(f) ? isInfinite(L) || assume_1.isNonzero(L) === true : !find_1.Find(L, symbol_1.symbol(defs_1.INF)));
+          return keeps ? onSide(waves[0], side) : void 0;
+        };
+        for (const side of sides) {
+          const wave = onSide(F, side);
+          if (wave !== void 0) {
+            return wave;
+          }
+        }
+        return void 0;
+      }
+      function powerLimit(F, X, A, sides) {
+        if (!defs_1.ispower(F) || !find_1.Find(defs_1.cadr(F), X) || !find_1.Find(defs_1.caddr(F), X)) {
+          return void 0;
+        }
+        try {
+          const L = limit(multiply_1.multiply(defs_1.caddr(F), log_1.logarithm(defs_1.cadr(F))), X, A, sides);
+          if (L === symbol_1.symbol(defs_1.INF)) {
+            return L;
+          }
+          return isInfinite(L) ? defs_1.Constants.zero : misc_1.exponential(L);
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function isBounded(f, X) {
+        if (!defs_1.iscons(f) || !find_1.Find(f, X)) {
+          return !find_1.Find(f, X);
+        }
+        const head = defs_1.car(f);
+        if ([defs_1.SIN, defs_1.COS, defs_1.SGN, defs_1.ARCTAN, defs_1.TANH, defs_1.ERF].some((name) => head === symbol_1.symbol(name))) {
+          return true;
+        }
+        if (head === symbol_1.symbol(defs_1.MOD)) {
+          return !find_1.Find(defs_1.caddr(f), X);
+        }
+        if (isJumpFunction(head) || defs_1.isadd(f) || defs_1.ismultiply(f)) {
+          return f.tail().every((q) => isBounded(q, X));
+        }
+        return defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f)) && isBounded(defs_1.cadr(f), X);
+      }
+      function squeeze(F, X, A, sides) {
+        const factors = defs_1.ismultiply(F) ? F.tail() : [F];
+        const bounded = factors.filter((f) => find_1.Find(f, X) && isBounded(f, X));
+        if (bounded.length === 0) {
+          return void 0;
+        }
+        const goesToZero = (f) => {
+          try {
+            return is_1.isZeroAtomOrTensor(limit(f, X, A, sides));
+          } catch (e) {
+            return false;
+          }
+        };
+        const rest = factors.filter((f) => !bounded.includes(f));
+        const squeezed = rest.some((f) => find_1.Find(f, X)) ? goesToZero(multiply_1.multiply_all(rest)) : bounded.length > 1 && bounded.some(goesToZero);
+        return squeezed ? defs_1.Constants.zero : void 0;
+      }
+      function collectLog(F, X, A, sides) {
+        if (!defs_1.isadd(F)) {
+          return void 0;
+        }
+        const logOf = (t) => (defs_1.ismultiply(t) ? t.tail() : [t]).find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG) && find_1.Find(f, X));
+        const log = F.tail().map(logOf).find((f) => f);
+        const [withLog, rest] = [true, false].map((yes) => F.tail().filter((t) => {
+          const f = logOf(t);
+          return (!!f && misc_1.equal(f, log)) === yes;
+        }));
+        if (!log || withLog.length < 2 || rest.length === 0) {
+          return void 0;
+        }
+        try {
+          const c = withLog.map((t) => multiply_1.divide(t, log)).reduce(add_1.add);
+          const L = limit(defs_1.noexpand(multiply_1.multiply, c, log), X, A, sides);
+          const R = limit(rest.reduce(add_1.add), X, A, sides);
+          return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && find_1.Find(R, symbol_1.symbol(defs_1.INF)) ? void 0 : add_1.add(L, R);
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function combineLogs(F, X, A, sides) {
+        var _a;
+        if (!defs_1.isadd(F)) {
+          return void 0;
+        }
+        const logPart = (t) => {
+          const factors = defs_1.ismultiply(t) ? t.tail() : [t];
+          const withX = factors.filter((f) => find_1.Find(f, X));
+          return withX.length === 1 && defs_1.car(withX[0]) === symbol_1.symbol(defs_1.LOG) ? [multiply_1.multiply_all(factors.filter((f) => f !== withX[0])), defs_1.cadr(withX[0])] : void 0;
+        };
+        const c = (_a = F.tail().map(logPart).find((cg) => cg !== void 0)) === null || _a === void 0 ? void 0 : _a[0];
+        const multiple = (t) => {
+          const cg = logPart(t);
+          const q = cg && multiply_1.divide(cg[0], c);
+          return q && defs_1.isrational(q) ? q : void 0;
+        };
+        const logs = F.tail().filter((t) => multiple(t) !== void 0);
+        if (logs.length < 2) {
+          return void 0;
+        }
+        const d = logs.map((t) => denominator_1.denominator(multiple(t))).reduce(lcm_1.lcm, defs_1.Constants.one);
+        const outside = multiply_1.divide(c, d);
+        try {
+          const inside = multiply_1.multiply_all(logs.map((t) => power_1.power(logPart(t)[1], multiply_1.multiply(multiple(t), d))));
+          const rest = F.tail().filter((t) => !logs.includes(t)).reduce(add_1.add, defs_1.Constants.zero);
+          const L = limit(inside, X, A, sides);
+          const R = limit(rest, X, A, sides);
+          if (find_1.Find(R, symbol_1.symbol(defs_1.INF))) {
+            return void 0;
+          }
+          if (L === symbol_1.symbol(defs_1.INF) || is_1.isZeroAtomOrTensor(L)) {
+            const up = L === symbol_1.symbol(defs_1.INF) === (assume_1.isPositive(outside) === true);
+            return assume_1.isPositive(outside) === true || assume_1.isNegative(outside) === true ? up ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF)) : void 0;
+          }
+          return assume_1.isPositive(L) === true ? add_1.add(multiply_1.multiply(outside, log_1.logarithm(L)), R) : void 0;
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function growthLimit(F, X, A) {
+        return isInfinite(A) ? asymptotic_1.asymptoticLimit(A === symbol_1.symbol(defs_1.INF) ? F : eval_1.Eval(subst_1.subst(F, X, multiply_1.negate(X))), X) : void 0;
+      }
+      function polynomialLogs(F, X, A, sides) {
+        if (!defs_1.isadd(F) || !isInfinite(A)) {
+          return void 0;
+        }
+        let degrees = defs_1.Constants.zero;
+        let logs = defs_1.Constants.zero;
+        let rest = defs_1.Constants.zero;
+        let count = 0;
+        for (const t of F.tail()) {
+          const factors = defs_1.ismultiply(t) ? t.tail() : [t];
+          const withX = factors.filter((f) => find_1.Find(f, X));
+          const u = withX.length === 1 && defs_1.car(withX[0]) === symbol_1.symbol(defs_1.LOG) ? defs_1.cadr(withX[0]) : void 0;
+          const p = u && defs_1.car(u) === symbol_1.symbol(defs_1.ABS) ? defs_1.cadr(u) : u;
+          if (!p || !is_1.ispolyexpandedform(p, X)) {
+            rest = add_1.add(rest, t);
+            continue;
+          }
+          const c = multiply_1.multiply_all(factors.filter((f) => f !== withX[0]));
+          const k = coeff_1.coeff(p, X);
+          degrees = add_1.add(degrees, multiply_1.multiply(c, bignum_1.integer(k.length - 1)));
+          logs = add_1.add(logs, multiply_1.multiply(c, log_1.logarithm(abs_1.abs(k[k.length - 1]))));
+          count++;
+        }
+        return count > 1 && (is_1.isZeroAtomOrTensor(degrees) || assume_1.constantSign(degrees) === 0) ? add_1.add(logs, limit(rest, X, A, sides)) : void 0;
+      }
+      function boundedPlusInfinite(F, X, A, sides) {
+        if (!defs_1.isadd(F)) {
+          return void 0;
+        }
+        const rest = F.tail().filter((t) => !isBounded(t, X));
+        if (rest.length === 0 || rest.length === F.tail().length) {
+          return void 0;
+        }
+        try {
+          const L = limit(rest.reduce(add_1.add, defs_1.Constants.zero), X, A, sides);
+          return isInfinite(L) ? L : void 0;
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function leadingTerm(F, X, A, sides) {
+        const N = numerator_1.numerator(F);
+        const D = denominator_1.denominator(F);
+        if (!isInfinite(A) || !defs_1.isadd(D) || D.tail().length > 4) {
+          return void 0;
+        }
+        for (const T of D.tail().filter((t) => find_1.Find(t, X))) {
+          try {
+            const d = limit(multiply_1.divide(D, T), X, A, sides);
+            if (find_1.Find(d, symbol_1.symbol(defs_1.INF)) || is_1.isZeroAtomOrTensor(d)) {
+              continue;
+            }
+            const q = signedInf(multiply_1.divide(limit(multiply_1.divide(N, T), X, A, sides), d));
+            if (!find_1.Find(q, symbol_1.symbol(defs_1.INF)) || isInfinite(q)) {
+              return q;
+            }
+          } catch (e) {
+          }
+        }
+        return void 0;
+      }
+      function expProduct(F, X, A, sides) {
+        if (!defs_1.ismultiply(F)) {
+          return void 0;
+        }
+        const withX = F.tail().filter((f) => find_1.Find(f, X));
+        const isExp = (f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && (defs_1.cadr(f) === symbol_1.symbol(defs_1.E) || assume_1.isPositive(defs_1.cadr(f)) === true);
+        if (withX.length < 2 || !withX.every(isExp)) {
+          return void 0;
+        }
+        try {
+          const exponent = withX.map((f) => multiply_1.multiply(defs_1.caddr(f), log_1.logarithm(defs_1.cadr(f)))).reduce(add_1.add, defs_1.Constants.zero);
+          const L = limit(condense_1.Condense(exponent), X, A, sides);
+          const rest = multiply_1.multiply_all(F.tail().filter((f) => !find_1.Find(f, X)));
+          if (!isInfinite(L)) {
+            return multiply_1.multiply(rest, misc_1.exponential(L));
+          }
+          const r = L === symbol_1.symbol(defs_1.INF) ? signedInf(multiply_1.multiply(rest, L)) : defs_1.Constants.zero;
+          return find_1.Find(r, symbol_1.symbol(defs_1.INF)) && !isInfinite(r) ? void 0 : r;
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function viaKernel(F, X, A, sides) {
+        const kernels = [];
+        const collect = (p) => {
+          if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+            return;
+          }
+          if (p !== F && !defs_1.isadd(p) && !defs_1.ismultiply(p) && !defs_1.ispower(p)) {
+            kernels.push(p);
+          }
+          p.tail().forEach(collect);
+        };
+        collect(F);
+        const y = symbol_1.usr_symbol("limit_y");
+        for (const K of kernels.slice(0, 3)) {
+          const G = subst_1.subst(F, K, y);
+          if (find_1.Find(G, X)) {
+            continue;
+          }
+          try {
+            return limit(eval_1.Eval(G), y, limit(K, X, A, sides));
+          } catch (e) {
+          }
+        }
+        return void 0;
+      }
+      var lhopitalOnceRunning = false;
+      function lhopitalOnce(F, X, A, sides) {
+        if (lhopitalOnceRunning || !isInfinite(A) || hasJump(F, X)) {
+          return void 0;
+        }
+        const sign = A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne;
+        const N = numerator_1.numerator(F);
+        const D = denominator_1.denominator(F);
+        lhopitalOnceRunning = true;
+        try {
+          const both = (test) => [N, D].every((p) => {
+            const v = assume_1.withSign(X, is_1.isnegativenumber(sign) ? "negative" : "positive", () => atInfinity(p, X, sign));
+            return v !== void 0 && test(v);
+          });
+          if (!both(isInfinite) && !both(is_1.isZeroAtomOrTensor)) {
+            return void 0;
+          }
+          return limit(multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X)), X, A, sides);
+        } catch (e) {
+          return void 0;
+        } finally {
+          lhopitalOnceRunning = false;
+        }
+      }
+      var inverting = false;
+      function invert(F, X, A, sides) {
+        if (inverting || isInfinite(A) || sides.length !== 1) {
+          return void 0;
+        }
+        inverting = true;
+        try {
+          return assume_1.withSign(X, "positive", () => {
+            const G = eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.divide(bignum_1.integer(sides[0]), X))));
+            if (find_1.Find(G, defs_1.Constants.imaginaryunit)) {
+              return void 0;
+            }
+            return limit(G, X, symbol_1.symbol(defs_1.INF));
+          });
+        } catch (e) {
+          return void 0;
+        } finally {
+          inverting = false;
+        }
+      }
+      function termwise(F, X, A, sides) {
+        const expanded = misc_1.yyexpand(F);
+        if (!defs_1.isadd(expanded)) {
+          return void 0;
+        }
+        try {
+          const parts = expanded.tail().map((t) => limit(t, X, A, sides));
+          const infinite = parts.filter(isInfinite);
+          if (infinite.some((p) => !misc_1.equal(p, infinite[0]))) {
+            const rest = expanded.tail().filter((_, k) => isInfinite(parts[k]));
+            if (rest.length === parts.length) {
+              return void 0;
+            }
+            const finite = parts.filter((p) => !isInfinite(p)).reduce(add_1.add, defs_1.Constants.zero);
+            return add_1.add(finite, limit(rest.reduce(add_1.add, defs_1.Constants.zero), X, A, sides));
+          }
+          return infinite.length > 0 ? infinite[0] : parts.reduce(add_1.add, defs_1.Constants.zero);
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function factorwise(F, X, A, sides) {
+        if (!defs_1.ismultiply(F)) {
+          return void 0;
+        }
+        try {
+          const parts = F.tail().map((f) => find_1.Find(f, X) ? limit(f, X, A, sides) : f);
+          return parts.some((p) => find_1.Find(p, symbol_1.symbol(defs_1.INF))) ? void 0 : multiply_1.multiply_all(parts);
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function compose(F, X, A, sides) {
+        if (!defs_1.iscons(F) || !defs_1.issymbol(defs_1.car(F))) {
+          return void 0;
+        }
+        const args = F.tail();
+        const withX = args.filter((a) => find_1.Find(a, X));
+        if (withX.length !== 1 || args.length !== 1 && !defs_1.ispower(F)) {
+          return void 0;
+        }
+        try {
+          const inner = limit(withX[0], X, A, sides);
+          if (find_1.Find(inner, X) || misc_1.equal(inner, withX[0])) {
+            return void 0;
+          }
+          const y = symbol_1.usr_symbol("limit_y");
+          const outer = list_1.makeList(defs_1.car(F), ...args.map((a) => a === withX[0] ? y : a));
+          return limitCore(outer, y, inner, [-1, 1]);
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function limitCore(F, X, A, sides) {
+        if (A === symbol_1.symbol(defs_1.INF)) {
+          return limitAtInfinity(F, X, defs_1.Constants.one);
+        }
+        if (misc_1.equal(A, multiply_1.negate(symbol_1.symbol(defs_1.INF)))) {
+          return limitAtInfinity(F, X, defs_1.Constants.negOne);
+        }
+        return limitAt(F, X, A, sides);
+      }
+      function limitAtInfinity(F, X, sign) {
+        const near = is_1.isnegativenumber(sign) ? "negative" : "positive";
+        return assume_1.withSign(X, near, () => {
+          const direct = atInfinity(F, X, sign);
+          if (direct !== void 0) {
+            return direct;
+          }
+          const lhopital2 = lhopitalAtInfinity(F, X, sign);
+          if (lhopital2 !== void 0) {
+            return lhopital2;
+          }
+          return assume_1.withSign(X, "positive", () => {
+            const at = (p) => rationalize_1.rationalize(splitRadicals(eval_1.Eval(subst_1.subst(p, X, multiply_1.divide(sign, X))), X));
+            const G = multiply_1.divide(at(numerator_1.numerator(F)), at(denominator_1.denominator(F)));
+            return limitAt(G, X, defs_1.Constants.zero, [1]);
+          });
+        });
+      }
+      function splitRadicals(p, X) {
+        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+          return p;
+        }
+        if (defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p))) {
+          const R = rationalize_1.rationalize(splitRadicals(defs_1.cadr(p), X));
+          const d = denominator_1.denominator(R);
+          return assume_1.isPositive(d) === true ? multiply_1.divide(power_1.power(numerator_1.numerator(R), defs_1.caddr(p)), power_1.power(d, defs_1.caddr(p))) : power_1.power(R, defs_1.caddr(p));
+        }
+        return eval_1.Eval(list_1.makeList(defs_1.car(p), ...p.tail().map((q) => splitRadicals(q, X))));
+      }
+      var isInfinite = (p) => p === symbol_1.symbol(defs_1.INF) || misc_1.equal(p, multiply_1.negate(symbol_1.symbol(defs_1.INF)));
+      function atInfinity(F, X, sign) {
+        try {
+          const v = resolveInf(subst_1.subst(F, X, multiply_1.multiply(sign, symbol_1.symbol(defs_1.INF))));
+          if (hasPole(v)) {
+            return void 0;
+          }
+          if (!find_1.Find(v, symbol_1.symbol(defs_1.INF)) || isInfinite(v)) {
+            return v;
+          }
+          if (defs_1.isadd(v)) {
+            const infinite = v.tail().filter(isInfinite);
+            const rest = v.tail().filter((t) => !isInfinite(t));
+            if (infinite.length === 1 && rest.every((t) => !find_1.Find(t, symbol_1.symbol(defs_1.INF)) && assume_1.isReal(t) === true)) {
+              return infinite[0];
+            }
+          }
+          const f = float_1.zzfloat(v);
+          if (isInfinite(f)) {
+            return f;
+          }
+          if (defs_1.isdouble(f) && Math.abs(f.d) === Infinity) {
+            return f.d > 0 ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF));
+          }
+        } catch (e) {
+        }
+        return void 0;
+      }
+      function resolveInf(p) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const head = defs_1.car(p);
+        const args = p.tail().map(resolveInf);
+        if (args.some((a) => find_1.Find(a, symbol_1.symbol(defs_1.INF)) && !isInfinite(a))) {
+          run_1.stop("limit: no value at inf");
+        }
+        const inf = symbol_1.symbol(defs_1.INF);
+        const [arg, exponent] = args;
+        if (head === symbol_1.symbol(defs_1.POWER)) {
+          if (isInfinite(exponent) && is_1.isplusone(arg) || is_1.isZeroAtomOrTensor(exponent) && (isInfinite(arg) || is_1.isZeroAtomOrTensor(arg))) {
+            run_1.stop("limit: indeterminate power");
+          }
+          if (arg === inf && !find_1.Find(exponent, inf)) {
+            const e = assume_1.facts(exponent);
+            if (e.positive || e.negative) {
+              return e.positive ? inf : defs_1.Constants.zero;
+            }
+          }
+          if (isInfinite(exponent)) {
+            const base = arg === symbol_1.symbol(defs_1.E) ? bignum_1.double(Math.E) : float_1.zzfloat(arg);
+            if (defs_1.isdouble(base) && base.d > 0) {
+              return base.d > 1 === (exponent === inf) ? inf : defs_1.Constants.zero;
+            }
+          }
+        }
+        if (isJumpFunction(head) && head !== symbol_1.symbol(defs_1.ABS) && find_1.Find(defs_1.cadr(p), inf) && !isInfinite(arg)) {
+          const atJump = head === symbol_1.symbol(defs_1.MOD) || (head === symbol_1.symbol(defs_1.SGN) ? is_1.isZeroAtomOrTensor(arg) : is_1.isinteger(head === symbol_1.symbol(defs_1.ROUND) ? add_1.add(arg, bignum_1.rational(1, 2)) : arg));
+          if (atJump) {
+            run_1.stop("limit: jump function at its jump");
+          }
+        }
+        const value = args.length === 1 && isInfinite(arg) ? infinity_1.valueAtInfinity(head, infinity_1.infinitySign(arg)) : void 0;
+        if (value !== void 0) {
+          return value;
+        }
+        return signedInf(eval_1.Eval(list_1.makeList(head, ...args)));
+      }
+      function signedInf(p) {
+        if (!defs_1.ismultiply(p)) {
+          return p;
+        }
+        const factors = p.tail();
+        const rest = factors.filter((f) => f !== symbol_1.symbol(defs_1.INF));
+        if (rest.length !== factors.length - 1 || rest.some((f) => find_1.Find(f, symbol_1.symbol(defs_1.INF)))) {
+          return p;
+        }
+        const c = assume_1.facts(multiply_1.multiply_all(rest));
+        return c.positive ? symbol_1.symbol(defs_1.INF) : c.negative ? multiply_1.negate(symbol_1.symbol(defs_1.INF)) : p;
+      }
+      function lhopitalBudget(parts, X) {
+        const deg = (p) => is_1.ispolyexpandedform(p, X) ? bignum_1.nativeInt(degree_1.degree(p, X)) || 0 : 0;
+        return Math.min(parts.map(deg).reduce((a, b) => a + b, MAX_LHOPITAL_ITERATIONS), 30);
+      }
+      function lhopital(F, X, valueOf, infinite, steps) {
+        if (hasJump(F, X)) {
+          return void 0;
+        }
+        const splits = [[numerator_1.numerator(F), denominator_1.denominator(F)]];
+        const P = defs_1.isadd(F) ? condense_1.Condense(F) : F;
+        const factors = defs_1.ismultiply(P) ? P.tail() : [];
+        const top = steps === void 0;
+        const values = factors.map((f) => valueOf(f, top));
+        const going = (test) => factors.filter((f, i) => values[i] !== void 0 && test(values[i]));
+        const zero = going(is_1.isZeroAtomOrTensor);
+        const infiniteFactors = going(isInfinite);
+        if (zero.length > 0 && infiniteFactors.length > 0) {
+          for (const part of [zero, infiniteFactors]) {
+            const d = multiply_1.multiply_all(part);
+            splits.push([multiply_1.divide(P, d), multiply_1.inverse(d)]);
+          }
+        }
+        if (steps === void 0) {
+          steps = { left: lhopitalBudget([...splits[0], ...factors], X) };
+        }
+        for (const [N, D] of splits) {
+          const n = valueOf(N, top && find_1.Find(D, X));
+          const d = valueOf(D, top && find_1.Find(N, X));
+          if (n === void 0 || d === void 0) {
+            continue;
+          }
+          const bothZero = is_1.isZeroAtomOrTensor(n) && is_1.isZeroAtomOrTensor(d);
+          if (!bothZero && !(isInfinite(n) && isInfinite(d))) {
+            if (isInfinite(d)) {
+              return defs_1.Constants.zero;
+            }
+            const r2 = isInfinite(n) || is_1.isZeroAtomOrTensor(d) ? infinite(n, d, D) : multiply_1.divide(n, d);
+            if (r2 !== void 0) {
+              return r2;
+            }
+            continue;
+          }
+          if (steps.left-- <= 0) {
+            return void 0;
+          }
+          let G = multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X));
+          if ([numerator_1.numerator(G), denominator_1.denominator(G)].some((part) => valueOf(part, false) === void 0)) {
+            G = multiply_1.divide(rationalize_1.rationalize(numerator_1.numerator(G)), rationalize_1.rationalize(denominator_1.denominator(G)));
+          }
+          const r = lhopital(G, X, valueOf, infinite, steps);
+          if (r !== void 0) {
+            return r;
+          }
+        }
+        return void 0;
+      }
+      function lhopitalAtInfinity(F, X, sign) {
+        const A = multiply_1.multiply(sign, symbol_1.symbol(defs_1.INF));
+        const valueOf = (part, proper) => {
+          const v = atInfinity(part, X, sign);
+          return v !== void 0 || !proper ? v : finiteOrInfinite(() => limit(part, X, A));
+        };
+        return lhopital(F, X, valueOf, (n, d, D) => {
+          if (!is_1.isZeroAtomOrTensor(d)) {
+            return signedInf(multiply_1.divide(n, d));
+          }
+          const side = assume_1.facts(D);
+          if (is_1.isZeroAtomOrTensor(n) || !(side.positive || side.negative)) {
+            return void 0;
+          }
+          const q = signedInf(multiply_1.multiply(side.positive ? n : multiply_1.negate(n), symbol_1.symbol(defs_1.INF)));
+          return isInfinite(q) ? q : void 0;
+        });
+      }
+      var probing = false;
+      function finiteOrInfinite(f) {
+        if (probing) {
+          return void 0;
+        }
+        probing = true;
+        try {
+          const L = f();
+          return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && !isInfinite(L) ? void 0 : L;
+        } catch (e) {
+          return void 0;
+        } finally {
+          probing = false;
+        }
+      }
+      function eventually(c, X, A, oscillating2 = () => {
+      }) {
+        if (!defs_1.iscons(c)) {
+          return void 0;
+        }
+        const head = defs_1.car(c);
+        if (head === symbol_1.symbol(defs_1.AND) || head === symbol_1.symbol(defs_1.OR)) {
+          const v = c.tail().map((q) => eventually(q, X, A, oscillating2));
+          const [win, lose] = head === symbol_1.symbol(defs_1.AND) ? [false, true] : [true, false];
+          return v.includes(win) ? win : v.every((b) => b === lose) ? lose : void 0;
+        }
+        if (head === symbol_1.symbol(defs_1.NOT)) {
+          const v = eventually(defs_1.cadr(c), X, A, oscillating2);
+          return v === void 0 ? void 0 : !v;
+        }
+        if (![defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE, defs_1.TESTEQ].some((r) => head === symbol_1.symbol(r))) {
+          return void 0;
+        }
+        const g = add_1.subtract(defs_1.cadr(c), defs_1.caddr(c));
+        let L;
+        try {
+          L = limit(g, X, A, [1]);
+        } catch (e) {
+          if (String(e).includes("does not exist")) {
+            oscillating2();
+          }
+          return void 0;
+        }
+        const d = float_1.zzfloat(L);
+        let sign = L === symbol_1.symbol(defs_1.INF) ? 1 : isInfinite(L) ? -1 : defs_1.isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+        if (!sign && is_1.isZeroAtomOrTensor(L)) {
+          const T = symbol_1.usr_symbol("$t");
+          try {
+            const gt = eval_1.Eval(subst_1.subst(g, X, multiply_1.divide(A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne, T)));
+            sign = (lowestOrderSign(numerator_1.numerator(gt), T) || 0) * (lowestOrderSign(denominator_1.denominator(gt), T) || 0);
+          } catch (e) {
+            sign = 0;
+          }
+        }
+        if (!sign) {
+          return void 0;
+        }
+        return head === symbol_1.symbol(defs_1.TESTEQ) ? false : (head === symbol_1.symbol(defs_1.TESTLT) || head === symbol_1.symbol(defs_1.TESTLE)) === sign < 0;
+      }
+      function lowestOrderSign(g, T) {
+        for (let k = 0; k <= 10; k++) {
+          let v;
+          try {
+            v = eval_1.Eval(subst_1.subst(g, T, defs_1.Constants.zero));
+          } catch (e) {
+            return void 0;
+          }
+          if (find_1.Find(v, symbol_1.symbol(defs_1.INF))) {
+            return void 0;
+          }
+          if (!is_1.isZeroAtomOrTensor(v)) {
+            const known = assume_1.facts(v);
+            if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
+              return known.positive ? 1 : -1;
+            }
+            const c = assume_1.hasSymbol(v) ? void 0 : assume_1.constantSign(v);
+            return c ? c : void 0;
+          }
+          g = derivative_1.derivative(g, T);
+        }
+        return void 0;
+      }
+      function infiniteLimit(F, X, A, sides) {
+        const a = float_1.zzfloat(A);
+        const T = symbol_1.usr_symbol("$t");
+        const positive = sides.map((side) => {
+          let Ft;
+          try {
+            Ft = eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.multiply(bignum_1.integer(side), T))));
+          } catch (e) {
+            Ft = void 0;
+          }
+          if (Ft !== void 0) {
+            const sn = lowestOrderSign(numerator_1.numerator(Ft), T);
+            const sd = sn && lowestOrderSign(denominator_1.denominator(Ft), T);
+            if (sn && sd) {
+              return sn * sd > 0;
+            }
+          }
+          if (!defs_1.isdouble(a)) {
+            run_1.stop(VANISHING_DENOMINATOR);
+          }
+          const eps = 1e-6 * Math.max(1, Math.abs(a.d));
+          const v = float_1.zzfloat(subst_1.subst(F, X, bignum_1.double(a.d + side * eps)));
+          const known = defs_1.isdouble(v) ? void 0 : assume_1.facts(v);
+          if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
+            return known.positive;
+          }
+          if (!defs_1.isdouble(v)) {
+            run_1.stop("limit: could not determine a real sign beside the point \u2014 try a one-sided limit");
+          }
+          return v.d > 0;
+        });
+        if (positive.some((p) => p !== positive[0])) {
+          run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
+        }
+        return positive[0] ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF));
+      }
+      function isRounding(head) {
+        return [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => head === symbol_1.symbol(f));
+      }
+      function isJumpFunction(head) {
+        return isRounding(head) || [defs_1.SGN, defs_1.ABS, defs_1.MOD].some((f) => head === symbol_1.symbol(f));
+      }
+      function hasJump(p, X) {
+        return defs_1.iscons(p) && find_1.Find(p, X) && (isJumpFunction(defs_1.car(p)) || piecewise_1.isPiecewise(p) || p.tail().some((q) => hasJump(q, X)));
+      }
+      function unboundFloors(F, X, A, sides) {
+        if (![defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => find_1.Find(F, symbol_1.symbol(f)))) {
+          return F;
+        }
+        const toInfinity = (g) => {
+          try {
+            return (isInfinite(A) ? [1] : sides).every((s) => isInfinite(limit(g, X, A, [s])));
+          } catch (e) {
+            return false;
+          }
+        };
+        const frac = (g) => list_1.makeList(symbol_1.symbol(defs_1.MOD), g, defs_1.Constants.one);
+        const half = bignum_1.rational(1, 2);
+        const walk = (p) => {
+          if (!defs_1.iscons(p) || !find_1.Find(p, X) || defs_1.ispower(p) && is_1.isnegativenumber(defs_1.cadr(p))) {
+            return p;
+          }
+          const head = defs_1.car(p);
+          if (isRounding(head) && toInfinity(defs_1.cadr(p))) {
+            const g = walk(defs_1.cadr(p));
+            return head === symbol_1.symbol(defs_1.FLOOR) ? add_1.subtract(g, frac(g)) : head === symbol_1.symbol(defs_1.CEILING) ? add_1.add(g, frac(multiply_1.negate(g))) : add_1.subtract(add_1.add(g, half), frac(add_1.add(g, half)));
+          }
+          return list_1.makeList(head, ...p.tail().map(walk));
+        };
+        const G = walk(F);
+        return misc_1.equal(G, F) ? F : eval_1.Eval(G);
+      }
+      function regularizePoles(F, X, A) {
+        const digamma = symbol_1.usr_symbol("digamma");
+        const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
+        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
+          return F;
+        }
+        const walk = (p) => {
+          if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+            return p;
+          }
+          const head = defs_1.car(p);
+          const args = p.tail().map(walk);
+          const g = args[0];
+          const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;
+          if (at !== INDETERMINATE) {
+            if (head === symbol_1.symbol(defs_1.TAN) && is_1.isZeroAtomOrTensor(cos_1.cosine(at))) {
+              return multiply_1.divide(sin_1.sine(g), cos_1.cosine(g));
+            }
+            if ((head === Ei || head === Ci) && is_1.isZeroAtomOrTensor(at)) {
+              const start = add_1.subtract(log_1.logarithm(head === Ei ? abs_1.abs(g) : g), list_1.makeList(digamma, defs_1.Constants.one));
+              return (head === Ei ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 4, 6, 8]).reduce((sum, k) => {
+                const c = multiply_1.divide(power_1.power(g, bignum_1.integer(k)), multiply_1.multiply(bignum_1.integer(k), factorial_1.factorial(bignum_1.integer(k))));
+                return head === Ci && k % 4 === 2 ? add_1.subtract(sum, c) : add_1.add(sum, c);
+              }, start);
+            }
+            const n = is_1.isinteger(at) && !is_1.isposint(at) ? -bignum_1.nativeInt(at) : NaN;
+            const shifted = (k) => eval_1.Eval(list_1.makeList(head, add_1.add(g, bignum_1.integer(k))));
+            const steps = (count) => [...Array(count).keys()].map((k) => add_1.add(g, bignum_1.integer(k)));
+            if (head === symbol_1.symbol(defs_1.GAMMA) && n <= 20) {
+              return multiply_1.divide(shifted(n + 2), multiply_1.multiply_all(steps(n + 2)));
+            }
+            if (head === digamma && n <= 20) {
+              return steps(n + 1).map(multiply_1.inverse).reduce(add_1.subtract, shifted(n + 1));
+            }
+          }
+          return list_1.makeList(head, ...args);
+        };
+        const G = walk(F);
+        return misc_1.equal(G, F) ? F : eval_1.Eval(G);
+      }
+      function hasWave(p, X, A, side) {
+        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+          return false;
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.SIN) || defs_1.car(p) === symbol_1.symbol(defs_1.COS)) {
+          try {
+            if (isInfinite(limit(defs_1.cadr(p), X, A, [side]))) {
+              return true;
+            }
+          } catch (e) {
+            return true;
+          }
+        }
+        return p.tail().some((q) => hasWave(q, X, A, side));
+      }
+      function probeHolds(head, g, X, A, side) {
+        let L;
+        try {
+          L = limit(g, X, A, [side]);
+        } catch (e) {
+          return false;
+        }
+        if (head === symbol_1.symbol(defs_1.MOD)) {
+          return false;
+        }
+        const signOnly = head === symbol_1.symbol(defs_1.SGN) || head === symbol_1.symbol(defs_1.ABS);
+        if (find_1.Find(L, symbol_1.symbol(defs_1.INF))) {
+          return signOnly && isInfinite(L);
+        }
+        const atJump = signOnly ? is_1.isZeroAtomOrTensor(L) : is_1.isinteger(head === symbol_1.symbol(defs_1.ROUND) ? add_1.add(L, bignum_1.rational(1, 2)) : L);
+        return !atJump || !hasWave(g, X, A, side);
+      }
+      function resolveJumps(p, X, A, side, beside) {
+        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+          return p;
+        }
+        const head = defs_1.car(p);
+        if (piecewise_1.isPiecewise(p)) {
+          const branch = piecewise_1.activeBranch(p, X, bignum_1.double(beside));
+          if (branch !== void 0) {
+            return resolveJumps(branch, X, A, side, beside);
+          }
+        }
+        if (isJumpFunction(head)) {
+          const g = defs_1.cadr(p);
+          let v;
+          try {
+            v = float_1.zzfloat(subst_1.subst(g, X, bignum_1.double(beside)));
+          } catch (e) {
+            v = g;
+          }
+          if (defs_1.isdouble(v) && probeHolds(head, g, X, A, side)) {
+            const inner = resolveJumps(g, X, A, side, beside);
+            switch (head) {
+              case symbol_1.symbol(defs_1.SGN):
+                return bignum_1.integer(Math.sign(v.d));
+              case symbol_1.symbol(defs_1.ABS):
+                return v.d < 0 ? multiply_1.negate(inner) : inner;
+              case symbol_1.symbol(defs_1.FLOOR):
+                return bignum_1.integer(Math.floor(v.d));
+              case symbol_1.symbol(defs_1.ROUND):
+                return bignum_1.integer(Math.round(v.d));
+              default:
+                return bignum_1.integer(Math.ceil(v.d));
+            }
+          }
+        }
+        return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
+      }
+      function limitWithJumps(F, X, A, sides) {
+        const a = float_1.zzfloat(A);
+        if (!defs_1.isdouble(a)) {
+          return void 0;
+        }
+        const eps = 1e-6 * Math.max(1, Math.abs(a.d));
+        const results = [];
+        for (const side of sides) {
+          const smooth = eval_1.Eval(resolveJumps(F, X, A, side, a.d + side * eps));
+          if (hasJump(smooth, X)) {
+            run_1.stop("limit: could not resolve a jump function");
+          }
+          results.push(limit(smooth, X, A, [side]));
+        }
+        if (results.some((r) => !misc_1.equal(r, results[0]))) {
+          run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
+        }
+        return results[0];
+      }
+      function limitAt(F, X, A, sides) {
+        F = regularizePoles(F, X, A);
+        if (hasJump(F, X)) {
+          const resolved = limitWithJumps(F, X, A, sides);
+          if (resolved !== void 0) {
+            return resolved;
+          }
+        }
+        let result = tryEvalAt(F, X, A);
+        if (result !== INDETERMINATE) {
+          if (!hasPole(result)) {
+            return result;
+          }
+          if (isInfiniteAtPole(result)) {
+            return infiniteLimit(F, X, A, sides);
+          }
+          run_1.stop("limit: could not resolve a pole inside a function");
+        }
+        const simplified = simplify_1.simplify(F);
+        result = tryEvalAt(simplified, X, A);
+        if (result !== INDETERMINATE && !hasPole(result)) {
+          return result;
+        }
+        const valueOf = (part, proper) => {
+          const v = tryEvalAt(part, X, A);
+          if (v !== INDETERMINATE) {
+            return !hasPole(v) ? v : isInfiniteAtPole(v) ? symbol_1.symbol(defs_1.INF) : void 0;
+          }
+          return proper ? finiteOrInfinite(() => limit(part, X, A, sides)) : void 0;
+        };
+        const viaLhopital = lhopital(F, X, valueOf, () => infiniteLimit(F, X, A, sides));
+        if (viaLhopital !== void 0) {
+          return viaLhopital;
+        }
+        let exponent;
+        try {
+          exponent = zeroPowerExponent(evalWatchingPoles(subst_1.subst(F, X, A)));
+        } catch (e) {
+        }
+        if (exponent) {
+          run_1.stop(`limit: the result depends on the sign of ${exponent}, use assume`);
+        }
+        run_1.stop("limit: could not resolve after repeated L'Hopital iterations");
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js
   var require_solve_transcendental = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js"(exports) {
@@ -13093,6 +14520,7 @@
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var assume_1 = require_assume();
       var at_1 = require_at();
       var bignum_1 = require_bignum();
       var derivative_1 = require_derivative();
@@ -13100,8 +14528,13 @@
       var eval_1 = require_eval();
       var expand_1 = require_expand();
       var factorial_1 = require_factorial();
+      var gamma_1 = require_gamma();
+      var integral_1 = require_integral();
+      var integral_heuristic_1 = require_integral_heuristic();
       var is_1 = require_is();
+      var limit_1 = require_limit();
       var list_1 = require_list();
+      var log_1 = require_log();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
@@ -13119,7 +14552,9 @@
       exports.Eval_invlaplace = Eval_invlaplace;
       var call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));
       var factors = (p) => defs_1.ismultiply(p) ? p.tail() : [p];
+      var terms = (p) => defs_1.isadd(p) ? p.tail() : [p];
       var product = (ps) => ps.reduce(multiply_1.multiply, defs_1.Constants.one);
+      var sum = (ps) => ps.reduce(add_1.add, defs_1.Constants.zero);
       var isexp = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.POWER) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E);
       function linear(u, x) {
         const a = derivative_1.derivative(u, x);
@@ -13135,33 +14570,143 @@
           return multiply_1.divide(f, s);
         }
         if (defs_1.isadd(f)) {
-          return f.tail().reduce((acc, g) => add_1.add(acc, laplace(g, t, s)), defs_1.Constants.zero);
+          const results = f.tail().map((g) => laplace(g, t, s));
+          const open = f.tail().filter((_, k) => failed(results[k]));
+          const group = open.length > 1 && open.every((g) => overPower(g, t)) ? divided(sum(open), t, s) : null;
+          return group ? add_1.add(sum(results.filter((F) => !failed(F))), group) : sum(results);
         }
         const constant = factors(f).filter((g) => !find_1.Find(g, t));
         const dep = factors(f).filter((g) => find_1.Find(g, t));
         const c = product(constant);
-        const result = dep.length === 1 ? single(dep[0], t, s) : productRule(dep, t, s);
+        const result = dep.length === 1 && single(dep[0], t, s) || productRule(dep, t, s) || rewritten(product(dep), t, s);
         return result === null ? is_1.isplusone(c) ? unevaluated : multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.LAPLACE), product(dep), t, s)) : multiply_1.multiply(c, result);
       }
       exports.laplace = laplace;
+      var failed = (F) => find_1.Find(F, symbol_1.symbol(defs_1.LAPLACE));
+      function exponent(g, t) {
+        const isPower = defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && !find_1.Find(defs_1.cadr(g), t) && !is_1.isZeroAtomOrTensor(defs_1.cadr(g));
+        const lin = isPower ? linear(defs_1.caddr(g), t) : null;
+        return lin && [multiply_1.multiply(lin[0], log_1.logarithm(defs_1.cadr(g))), power_1.power(defs_1.cadr(g), lin[1])];
+      }
       function productRule(dep, t, s) {
-        const e = dep.findIndex((g) => isexp(g) && linear(defs_1.caddr(g), t));
+        const others = (k) => product(dep.filter((_, i) => i !== k));
+        const e = dep.findIndex((g) => exponent(g, t));
         if (e >= 0) {
-          const [a, c] = linear(defs_1.caddr(dep[e]), t);
-          const rest = product(dep.filter((_, i) => i !== e));
-          const G = laplace(rest, t, s);
-          return multiply_1.multiply(misc_1.exponential(c), eval_1.Eval(subst_1.subst(G, s, add_1.subtract(s, a))));
+          const [a, C] = exponent(dep[e], t);
+          return multiply_1.multiply(C, eval_1.Eval(subst_1.subst(laplace(others(e), t, s), s, add_1.subtract(s, a))));
         }
         const p = dep.findIndex((g) => tPower(g, t) > 0);
         if (p >= 0) {
           const n = tPower(dep[p], t);
-          let G = laplace(product(dep.filter((_, i) => i !== p)), t, s);
+          let G = laplace(others(p), t, s);
           for (let i = 0; i < n; i++) {
             G = multiply_1.negate(derivative_1.derivative(G, s));
           }
           return G;
         }
+        for (let k = 0; k < dep.length; k++) {
+          const F = impulse(dep[k], others(k), t, s) || jump(dep[k], others(k), t, s);
+          if (F && !failed(F)) {
+            return F;
+          }
+        }
         return null;
+      }
+      function zeroOf(u, t) {
+        const lin = linear(u, t);
+        const sign = lin && test_1.cmp_values(lin[0], defs_1.Constants.zero);
+        return sign ? [multiply_1.negate(multiply_1.divide(lin[1], lin[0])), sign] : null;
+      }
+      var before0 = (t0) => test_1.cmp_values(t0, defs_1.Constants.zero) === -1;
+      function impulse(f, g, t, s) {
+        const zero = defs_1.car(f) === symbol_1.symbol(defs_1.DIRAC) ? zeroOf(defs_1.cadr(f), t) : null;
+        if (!zero) {
+          return null;
+        }
+        const [t0, sign] = zero;
+        if (before0(t0)) {
+          return defs_1.Constants.zero;
+        }
+        const a = multiply_1.multiply(bignum_1.integer(sign), derivative_1.derivative(defs_1.cadr(f), t));
+        try {
+          return multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s))), eval_1.Eval(subst_1.subst(g, t, t0))), a);
+        } catch (e) {
+          return null;
+        }
+      }
+      function jump(f, g, t, s) {
+        const [base, n] = defs_1.car(f) === symbol_1.symbol(defs_1.POWER) ? [defs_1.cadr(f), bignum_1.nativeInt(defs_1.caddr(f))] : [f, 1];
+        const isabs = defs_1.car(base) === symbol_1.symbol(defs_1.ABS);
+        const zero = n > 0 && (isabs || defs_1.car(base) === symbol_1.symbol(defs_1.SGN)) ? zeroOf(defs_1.cadr(base), t) : null;
+        if (!zero) {
+          return null;
+        }
+        const [t0, sign] = zero;
+        const h = isabs ? multiply_1.multiply(g, power_1.power(defs_1.cadr(base), bignum_1.integer(n))) : g;
+        const H = laplace(h, t, s);
+        if (n % 2 === 0) {
+          return H;
+        }
+        if (before0(t0)) {
+          return multiply_1.multiply(bignum_1.integer(sign), H);
+        }
+        const later = laplace(eval_1.Eval(subst_1.subst(h, t, add_1.add(t, t0))), t, s);
+        const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
+        return multiply_1.multiply(bignum_1.integer(sign), add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), shift), later), H));
+      }
+      function rewritten(f, t, s) {
+        if (overPower(f, t)) {
+          return divided(f, t, s);
+        }
+        const trig = integral_heuristic_1.trigProductToSum(f, t);
+        let g = trig ? sum(trig.terms.map((p) => multiply_1.multiply(p, product(trig.others)))) : f;
+        if (misc_1.equal(g, f) && factors(f).length + (defs_1.car(f) === symbol_1.symbol(defs_1.POWER) ? 1 : 0) > 1) {
+          g = eval_1.Eval(withExp(f));
+        }
+        if (misc_1.equal(g, f)) {
+          return null;
+        }
+        const F = laplace(g, t, s);
+        return failed(F) ? null : F;
+      }
+      function withExp(p) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const sign = defs_1.car(p) === symbol_1.symbol(defs_1.COSH) ? 1 : defs_1.car(p) === symbol_1.symbol(defs_1.SINH) ? -1 : 0;
+        if (sign) {
+          const [plus, minus] = [misc_1.exponential(defs_1.cadr(p)), misc_1.exponential(multiply_1.negate(defs_1.cadr(p)))];
+          return multiply_1.divide(add_1.add(plus, multiply_1.multiply(bignum_1.integer(sign), minus)), bignum_1.integer(2));
+        }
+        return list_1.makeList(...[...p].map(withExp));
+      }
+      var overPower = (g, t) => factors(g).some((p) => defs_1.car(p) === symbol_1.symbol(defs_1.POWER) && defs_1.cadr(p) === t && bignum_1.nativeInt(defs_1.caddr(p)) < 0);
+      function divided(f, t, s) {
+        try {
+          const h = multiply_1.multiply(t, f);
+          if (!is_1.isZeroAtomOrTensor(limit_1.limit(h, t, defs_1.Constants.zero, [1]))) {
+            return null;
+          }
+          const H = laplace(h, t, s);
+          if (failed(H)) {
+            return null;
+          }
+          const G = sum(terms(expand_1.apart(H, s)).map((p) => integral_1.integral(p, s)));
+          const end = limit_1.limit(G, s, symbol_1.symbol(defs_1.INF));
+          return find_1.Find(end, symbol_1.symbol(defs_1.INF)) ? null : add_1.subtract(end, withoutAbs(G, s));
+        } catch (e) {
+          return null;
+        }
+      }
+      function withoutAbs(p, s) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const lin = defs_1.car(p) === symbol_1.symbol(defs_1.ABS) ? linear(defs_1.cadr(p), s) : null;
+        if (lin) {
+          return multiply_1.multiply(bignum_1.integer(test_1.cmp_values(lin[0], defs_1.Constants.zero) || 1), defs_1.cadr(p));
+        }
+        return eval_1.Eval(list_1.makeList(...[...p].map((q) => withoutAbs(q, s))));
       }
       function tPower(g, t) {
         if (g === t) {
@@ -13182,18 +14727,33 @@
           const inner = defs_1.cadr(g);
           return add_1.subtract(multiply_1.multiply(s, laplace(inner, t, s)), initialValue(inner, t));
         }
-        const arg = isexp(g) ? defs_1.caddr(g) : defs_1.cadr(g);
-        const lin = linear(arg, t);
+        const f = defs_1.car(g);
+        if (f === symbol_1.symbol(defs_1.POWER)) {
+          return powerOfT(defs_1.cadr(g), defs_1.caddr(g), t, s) || bellCurve(g, t, s);
+        }
+        const positive = (p) => test_1.cmp_values(p, defs_1.Constants.zero) === 1;
+        const special = f === symbol_1.symbol(defs_1.BESSELJ) ? defs_1.caddr(g) : defs_1.cadr(g);
+        const lin = linear(special, t);
         if (lin === null) {
           return null;
         }
-        let [a, c] = lin;
-        const f = defs_1.car(g);
-        if (f === symbol_1.symbol(defs_1.DIRAC) && test_1.cmp_values(a, defs_1.Constants.zero) === -1) {
-          [a, c] = [multiply_1.negate(a), multiply_1.negate(c)];
-        }
-        if (isexp(g)) {
-          return multiply_1.divide(misc_1.exponential(c), add_1.subtract(s, a));
+        const [a, c] = lin;
+        if (is_1.isZeroAtomOrTensor(c) && positive(a)) {
+          if (f === symbol_1.symbol(defs_1.LOG)) {
+            const euler = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("digamma"), defs_1.Constants.one));
+            return multiply_1.divide(add_1.add(euler, add_1.subtract(log_1.logarithm(a), log_1.logarithm(s))), s);
+          }
+          if (f === symbol_1.symbol(defs_1.ERF)) {
+            return multiply_1.divide(gaussErfc(multiply_1.divide(s, multiply_1.multiply(bignum_1.integer(2), a))), s);
+          }
+          if (f === symbol_1.symbol(defs_1.ERFC)) {
+            return multiply_1.divide(add_1.subtract(defs_1.Constants.one, gaussErfc(multiply_1.divide(s, multiply_1.multiply(bignum_1.integer(2), a)))), s);
+          }
+          const n2 = f === symbol_1.symbol(defs_1.BESSELJ) ? bignum_1.nativeInt(defs_1.cadr(g)) : NaN;
+          if (n2 >= 0) {
+            const root = power_1.power(add_1.add(power_1.power(s, bignum_1.integer(2)), power_1.power(a, bignum_1.integer(2))), bignum_1.rational(1, 2));
+            return multiply_1.divide(power_1.power(multiply_1.divide(add_1.subtract(root, s), a), bignum_1.integer(n2)), root);
+          }
         }
         const trig = (sq, x, y) => multiply_1.divide(add_1.add(multiply_1.multiply(a, x), multiply_1.multiply(s, y)), sq);
         const circ = add_1.add(power_1.power(s, bignum_1.integer(2)), power_1.power(a, bignum_1.integer(2)));
@@ -13210,15 +14770,32 @@
         if (f === symbol_1.symbol(defs_1.COSH)) {
           return trig(hyp, call(defs_1.SINH, c), call(defs_1.COSH, c));
         }
-        if (f === symbol_1.symbol(defs_1.SGN) || f === symbol_1.symbol(defs_1.DIRAC)) {
-          const t0 = multiply_1.negate(multiply_1.divide(c, a));
-          if (test_1.cmp_values(a, defs_1.Constants.zero) !== 1 || test_1.cmp_values(t0, defs_1.Constants.zero) === -1) {
-            return null;
-          }
-          const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
-          return f === symbol_1.symbol(defs_1.SGN) ? multiply_1.divide(add_1.subtract(multiply_1.multiply(bignum_1.integer(2), shift), defs_1.Constants.one), s) : multiply_1.divide(shift, a);
-        }
         return null;
+      }
+      var gaussErfc = (x) => multiply_1.multiply(misc_1.exponential(multiply_1.multiply(x, x)), call(defs_1.ERFC, x));
+      function powerOfT(base, p, t, s) {
+        const lin = find_1.Find(p, t) ? null : linear(base, t);
+        if (!lin || !is_1.isZeroAtomOrTensor(lin[1]) || test_1.cmp_values(lin[0], defs_1.Constants.zero) !== 1 || test_1.cmp_values(p, bignum_1.integer(-1)) !== 1) {
+          return null;
+        }
+        const q = add_1.add(p, defs_1.Constants.one);
+        const c = assume_1.isInteger(p) === true ? factorial_1.factorial(p) : gamma_1.gamma(q);
+        return multiply_1.multiply(power_1.power(lin[0], p), multiply_1.divide(c, power_1.power(s, q)));
+      }
+      function bellCurve(g, t, s) {
+        if (!isexp(g)) {
+          return null;
+        }
+        const u = defs_1.caddr(g);
+        const du = derivative_1.derivative(u, t);
+        const lin = linear(du, t);
+        if (!lin || test_1.cmp_values(lin[0], defs_1.Constants.zero) !== -1) {
+          return null;
+        }
+        const r = power_1.power(multiply_1.multiply(bignum_1.integer(-2), lin[0]), bignum_1.rational(1, 2));
+        const c = misc_1.exponential(eval_1.Eval(subst_1.subst(u, t, defs_1.Constants.zero)));
+        const bell = multiply_1.divide(power_1.power(symbol_1.symbol(defs_1.PI), bignum_1.rational(1, 2)), r);
+        return multiply_1.multiply(multiply_1.multiply(c, bell), gaussErfc(multiply_1.divide(add_1.subtract(s, lin[1]), r)));
       }
       function initialValue(g, t) {
         return eval_1.Eval(subst_1.subst(g, t, defs_1.Constants.zero));
@@ -13241,12 +14818,12 @@
           }
           const step = call("heaviside", add_1.subtract(t, t0));
           const shifted = eval_1.Eval(subst_1.subst(g, t, add_1.subtract(t, t0)));
-          const terms2 = defs_1.isadd(shifted) ? shifted.tail() : [shifted];
-          return multiply_1.multiply(misc_1.exponential(c), terms2.reduce((acc, g2) => add_1.add(acc, find_1.Find(g2, symbol_1.symbol(defs_1.DIRAC)) ? g2 : multiply_1.multiply(step, g2)), defs_1.Constants.zero));
+          const terms3 = defs_1.isadd(shifted) ? shifted.tail() : [shifted];
+          return multiply_1.multiply(misc_1.exponential(c), terms3.reduce((acc, g2) => add_1.add(acc, find_1.Find(g2, symbol_1.symbol(defs_1.DIRAC)) ? g2 : multiply_1.multiply(step, g2)), defs_1.Constants.zero));
         }
         const parts = expand_1.apart(F, s);
-        const terms = defs_1.isadd(parts) ? parts.tail() : [parts];
-        return terms.reduce((acc, G) => add_1.add(acc, invterm(G, s, t)), defs_1.Constants.zero);
+        const terms2 = defs_1.isadd(parts) ? parts.tail() : [parts];
+        return terms2.reduce((acc, G) => add_1.add(acc, invterm(G, s, t)), defs_1.Constants.zero);
       }
       exports.invlaplace = invlaplace;
       function invterm(G, s, t) {
@@ -13254,6 +14831,10 @@
           return invlaplace(G, s, t);
         }
         const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.INVLAPLACE), G, s, t);
+        const fractional = fractionalPower(G, s, t);
+        if (fractional) {
+          return fractional;
+        }
         const isden = (g) => defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(g)) < 0 && find_1.Find(g, s);
         const dens = factors(G).filter(isden);
         const N = product(factors(G).filter((g) => !isden(g)));
@@ -13294,6 +14875,21 @@
         const hyperbolic = sign === -1;
         const [p, q] = quadratic(n, hyperbolic ? multiply_1.negate(w2) : w2, hyperbolic, t);
         return multiply_1.multiply(eht, add_1.add(multiply_1.multiply(A, p), multiply_1.multiply(B, q)));
+      }
+      function fractionalPower(G, s, t) {
+        const dep = factors(G).filter((g) => find_1.Find(g, s));
+        const [base, e] = [defs_1.cadr(dep[0]), defs_1.caddr(dep[0])];
+        if (dep.length !== 1 || defs_1.car(dep[0]) !== symbol_1.symbol(defs_1.POWER) || find_1.Find(e, s) || !isNaN(bignum_1.nativeInt(e))) {
+          return null;
+        }
+        const lin = linear(base, s);
+        if (!lin || test_1.cmp_values(lin[0], defs_1.Constants.zero) !== 1 || test_1.cmp_values(e, defs_1.Constants.zero) !== -1) {
+          return null;
+        }
+        const p = multiply_1.negate(e);
+        const c = multiply_1.multiply(multiply_1.divide(G, dep[0]), power_1.power(lin[0], e));
+        const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(multiply_1.divide(lin[1], lin[0]), t)));
+        return multiply_1.divide(multiply_1.multiply(multiply_1.multiply(c, power_1.power(t, add_1.subtract(p, defs_1.Constants.one))), shift), gamma_1.gamma(p));
       }
       function quadratic(n, c, hyperbolic, t) {
         const k = symbol_1.usr_symbol("$c");
@@ -16347,1428 +17943,6 @@
       }
       function derivative_of_integral(p1) {
         return defs_1.cadr(p1);
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/asymptotic.js
-  var require_asymptotic = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/asymptotic.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.growsFast = exports.asymptoticLimit = void 0;
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var add_1 = require_add();
-      var assume_1 = require_assume();
-      var bignum_1 = require_bignum();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var log_1 = require_log();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var simplify_1 = require_simplify();
-      var EPS = 1e-9;
-      var compare = (p, q) => Math.abs(p[0] - q[0]) > EPS ? p[0] - q[0] : Math.abs(p[1] - q[1]) > EPS ? p[1] - q[1] : 0;
-      var plus = (p, q) => [p[0] + q[0], p[1] + q[1]];
-      var larger = (p, q) => !p ? q : !q ? p : compare(p, q) > 0 ? p : q;
-      var MAX_TERMS = 40;
-      var ORDERS = 6;
-      var isZero = (c) => {
-        if (is_1.isZeroAtomOrTensor(c)) {
-          return true;
-        }
-        return !assume_1.hasSymbol(c) && !(Math.abs(toNumber(c)) > 1e-6) && assume_1.constantSign(c) === 0;
-      };
-      function collect(terms, err) {
-        const groups = [];
-        for (const t of terms) {
-          const g = groups.find((h) => compare(h.o, t.o) === 0);
-          if (g) {
-            g.c = add_1.add(g.c, t.c);
-          } else {
-            groups.push(Object.assign({}, t));
-          }
-        }
-        let result = groups.filter((t) => !err || compare(t.o, err) > 0).map((t) => ({ c: simplify_1.simplify(t.c), o: t.o })).filter((t) => !is_1.isZeroAtomOrTensor(t.c)).sort((p, q) => compare(q.o, p.o));
-        while (result.length > 0 && isZero(result[0].c)) {
-          result.shift();
-        }
-        if (result.length > MAX_TERMS) {
-          err = larger(err, result[MAX_TERMS].o);
-          result = result.slice(0, MAX_TERMS);
-        }
-        return { terms: result, err };
-      }
-      var constant = (c) => collect([{ c, o: [0, 0] }]);
-      var sum = (p, q) => collect([...p.terms, ...q.terms], larger(p.err, q.err));
-      var scale = (p, c) => ({
-        terms: p.terms.map((t) => ({ c: multiply_1.multiply(t.c, c), o: t.o })),
-        err: p.err
-      });
-      function product(p, q) {
-        run_1.check_esc_flag();
-        const top = (s) => s.terms.length ? s.terms[0].o : s.err;
-        const error = (s, t) => s.err && top(t) && plus(s.err, top(t));
-        const terms = [];
-        p.terms.forEach((s) => q.terms.forEach((t) => terms.push({ c: multiply_1.multiply(s.c, t.c), o: plus(s.o, t.o) })));
-        return collect(terms, larger(error(p, q), error(q, p)));
-      }
-      function split(p) {
-        if (p.terms.length === 0) {
-          return void 0;
-        }
-        const T = p.terms[0];
-        const inverse = { terms: [{ c: multiply_1.divide(defs_1.Constants.one, T.c), o: [-T.o[0], -T.o[1]] }] };
-        return { T, u: product({ terms: p.terms.slice(1), err: p.err }, inverse) };
-      }
-      function powerSeries(u, a) {
-        var _a;
-        let result = constant(a(0));
-        if (u.terms.length === 0 && !u.err) {
-          return result;
-        }
-        let un = constant(defs_1.Constants.one);
-        for (let n = 1; n < ORDERS; n++) {
-          un = product(un, u);
-          result = sum(result, scale(un, a(n)));
-        }
-        const rest = product(un, u);
-        return sum(result, { terms: [], err: larger((_a = rest.terms[0]) === null || _a === void 0 ? void 0 : _a.o, rest.err) });
-      }
-      function powerOf(p, r) {
-        const s = split(p);
-        const e = toNumber(r);
-        if (!s || isNaN(e) || !is_1.isinteger(r) && assume_1.isPositive(s.T.c) !== true) {
-          return void 0;
-        }
-        const T = { c: power_1.power(s.T.c, r), o: [s.T.o[0] * e, s.T.o[1] * e] };
-        const binomials = [defs_1.Constants.one];
-        for (let n = 1; n < ORDERS; n++) {
-          binomials.push(multiply_1.divide(multiply_1.multiply(binomials[n - 1], add_1.add(r, bignum_1.integer(1 - n))), bignum_1.integer(n)));
-        }
-        return product({ terms: [T] }, powerSeries(s.u, (n) => binomials[n]));
-      }
-      function logOfSeries(p) {
-        const s = split(p);
-        if (!s || Math.abs(s.T.o[1]) > EPS) {
-          return void 0;
-        }
-        return sum(collect([
-          { c: log_1.logarithm(abs_1.abs(s.T.c)), o: [0, 0] },
-          { c: toRational(s.T.o[0]), o: [0, 1] }
-        ]), powerSeries(s.u, (n) => n ? bignum_1.rational(n % 2 ? 1 : -1, n) : defs_1.Constants.zero));
-      }
-      function toRational(x) {
-        for (let q = 1; q <= 60; q++) {
-          if (Math.abs(x * q - Math.round(x * q)) < EPS * q) {
-            return multiply_1.divide(bignum_1.integer(Math.round(x * q)), bignum_1.integer(q));
-          }
-        }
-        return run_1.stop("limit: exponent");
-      }
-      var toNumber = (p) => {
-        const v = float_1.zzfloat(p);
-        return defs_1.isdouble(v) ? v.d : NaN;
-      };
-      var isFn = (p, name) => defs_1.iscons(p) && defs_1.car(p) === symbol_1.usr_symbol(name);
-      function valueOf(p, X) {
-        if (!find_1.Find(p, X)) {
-          return constant(p);
-        }
-        if (p === X) {
-          return { terms: [{ c: defs_1.Constants.one, o: [1, 0] }] };
-        }
-        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
-          const parts = p.tail().map((q) => valueOf(q, X));
-          return parts.every((s) => s) ? parts.reduce(defs_1.isadd(p) ? sum : product) : defs_1.ismultiply(p) ? expOfLog(p, X) : void 0;
-        }
-        if (defs_1.ispower(p)) {
-          const s = find_1.Find(defs_1.caddr(p), X) ? void 0 : valueOf(defs_1.cadr(p), X);
-          return s && powerOf(s, defs_1.caddr(p)) || expOfLog(p, X);
-        }
-        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG)) {
-          const g = logOf(defs_1.cadr(p), X);
-          return g && g.sign === 1 ? g.log : void 0;
-        }
-        if (isFn(p, "harmonic")) {
-          const digamma = (q) => list_1.makeList(symbol_1.usr_symbol("digamma"), q);
-          return valueOf(add_1.subtract(digamma(add_1.add(defs_1.cadr(p), defs_1.Constants.one)), digamma(defs_1.Constants.one)), X);
-        }
-        if (isFn(p, "digamma")) {
-          const g = valueOf(defs_1.cadr(p), X);
-          const L = g && growsToInfinity(g) && logOfSeries(g);
-          const inverse = g && powerOf(g, defs_1.Constants.negOne);
-          if (!L || !inverse) {
-            return void 0;
-          }
-          const square = product(inverse, inverse);
-          const rest = product(square, square);
-          return [
-            scale(inverse, bignum_1.rational(-1, 2)),
-            scale(square, bignum_1.rational(-1, 12)),
-            { terms: [], err: rest.terms[0].o }
-          ].reduce(sum, L);
-        }
-        return void 0;
-      }
-      function expOfLog(p, X) {
-        const g = logOf(p, X);
-        if (!g || !g.sign) {
-          return void 0;
-        }
-        const front = { c: bignum_1.integer(g.sign), o: [0, 0] };
-        const small = [];
-        for (const t of g.log.terms) {
-          const order = compare(t.o, [0, 0]);
-          if (order < 0) {
-            small.push(t);
-          } else if (order === 0) {
-            front.c = multiply_1.multiply(front.c, expOfSum(t.c));
-          } else if (compare(t.o, [0, 1]) === 0 && defs_1.isNumericAtom(t.c)) {
-            front.o = [toNumber(t.c), 0];
-          } else {
-            return void 0;
-          }
-        }
-        if (g.log.err && compare(g.log.err, [0, 0]) >= 0) {
-          return void 0;
-        }
-        let factorial = defs_1.Constants.one;
-        const exp = powerSeries({ terms: small, err: g.log.err }, (n) => {
-          factorial = n ? multiply_1.multiply(factorial, bignum_1.integer(n)) : factorial;
-          return multiply_1.divide(defs_1.Constants.one, factorial);
-        });
-        return product({ terms: [front] }, exp);
-      }
-      function expOfSum(c) {
-        const p = misc_1.yyexpand(c);
-        return (defs_1.isadd(p) ? p.tail() : [p]).map(misc_1.exponential).reduce(multiply_1.multiply);
-      }
-      var growsToInfinity = (g) => g.terms.length > 0 && compare(g.terms[0].o, [0, 0]) > 0 && assume_1.isPositive(g.terms[0].c) === true;
-      function logOf(p, X) {
-        var _a;
-        if (!find_1.Find(p, X)) {
-          const sign = assume_1.isPositive(p) === true ? 1 : assume_1.isNegative(p) === true ? -1 : 0;
-          return is_1.isZeroAtomOrTensor(p) ? void 0 : { log: constant(log_1.logarithm(abs_1.abs(p))), sign };
-        }
-        if (defs_1.ismultiply(p)) {
-          let result = { log: { terms: [] }, sign: 1 };
-          for (const q of p.tail()) {
-            const s = logOf(q, X);
-            if (!s) {
-              return void 0;
-            }
-            result = {
-              log: sum(result.log, s.log),
-              sign: result.sign * s.sign,
-              alternating: result.alternating || s.alternating
-            };
-          }
-          return result;
-        }
-        if (defs_1.isfactorial(p) || isFn(p, "gamma") || isFn(p, "Gamma")) {
-          return stirling(p, X);
-        }
-        if (defs_1.ispower(p)) {
-          const [b, e] = [defs_1.cadr(p), defs_1.caddr(p)];
-          const g = logOf(b, X);
-          const exponent = valueOf(e, X);
-          if (!g || !exponent) {
-            return void 0;
-          }
-          const log = product(exponent, g.log);
-          if (g.sign === 1) {
-            return { log, sign: 1 };
-          }
-          const n = is_1.isinteger(e) ? toNumber(e) : NaN;
-          return isNaN(n) ? { log, sign: 0, alternating: g.sign < 0 && find_1.Find(e, X) ? p : g.alternating } : { log, sign: n % 2 === 0 ? 1 : g.sign, alternating: n % 2 === 0 ? void 0 : g.alternating };
-        }
-        const value = valueOf(p, X);
-        if (value) {
-          const log = logOfSeries(value);
-          const c = (_a = value.terms[0]) === null || _a === void 0 ? void 0 : _a.c;
-          return log && { log, sign: assume_1.isPositive(c) === true ? 1 : assume_1.isNegative(c) === true ? -1 : 0 };
-        }
-        if (defs_1.isadd(p)) {
-          const terms = p.tail();
-          const logs = terms.map((q) => logOf(q, X));
-          const i = logs.every((g) => g) ? logs.findIndex((g) => logs.every((h) => {
-            const d = h === g ? void 0 : sum(g.log, scale(h.log, defs_1.Constants.negOne));
-            return !d || growsToInfinity(d) && d.terms[0].o[0] > EPS;
-          })) : -1;
-          return i < 0 ? void 0 : Object.assign(Object.assign({}, logs[i]), { main: terms[i] });
-        }
-        return void 0;
-      }
-      function stirling(p, X) {
-        const g = valueOf(defs_1.cadr(p), X);
-        if (!g || !growsToInfinity(g)) {
-          return void 0;
-        }
-        const L = logOfSeries(g);
-        const inverse = powerOf(g, defs_1.Constants.negOne);
-        if (!L || !inverse) {
-          return void 0;
-        }
-        const cube = product(inverse, product(inverse, inverse));
-        const rest = product(cube, product(inverse, inverse));
-        const front = sum(g, constant(bignum_1.rational(defs_1.isfactorial(p) ? 1 : -1, 2)));
-        const log = [
-          scale(g, defs_1.Constants.negOne),
-          constant(multiply_1.divide(log_1.logarithm(multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI))), bignum_1.integer(2))),
-          scale(inverse, bignum_1.rational(1, 12)),
-          scale(cube, bignum_1.rational(-1, 360)),
-          { terms: [], err: rest.terms[0].o }
-        ].reduce(sum, product(front, L));
-        return { log, sign: 1 };
-      }
-      function limitOf(s) {
-        const zero = [0, 0];
-        const T = s.terms[0];
-        if (!T || compare(T.o, zero) < 0) {
-          return !s.err || compare(s.err, zero) < 0 ? defs_1.Constants.zero : void 0;
-        }
-        if (compare(T.o, zero) === 0) {
-          return !s.err || compare(s.err, zero) < 0 ? T.c : void 0;
-        }
-        const sign = assume_1.isPositive(T.c) === true ? 1 : assume_1.isNegative(T.c) === true ? -1 : 0;
-        if (!sign) {
-          run_1.stop(`limit: the result depends on the sign of ${T.c}, use assume`);
-        }
-        return multiply_1.multiply(bignum_1.integer(sign), symbol_1.symbol(defs_1.INF));
-      }
-      function asymptoticLimit(F, X) {
-        const constants = defs_1.ismultiply(F) ? F.tail().filter((p) => !find_1.Find(p, X)) : [];
-        if (constants.length > 0) {
-          const c = constants.reduce(multiply_1.multiply);
-          const r = asymptoticLimit(multiply_1.divide(F, c), X);
-          return r === void 0 || is_1.isZeroAtomOrTensor(r) ? r : !find_1.Find(r, symbol_1.symbol(defs_1.INF)) ? multiply_1.multiply(c, r) : assume_1.isPositive(c) === true ? r : assume_1.isNegative(c) === true ? multiply_1.negate(r) : run_1.stop(`limit: the result depends on the sign of ${c}, use assume`);
-        }
-        const value = valueOf(F, X);
-        if (value) {
-          return limitOf(value);
-        }
-        const g = logOf(F, X);
-        if (!g) {
-          return void 0;
-        }
-        const L = limitOf(g.log);
-        if (L === void 0) {
-          return void 0;
-        }
-        if (g.main && L === symbol_1.symbol(defs_1.INF)) {
-          return asymptoticLimit(g.main, X);
-        }
-        if (equalsMinusInf(L)) {
-          return defs_1.Constants.zero;
-        }
-        if (g.alternating) {
-          run_1.stop(`limit: the limit does not exist: ${g.alternating} keeps changing its sign`);
-        }
-        return g.sign ? multiply_1.multiply(bignum_1.integer(g.sign), L === symbol_1.symbol(defs_1.INF) ? L : expOfSum(L)) : void 0;
-      }
-      exports.asymptoticLimit = asymptoticLimit;
-      var equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
-      function growsFast(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic"].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
-      }
-      exports.growsFast = growsFast;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/limit.js
-  var require_limit = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var assume_1 = require_assume();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var asymptotic_1 = require_asymptotic();
-      var bignum_1 = require_bignum();
-      var coeff_1 = require_coeff();
-      var condense_1 = require_condense();
-      var cos_1 = require_cos();
-      var sin_1 = require_sin();
-      var degree_1 = require_degree();
-      var eval_1 = require_eval();
-      var derivative_1 = require_derivative();
-      var denominator_1 = require_denominator();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var add_1 = require_add();
-      var at_1 = require_at();
-      var lcm_1 = require_lcm();
-      var factorial_1 = require_factorial();
-      var log_1 = require_log();
-      var piecewise_1 = require_piecewise();
-      var power_1 = require_power();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var infinity_1 = require_infinity();
-      var multiply_1 = require_multiply();
-      var numerator_1 = require_numerator();
-      var rationalize_1 = require_rationalize();
-      var simplify_1 = require_simplify();
-      var subst_1 = require_subst();
-      var MAX_LHOPITAL_ITERATIONS = 5;
-      var INDETERMINATE = Symbol("indeterminate");
-      function tryEvalAt(expr, X, A) {
-        try {
-          const r = evalWatchingPoles(subst_1.subst(expr, X, A));
-          return zeroPowerExponent(r) ? INDETERMINATE : r;
-        } catch (e) {
-          return INDETERMINATE;
-        }
-      }
-      function zeroPowerExponent(p) {
-        if (!defs_1.iscons(p)) {
-          return void 0;
-        }
-        if (defs_1.ispower(p) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
-          return defs_1.caddr(p);
-        }
-        for (const q of p.tail()) {
-          const g = zeroPowerExponent(q);
-          if (g) {
-            return g;
-          }
-        }
-        return void 0;
-      }
-      exports.zeroPowerExponent = zeroPowerExponent;
-      function hasPole(p) {
-        if (!defs_1.iscons(p)) {
-          return false;
-        }
-        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
-          return true;
-        }
-        if (defs_1.car(p) === symbol_1.symbol(defs_1.ARCTANH) && (is_1.isplusone(defs_1.cadr(p)) || is_1.isminusone(defs_1.cadr(p)))) {
-          return true;
-        }
-        return p.tail().some(hasPole);
-      }
-      function evalWatchingPoles(p) {
-        const arithmetic = defs_1.isadd(p) || defs_1.ismultiply(p) || defs_1.ispower(p);
-        if (!defs_1.iscons(p) || !arithmetic || !(find_1.Find(p, symbol_1.symbol(defs_1.LOG)) || find_1.Find(p, symbol_1.symbol(defs_1.ARCTANH)))) {
-          return eval_1.Eval(p);
-        }
-        const args = p.tail().map(evalWatchingPoles);
-        const polar = args.filter(hasPole);
-        const plainPower = defs_1.ispower(p) && !hasPole(args[1]) && defs_1.isNumericAtom(args[1]) && !is_1.isZeroAtomOrTensor(args[1]);
-        if (polar.length > 1 || defs_1.ispower(p) && polar.length > 0 && !plainPower) {
-          run_1.stop("limit: poles meet");
-        }
-        return eval_1.Eval(list_1.makeList(defs_1.car(p), ...args));
-      }
-      function isInfiniteAtPole(p) {
-        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
-          return p.tail().some(isInfiniteAtPole);
-        }
-        if (defs_1.ispower(p)) {
-          return is_1.ispositivenumber(defs_1.caddr(p)) && isInfiniteAtPole(defs_1.cadr(p));
-        }
-        return defs_1.iscons(p) && hasPole(p) && !p.tail().some(hasPole);
-      }
-      function Eval_limit(p1) {
-        misc_1.checkArgCount(p1, 3, 4);
-        const A = eval_1.Eval(defs_1.cadddr(p1));
-        let sides = [-1, 1];
-        const side = defs_1.caddddr(p1);
-        const sideName = defs_1.issymbol(side) ? side.printname : "";
-        if (sideName === "left" || sideName === "right") {
-          sides = [sideName === "left" ? -1 : 1];
-        } else if (side !== symbol_1.symbol(defs_1.NIL)) {
-          const direction = eval_1.Eval(side);
-          if (!defs_1.isNumericAtom(direction) || is_1.isZeroAtomOrTensor(direction)) {
-            run_1.stop("limit: 4th argument must be left, right or a positive or negative number");
-          }
-          sides = [is_1.isnegativenumber(direction) ? -1 : 1];
-        }
-        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
-      }
-      exports.Eval_limit = Eval_limit;
-      var VANISHING_DENOMINATOR = "limit: denominator vanishes while numerator does not \u2014 limit is infinite or does not exist";
-      var depth = 0;
-      var memo = new Map();
-      function limit(F, X, A, sides = [-1, 1]) {
-        if (depth > 20) {
-          run_1.stop("limit: nested too deeply");
-        }
-        const context = [JSON.stringify(assume_1.facts(X)), inverting, probing, lhopitalOnceRunning];
-        const key = [F, X, A, sides, ...context].join("|");
-        const known = memo.get(key);
-        if (known instanceof Error) {
-          throw known;
-        }
-        if (known !== void 0) {
-          return known;
-        }
-        depth++;
-        try {
-          const result = limitGuarded(F, X, A, sides);
-          memo.set(key, result);
-          return result;
-        } catch (e) {
-          memo.set(key, e);
-          throw e;
-        } finally {
-          if (--depth === 0) {
-            memo.clear();
-          }
-        }
-      }
-      exports.limit = limit;
-      function limitGuarded(F, X, A, sides) {
-        if (isInfinite(A) && piecewise_1.hasPiecewise(F)) {
-          let oscillates = false;
-          const Fs = piecewise_1.resolvePiecewiseAll(F, (c) => eventually(c, X, A, () => oscillates = true));
-          if (Fs === void 0) {
-            const G = piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
-            F = G === void 0 ? F : eval_1.Eval(G);
-          } else if (Fs.length === 1) {
-            F = eval_1.Eval(Fs[0]);
-          } else if (Fs.length > 1) {
-            const Ls = Fs.map((G) => limit(eval_1.Eval(G), X, A, sides));
-            if (Ls.every((L) => misc_1.equal(L, Ls[0]))) {
-              return Ls[0];
-            }
-            run_1.stop(oscillates ? "limit: the limit does not exist: piecewise keeps switching between branches with different limits" : "limit: could not decide which branch of piecewise holds for large values");
-          }
-        }
-        F = unboundFloors(F, X, A, sides);
-        if (A === symbol_1.symbol(defs_1.INF) && asymptotic_1.growsFast(F, X)) {
-          const r = asymptotic_1.asymptoticLimit(F, X);
-          if (r !== void 0) {
-            return r;
-          }
-        }
-        if (["Ei", "Ci"].some((f) => find_1.Find(F, symbol_1.usr_symbol(f)))) {
-          const G = regularizePoles(F, X, A);
-          if (G !== F) {
-            return limit(G, X, A, sides);
-          }
-        }
-        const viaExp = powerLimit(F, X, A, sides);
-        if (viaExp !== void 0) {
-          return viaExp;
-        }
-        try {
-          return limitCore(F, X, A, sides);
-        } catch (e) {
-          const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-          const r = growthLimit(F, X, A) || polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || collectLog(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
-          if (r !== void 0) {
-            return r;
-          }
-          const wave = oscillating(F, X, A, sides);
-          if (wave !== void 0) {
-            run_1.stop(`limit: the limit does not exist: ${wave} oscillates`);
-          }
-          if (sides.length === 2) {
-            let each;
-            try {
-              each = sides.map((side) => limit(F, X, A, [side]));
-            } catch (e2) {
-              throw e;
-            }
-            if (!misc_1.equal(each[0], each[1])) {
-              run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
-            }
-            return each[0];
-          }
-          throw e;
-        }
-      }
-      function oscillating(F, X, A, sides) {
-        const limitOf = (f, side) => {
-          try {
-            return limit(f, X, A, [side]);
-          } catch (e) {
-            return void 0;
-          }
-        };
-        const onSide = (f, side) => {
-          if (defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f))) {
-            return onSide(defs_1.cadr(f), side);
-          }
-          const toInfinity = (g) => {
-            const L2 = find_1.Find(g, X) && !hasJump(g, X) && limitOf(g, side);
-            return !!L2 && isInfinite(L2);
-          };
-          if (defs_1.car(f) === symbol_1.symbol(defs_1.SIN) || defs_1.car(f) === symbol_1.symbol(defs_1.COS)) {
-            return toInfinity(defs_1.cadr(f)) ? f : void 0;
-          }
-          if (defs_1.car(f) === symbol_1.symbol(defs_1.MOD) && !find_1.Find(defs_1.caddr(f), X)) {
-            return toInfinity(defs_1.cadr(f)) ? f : void 0;
-          }
-          if (defs_1.ispower(f) && is_1.isnegativenumber(defs_1.cadr(f)) && isRounding(defs_1.car(defs_1.caddr(f)))) {
-            return toInfinity(defs_1.cadr(defs_1.caddr(f))) ? f : void 0;
-          }
-          if (defs_1.iscons(f) && isJumpFunction(defs_1.car(f)) && defs_1.car(f) !== symbol_1.symbol(defs_1.MOD)) {
-            const inner = defs_1.cadr(f);
-            return defs_1.car(f) === symbol_1.symbol(defs_1.ABS) || !defs_1.isadd(inner) ? onSide(inner, side) : void 0;
-          }
-          if (!defs_1.ismultiply(f) && !defs_1.isadd(f)) {
-            return void 0;
-          }
-          const parts = f.tail();
-          const waves = parts.filter((q) => onSide(q, side) !== void 0);
-          if (waves.length !== 1) {
-            return void 0;
-          }
-          const others = parts.filter((q) => q !== waves[0]);
-          const L = limitOf(defs_1.ismultiply(f) ? multiply_1.multiply_all(others) : others.reduce(add_1.add, defs_1.Constants.zero), side);
-          const keeps = L !== void 0 && (defs_1.ismultiply(f) ? isInfinite(L) || assume_1.isNonzero(L) === true : !find_1.Find(L, symbol_1.symbol(defs_1.INF)));
-          return keeps ? onSide(waves[0], side) : void 0;
-        };
-        for (const side of sides) {
-          const wave = onSide(F, side);
-          if (wave !== void 0) {
-            return wave;
-          }
-        }
-        return void 0;
-      }
-      function powerLimit(F, X, A, sides) {
-        if (!defs_1.ispower(F) || !find_1.Find(defs_1.cadr(F), X) || !find_1.Find(defs_1.caddr(F), X)) {
-          return void 0;
-        }
-        try {
-          const L = limit(multiply_1.multiply(defs_1.caddr(F), log_1.logarithm(defs_1.cadr(F))), X, A, sides);
-          if (L === symbol_1.symbol(defs_1.INF)) {
-            return L;
-          }
-          return isInfinite(L) ? defs_1.Constants.zero : misc_1.exponential(L);
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function isBounded(f, X) {
-        if (!defs_1.iscons(f) || !find_1.Find(f, X)) {
-          return !find_1.Find(f, X);
-        }
-        const head = defs_1.car(f);
-        if ([defs_1.SIN, defs_1.COS, defs_1.SGN, defs_1.ARCTAN, defs_1.TANH, defs_1.ERF].some((name) => head === symbol_1.symbol(name))) {
-          return true;
-        }
-        if (head === symbol_1.symbol(defs_1.MOD)) {
-          return !find_1.Find(defs_1.caddr(f), X);
-        }
-        if (isJumpFunction(head) || defs_1.isadd(f) || defs_1.ismultiply(f)) {
-          return f.tail().every((q) => isBounded(q, X));
-        }
-        return defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f)) && isBounded(defs_1.cadr(f), X);
-      }
-      function squeeze(F, X, A, sides) {
-        const factors = defs_1.ismultiply(F) ? F.tail() : [F];
-        const bounded = factors.filter((f) => find_1.Find(f, X) && isBounded(f, X));
-        if (bounded.length === 0) {
-          return void 0;
-        }
-        const goesToZero = (f) => {
-          try {
-            return is_1.isZeroAtomOrTensor(limit(f, X, A, sides));
-          } catch (e) {
-            return false;
-          }
-        };
-        const rest = factors.filter((f) => !bounded.includes(f));
-        const squeezed = rest.some((f) => find_1.Find(f, X)) ? goesToZero(multiply_1.multiply_all(rest)) : bounded.length > 1 && bounded.some(goesToZero);
-        return squeezed ? defs_1.Constants.zero : void 0;
-      }
-      function collectLog(F, X, A, sides) {
-        if (!defs_1.isadd(F)) {
-          return void 0;
-        }
-        const logOf = (t) => (defs_1.ismultiply(t) ? t.tail() : [t]).find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG) && find_1.Find(f, X));
-        const log = F.tail().map(logOf).find((f) => f);
-        const [withLog, rest] = [true, false].map((yes) => F.tail().filter((t) => {
-          const f = logOf(t);
-          return (!!f && misc_1.equal(f, log)) === yes;
-        }));
-        if (!log || withLog.length < 2 || rest.length === 0) {
-          return void 0;
-        }
-        try {
-          const c = withLog.map((t) => multiply_1.divide(t, log)).reduce(add_1.add);
-          const L = limit(defs_1.noexpand(multiply_1.multiply, c, log), X, A, sides);
-          const R = limit(rest.reduce(add_1.add), X, A, sides);
-          return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && find_1.Find(R, symbol_1.symbol(defs_1.INF)) ? void 0 : add_1.add(L, R);
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function combineLogs(F, X, A, sides) {
-        var _a;
-        if (!defs_1.isadd(F)) {
-          return void 0;
-        }
-        const logPart = (t) => {
-          const factors = defs_1.ismultiply(t) ? t.tail() : [t];
-          const withX = factors.filter((f) => find_1.Find(f, X));
-          return withX.length === 1 && defs_1.car(withX[0]) === symbol_1.symbol(defs_1.LOG) ? [multiply_1.multiply_all(factors.filter((f) => f !== withX[0])), defs_1.cadr(withX[0])] : void 0;
-        };
-        const c = (_a = F.tail().map(logPart).find((cg) => cg !== void 0)) === null || _a === void 0 ? void 0 : _a[0];
-        const multiple = (t) => {
-          const cg = logPart(t);
-          const q = cg && multiply_1.divide(cg[0], c);
-          return q && defs_1.isrational(q) ? q : void 0;
-        };
-        const logs = F.tail().filter((t) => multiple(t) !== void 0);
-        if (logs.length < 2) {
-          return void 0;
-        }
-        const d = logs.map((t) => denominator_1.denominator(multiple(t))).reduce(lcm_1.lcm, defs_1.Constants.one);
-        const outside = multiply_1.divide(c, d);
-        try {
-          const inside = multiply_1.multiply_all(logs.map((t) => power_1.power(logPart(t)[1], multiply_1.multiply(multiple(t), d))));
-          const rest = F.tail().filter((t) => !logs.includes(t)).reduce(add_1.add, defs_1.Constants.zero);
-          const L = limit(inside, X, A, sides);
-          const R = limit(rest, X, A, sides);
-          if (find_1.Find(R, symbol_1.symbol(defs_1.INF))) {
-            return void 0;
-          }
-          if (L === symbol_1.symbol(defs_1.INF) || is_1.isZeroAtomOrTensor(L)) {
-            const up = L === symbol_1.symbol(defs_1.INF) === (assume_1.isPositive(outside) === true);
-            return assume_1.isPositive(outside) === true || assume_1.isNegative(outside) === true ? up ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF)) : void 0;
-          }
-          return assume_1.isPositive(L) === true ? add_1.add(multiply_1.multiply(outside, log_1.logarithm(L)), R) : void 0;
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function growthLimit(F, X, A) {
-        return isInfinite(A) ? asymptotic_1.asymptoticLimit(A === symbol_1.symbol(defs_1.INF) ? F : eval_1.Eval(subst_1.subst(F, X, multiply_1.negate(X))), X) : void 0;
-      }
-      function polynomialLogs(F, X, A, sides) {
-        if (!defs_1.isadd(F) || !isInfinite(A)) {
-          return void 0;
-        }
-        let degrees = defs_1.Constants.zero;
-        let logs = defs_1.Constants.zero;
-        let rest = defs_1.Constants.zero;
-        let count = 0;
-        for (const t of F.tail()) {
-          const factors = defs_1.ismultiply(t) ? t.tail() : [t];
-          const withX = factors.filter((f) => find_1.Find(f, X));
-          const u = withX.length === 1 && defs_1.car(withX[0]) === symbol_1.symbol(defs_1.LOG) ? defs_1.cadr(withX[0]) : void 0;
-          const p = u && defs_1.car(u) === symbol_1.symbol(defs_1.ABS) ? defs_1.cadr(u) : u;
-          if (!p || !is_1.ispolyexpandedform(p, X)) {
-            rest = add_1.add(rest, t);
-            continue;
-          }
-          const c = multiply_1.multiply_all(factors.filter((f) => f !== withX[0]));
-          const k = coeff_1.coeff(p, X);
-          degrees = add_1.add(degrees, multiply_1.multiply(c, bignum_1.integer(k.length - 1)));
-          logs = add_1.add(logs, multiply_1.multiply(c, log_1.logarithm(abs_1.abs(k[k.length - 1]))));
-          count++;
-        }
-        return count > 1 && (is_1.isZeroAtomOrTensor(degrees) || assume_1.constantSign(degrees) === 0) ? add_1.add(logs, limit(rest, X, A, sides)) : void 0;
-      }
-      function boundedPlusInfinite(F, X, A, sides) {
-        if (!defs_1.isadd(F)) {
-          return void 0;
-        }
-        const rest = F.tail().filter((t) => !isBounded(t, X));
-        if (rest.length === 0 || rest.length === F.tail().length) {
-          return void 0;
-        }
-        try {
-          const L = limit(rest.reduce(add_1.add, defs_1.Constants.zero), X, A, sides);
-          return isInfinite(L) ? L : void 0;
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function leadingTerm(F, X, A, sides) {
-        const N = numerator_1.numerator(F);
-        const D = denominator_1.denominator(F);
-        if (!isInfinite(A) || !defs_1.isadd(D) || D.tail().length > 4) {
-          return void 0;
-        }
-        for (const T of D.tail().filter((t) => find_1.Find(t, X))) {
-          try {
-            const d = limit(multiply_1.divide(D, T), X, A, sides);
-            if (find_1.Find(d, symbol_1.symbol(defs_1.INF)) || is_1.isZeroAtomOrTensor(d)) {
-              continue;
-            }
-            const q = signedInf(multiply_1.divide(limit(multiply_1.divide(N, T), X, A, sides), d));
-            if (!find_1.Find(q, symbol_1.symbol(defs_1.INF)) || isInfinite(q)) {
-              return q;
-            }
-          } catch (e) {
-          }
-        }
-        return void 0;
-      }
-      function expProduct(F, X, A, sides) {
-        if (!defs_1.ismultiply(F)) {
-          return void 0;
-        }
-        const withX = F.tail().filter((f) => find_1.Find(f, X));
-        const isExp = (f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && (defs_1.cadr(f) === symbol_1.symbol(defs_1.E) || assume_1.isPositive(defs_1.cadr(f)) === true);
-        if (withX.length < 2 || !withX.every(isExp)) {
-          return void 0;
-        }
-        try {
-          const exponent = withX.map((f) => multiply_1.multiply(defs_1.caddr(f), log_1.logarithm(defs_1.cadr(f)))).reduce(add_1.add, defs_1.Constants.zero);
-          const L = limit(condense_1.Condense(exponent), X, A, sides);
-          const rest = multiply_1.multiply_all(F.tail().filter((f) => !find_1.Find(f, X)));
-          if (!isInfinite(L)) {
-            return multiply_1.multiply(rest, misc_1.exponential(L));
-          }
-          const r = L === symbol_1.symbol(defs_1.INF) ? signedInf(multiply_1.multiply(rest, L)) : defs_1.Constants.zero;
-          return find_1.Find(r, symbol_1.symbol(defs_1.INF)) && !isInfinite(r) ? void 0 : r;
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function viaKernel(F, X, A, sides) {
-        const kernels = [];
-        const collect = (p) => {
-          if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
-            return;
-          }
-          if (p !== F && !defs_1.isadd(p) && !defs_1.ismultiply(p) && !defs_1.ispower(p)) {
-            kernels.push(p);
-          }
-          p.tail().forEach(collect);
-        };
-        collect(F);
-        const y = symbol_1.usr_symbol("limit_y");
-        for (const K of kernels.slice(0, 3)) {
-          const G = subst_1.subst(F, K, y);
-          if (find_1.Find(G, X)) {
-            continue;
-          }
-          try {
-            return limit(eval_1.Eval(G), y, limit(K, X, A, sides));
-          } catch (e) {
-          }
-        }
-        return void 0;
-      }
-      var lhopitalOnceRunning = false;
-      function lhopitalOnce(F, X, A, sides) {
-        if (lhopitalOnceRunning || !isInfinite(A) || hasJump(F, X)) {
-          return void 0;
-        }
-        const sign = A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne;
-        const N = numerator_1.numerator(F);
-        const D = denominator_1.denominator(F);
-        lhopitalOnceRunning = true;
-        try {
-          const both = (test) => [N, D].every((p) => {
-            const v = assume_1.withSign(X, is_1.isnegativenumber(sign) ? "negative" : "positive", () => atInfinity(p, X, sign));
-            return v !== void 0 && test(v);
-          });
-          if (!both(isInfinite) && !both(is_1.isZeroAtomOrTensor)) {
-            return void 0;
-          }
-          return limit(multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X)), X, A, sides);
-        } catch (e) {
-          return void 0;
-        } finally {
-          lhopitalOnceRunning = false;
-        }
-      }
-      var inverting = false;
-      function invert(F, X, A, sides) {
-        if (inverting || isInfinite(A) || sides.length !== 1) {
-          return void 0;
-        }
-        inverting = true;
-        try {
-          return assume_1.withSign(X, "positive", () => {
-            const G = eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.divide(bignum_1.integer(sides[0]), X))));
-            if (find_1.Find(G, defs_1.Constants.imaginaryunit)) {
-              return void 0;
-            }
-            return limit(G, X, symbol_1.symbol(defs_1.INF));
-          });
-        } catch (e) {
-          return void 0;
-        } finally {
-          inverting = false;
-        }
-      }
-      function termwise(F, X, A, sides) {
-        const expanded = misc_1.yyexpand(F);
-        if (!defs_1.isadd(expanded)) {
-          return void 0;
-        }
-        try {
-          const parts = expanded.tail().map((t) => limit(t, X, A, sides));
-          const infinite = parts.filter(isInfinite);
-          if (infinite.some((p) => !misc_1.equal(p, infinite[0]))) {
-            return void 0;
-          }
-          return infinite.length > 0 ? infinite[0] : parts.reduce(add_1.add, defs_1.Constants.zero);
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function factorwise(F, X, A, sides) {
-        if (!defs_1.ismultiply(F)) {
-          return void 0;
-        }
-        try {
-          const parts = F.tail().map((f) => find_1.Find(f, X) ? limit(f, X, A, sides) : f);
-          return parts.some((p) => find_1.Find(p, symbol_1.symbol(defs_1.INF))) ? void 0 : multiply_1.multiply_all(parts);
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function compose(F, X, A, sides) {
-        if (!defs_1.iscons(F) || !defs_1.issymbol(defs_1.car(F))) {
-          return void 0;
-        }
-        const args = F.tail();
-        const withX = args.filter((a) => find_1.Find(a, X));
-        if (withX.length !== 1 || args.length !== 1 && !defs_1.ispower(F)) {
-          return void 0;
-        }
-        try {
-          const inner = limit(withX[0], X, A, sides);
-          if (find_1.Find(inner, X) || misc_1.equal(inner, withX[0])) {
-            return void 0;
-          }
-          const y = symbol_1.usr_symbol("limit_y");
-          const outer = list_1.makeList(defs_1.car(F), ...args.map((a) => a === withX[0] ? y : a));
-          return limitCore(outer, y, inner, [-1, 1]);
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function limitCore(F, X, A, sides) {
-        if (A === symbol_1.symbol(defs_1.INF)) {
-          return limitAtInfinity(F, X, defs_1.Constants.one);
-        }
-        if (misc_1.equal(A, multiply_1.negate(symbol_1.symbol(defs_1.INF)))) {
-          return limitAtInfinity(F, X, defs_1.Constants.negOne);
-        }
-        return limitAt(F, X, A, sides);
-      }
-      function limitAtInfinity(F, X, sign) {
-        const near = is_1.isnegativenumber(sign) ? "negative" : "positive";
-        return assume_1.withSign(X, near, () => {
-          const direct = atInfinity(F, X, sign);
-          if (direct !== void 0) {
-            return direct;
-          }
-          const lhopital2 = lhopitalAtInfinity(F, X, sign);
-          if (lhopital2 !== void 0) {
-            return lhopital2;
-          }
-          return assume_1.withSign(X, "positive", () => {
-            const at = (p) => rationalize_1.rationalize(splitRadicals(eval_1.Eval(subst_1.subst(p, X, multiply_1.divide(sign, X))), X));
-            const G = multiply_1.divide(at(numerator_1.numerator(F)), at(denominator_1.denominator(F)));
-            return limitAt(G, X, defs_1.Constants.zero, [1]);
-          });
-        });
-      }
-      function splitRadicals(p, X) {
-        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
-          return p;
-        }
-        if (defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p))) {
-          const R = rationalize_1.rationalize(splitRadicals(defs_1.cadr(p), X));
-          const d = denominator_1.denominator(R);
-          return assume_1.isPositive(d) === true ? multiply_1.divide(power_1.power(numerator_1.numerator(R), defs_1.caddr(p)), power_1.power(d, defs_1.caddr(p))) : power_1.power(R, defs_1.caddr(p));
-        }
-        return eval_1.Eval(list_1.makeList(defs_1.car(p), ...p.tail().map((q) => splitRadicals(q, X))));
-      }
-      var isInfinite = (p) => p === symbol_1.symbol(defs_1.INF) || misc_1.equal(p, multiply_1.negate(symbol_1.symbol(defs_1.INF)));
-      function atInfinity(F, X, sign) {
-        try {
-          const v = resolveInf(subst_1.subst(F, X, multiply_1.multiply(sign, symbol_1.symbol(defs_1.INF))));
-          if (hasPole(v)) {
-            return void 0;
-          }
-          if (!find_1.Find(v, symbol_1.symbol(defs_1.INF)) || isInfinite(v)) {
-            return v;
-          }
-          if (defs_1.isadd(v)) {
-            const infinite = v.tail().filter(isInfinite);
-            const rest = v.tail().filter((t) => !isInfinite(t));
-            if (infinite.length === 1 && rest.every((t) => !find_1.Find(t, symbol_1.symbol(defs_1.INF)) && assume_1.isReal(t) === true)) {
-              return infinite[0];
-            }
-          }
-          const f = float_1.zzfloat(v);
-          if (isInfinite(f)) {
-            return f;
-          }
-          if (defs_1.isdouble(f) && Math.abs(f.d) === Infinity) {
-            return f.d > 0 ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF));
-          }
-        } catch (e) {
-        }
-        return void 0;
-      }
-      function resolveInf(p) {
-        if (!defs_1.iscons(p)) {
-          return p;
-        }
-        const head = defs_1.car(p);
-        const args = p.tail().map(resolveInf);
-        if (args.some((a) => find_1.Find(a, symbol_1.symbol(defs_1.INF)) && !isInfinite(a))) {
-          run_1.stop("limit: no value at inf");
-        }
-        const inf = symbol_1.symbol(defs_1.INF);
-        const [arg, exponent] = args;
-        if (head === symbol_1.symbol(defs_1.POWER)) {
-          if (isInfinite(exponent) && is_1.isplusone(arg) || is_1.isZeroAtomOrTensor(exponent) && (isInfinite(arg) || is_1.isZeroAtomOrTensor(arg))) {
-            run_1.stop("limit: indeterminate power");
-          }
-          if (arg === inf && !find_1.Find(exponent, inf)) {
-            const e = assume_1.facts(exponent);
-            if (e.positive || e.negative) {
-              return e.positive ? inf : defs_1.Constants.zero;
-            }
-          }
-          if (isInfinite(exponent)) {
-            const base = arg === symbol_1.symbol(defs_1.E) ? bignum_1.double(Math.E) : float_1.zzfloat(arg);
-            if (defs_1.isdouble(base) && base.d > 0) {
-              return base.d > 1 === (exponent === inf) ? inf : defs_1.Constants.zero;
-            }
-          }
-        }
-        if (isJumpFunction(head) && head !== symbol_1.symbol(defs_1.ABS) && find_1.Find(defs_1.cadr(p), inf) && !isInfinite(arg)) {
-          const atJump = head === symbol_1.symbol(defs_1.MOD) || (head === symbol_1.symbol(defs_1.SGN) ? is_1.isZeroAtomOrTensor(arg) : is_1.isinteger(head === symbol_1.symbol(defs_1.ROUND) ? add_1.add(arg, bignum_1.rational(1, 2)) : arg));
-          if (atJump) {
-            run_1.stop("limit: jump function at its jump");
-          }
-        }
-        const value = args.length === 1 && isInfinite(arg) ? infinity_1.valueAtInfinity(head, infinity_1.infinitySign(arg)) : void 0;
-        if (value !== void 0) {
-          return value;
-        }
-        return signedInf(eval_1.Eval(list_1.makeList(head, ...args)));
-      }
-      function signedInf(p) {
-        if (!defs_1.ismultiply(p)) {
-          return p;
-        }
-        const factors = p.tail();
-        const rest = factors.filter((f) => f !== symbol_1.symbol(defs_1.INF));
-        if (rest.length !== factors.length - 1 || rest.some((f) => find_1.Find(f, symbol_1.symbol(defs_1.INF)))) {
-          return p;
-        }
-        const c = assume_1.facts(multiply_1.multiply_all(rest));
-        return c.positive ? symbol_1.symbol(defs_1.INF) : c.negative ? multiply_1.negate(symbol_1.symbol(defs_1.INF)) : p;
-      }
-      function lhopitalBudget(parts, X) {
-        const deg = (p) => is_1.ispolyexpandedform(p, X) ? bignum_1.nativeInt(degree_1.degree(p, X)) || 0 : 0;
-        return Math.min(parts.map(deg).reduce((a, b) => a + b, MAX_LHOPITAL_ITERATIONS), 30);
-      }
-      function lhopital(F, X, valueOf, infinite, steps) {
-        if (hasJump(F, X)) {
-          return void 0;
-        }
-        const splits = [[numerator_1.numerator(F), denominator_1.denominator(F)]];
-        const P = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-        const factors = defs_1.ismultiply(P) ? P.tail() : [];
-        const top = steps === void 0;
-        const values = factors.map((f) => valueOf(f, top));
-        const going = (test) => factors.filter((f, i) => values[i] !== void 0 && test(values[i]));
-        const zero = going(is_1.isZeroAtomOrTensor);
-        const infiniteFactors = going(isInfinite);
-        if (zero.length > 0 && infiniteFactors.length > 0) {
-          for (const part of [zero, infiniteFactors]) {
-            const d = multiply_1.multiply_all(part);
-            splits.push([multiply_1.divide(P, d), multiply_1.inverse(d)]);
-          }
-        }
-        if (steps === void 0) {
-          steps = { left: lhopitalBudget([...splits[0], ...factors], X) };
-        }
-        for (const [N, D] of splits) {
-          const n = valueOf(N, top && find_1.Find(D, X));
-          const d = valueOf(D, top && find_1.Find(N, X));
-          if (n === void 0 || d === void 0) {
-            continue;
-          }
-          const bothZero = is_1.isZeroAtomOrTensor(n) && is_1.isZeroAtomOrTensor(d);
-          if (!bothZero && !(isInfinite(n) && isInfinite(d))) {
-            if (isInfinite(d)) {
-              return defs_1.Constants.zero;
-            }
-            const r2 = isInfinite(n) || is_1.isZeroAtomOrTensor(d) ? infinite(n, d, D) : multiply_1.divide(n, d);
-            if (r2 !== void 0) {
-              return r2;
-            }
-            continue;
-          }
-          if (steps.left-- <= 0) {
-            return void 0;
-          }
-          let G = multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X));
-          if ([numerator_1.numerator(G), denominator_1.denominator(G)].some((part) => valueOf(part, false) === void 0)) {
-            G = multiply_1.divide(rationalize_1.rationalize(numerator_1.numerator(G)), rationalize_1.rationalize(denominator_1.denominator(G)));
-          }
-          const r = lhopital(G, X, valueOf, infinite, steps);
-          if (r !== void 0) {
-            return r;
-          }
-        }
-        return void 0;
-      }
-      function lhopitalAtInfinity(F, X, sign) {
-        const A = multiply_1.multiply(sign, symbol_1.symbol(defs_1.INF));
-        const valueOf = (part, proper) => {
-          const v = atInfinity(part, X, sign);
-          return v !== void 0 || !proper ? v : finiteOrInfinite(() => limit(part, X, A));
-        };
-        return lhopital(F, X, valueOf, (n, d, D) => {
-          if (!is_1.isZeroAtomOrTensor(d)) {
-            return signedInf(multiply_1.divide(n, d));
-          }
-          const side = assume_1.facts(D);
-          if (is_1.isZeroAtomOrTensor(n) || !(side.positive || side.negative)) {
-            return void 0;
-          }
-          const q = signedInf(multiply_1.multiply(side.positive ? n : multiply_1.negate(n), symbol_1.symbol(defs_1.INF)));
-          return isInfinite(q) ? q : void 0;
-        });
-      }
-      var probing = false;
-      function finiteOrInfinite(f) {
-        if (probing) {
-          return void 0;
-        }
-        probing = true;
-        try {
-          const L = f();
-          return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && !isInfinite(L) ? void 0 : L;
-        } catch (e) {
-          return void 0;
-        } finally {
-          probing = false;
-        }
-      }
-      function eventually(c, X, A, oscillating2 = () => {
-      }) {
-        if (!defs_1.iscons(c)) {
-          return void 0;
-        }
-        const head = defs_1.car(c);
-        if (head === symbol_1.symbol(defs_1.AND) || head === symbol_1.symbol(defs_1.OR)) {
-          const v = c.tail().map((q) => eventually(q, X, A, oscillating2));
-          const [win, lose] = head === symbol_1.symbol(defs_1.AND) ? [false, true] : [true, false];
-          return v.includes(win) ? win : v.every((b) => b === lose) ? lose : void 0;
-        }
-        if (head === symbol_1.symbol(defs_1.NOT)) {
-          const v = eventually(defs_1.cadr(c), X, A, oscillating2);
-          return v === void 0 ? void 0 : !v;
-        }
-        if (![defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE, defs_1.TESTEQ].some((r) => head === symbol_1.symbol(r))) {
-          return void 0;
-        }
-        const g = add_1.subtract(defs_1.cadr(c), defs_1.caddr(c));
-        let L;
-        try {
-          L = limit(g, X, A, [1]);
-        } catch (e) {
-          if (String(e).includes("does not exist")) {
-            oscillating2();
-          }
-          return void 0;
-        }
-        const d = float_1.zzfloat(L);
-        let sign = L === symbol_1.symbol(defs_1.INF) ? 1 : isInfinite(L) ? -1 : defs_1.isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
-        if (!sign && is_1.isZeroAtomOrTensor(L)) {
-          const T = symbol_1.usr_symbol("$t");
-          try {
-            const gt = eval_1.Eval(subst_1.subst(g, X, multiply_1.divide(A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne, T)));
-            sign = (lowestOrderSign(numerator_1.numerator(gt), T) || 0) * (lowestOrderSign(denominator_1.denominator(gt), T) || 0);
-          } catch (e) {
-            sign = 0;
-          }
-        }
-        if (!sign) {
-          return void 0;
-        }
-        return head === symbol_1.symbol(defs_1.TESTEQ) ? false : (head === symbol_1.symbol(defs_1.TESTLT) || head === symbol_1.symbol(defs_1.TESTLE)) === sign < 0;
-      }
-      function lowestOrderSign(g, T) {
-        for (let k = 0; k <= 10; k++) {
-          let v;
-          try {
-            v = eval_1.Eval(subst_1.subst(g, T, defs_1.Constants.zero));
-          } catch (e) {
-            return void 0;
-          }
-          if (find_1.Find(v, symbol_1.symbol(defs_1.INF))) {
-            return void 0;
-          }
-          if (!is_1.isZeroAtomOrTensor(v)) {
-            const known = assume_1.facts(v);
-            if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
-              return known.positive ? 1 : -1;
-            }
-            const c = assume_1.hasSymbol(v) ? void 0 : assume_1.constantSign(v);
-            return c ? c : void 0;
-          }
-          g = derivative_1.derivative(g, T);
-        }
-        return void 0;
-      }
-      function infiniteLimit(F, X, A, sides) {
-        const a = float_1.zzfloat(A);
-        const T = symbol_1.usr_symbol("$t");
-        const positive = sides.map((side) => {
-          let Ft;
-          try {
-            Ft = eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.multiply(bignum_1.integer(side), T))));
-          } catch (e) {
-            Ft = void 0;
-          }
-          if (Ft !== void 0) {
-            const sn = lowestOrderSign(numerator_1.numerator(Ft), T);
-            const sd = sn && lowestOrderSign(denominator_1.denominator(Ft), T);
-            if (sn && sd) {
-              return sn * sd > 0;
-            }
-          }
-          if (!defs_1.isdouble(a)) {
-            run_1.stop(VANISHING_DENOMINATOR);
-          }
-          const eps = 1e-6 * Math.max(1, Math.abs(a.d));
-          const v = float_1.zzfloat(subst_1.subst(F, X, bignum_1.double(a.d + side * eps)));
-          const known = defs_1.isdouble(v) ? void 0 : assume_1.facts(v);
-          if ((known === null || known === void 0 ? void 0 : known.positive) || (known === null || known === void 0 ? void 0 : known.negative)) {
-            return known.positive;
-          }
-          if (!defs_1.isdouble(v)) {
-            run_1.stop("limit: could not determine a real sign beside the point \u2014 try a one-sided limit");
-          }
-          return v.d > 0;
-        });
-        if (positive.some((p) => p !== positive[0])) {
-          run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
-        }
-        return positive[0] ? symbol_1.symbol(defs_1.INF) : multiply_1.negate(symbol_1.symbol(defs_1.INF));
-      }
-      function isRounding(head) {
-        return [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => head === symbol_1.symbol(f));
-      }
-      function isJumpFunction(head) {
-        return isRounding(head) || [defs_1.SGN, defs_1.ABS, defs_1.MOD].some((f) => head === symbol_1.symbol(f));
-      }
-      function hasJump(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && (isJumpFunction(defs_1.car(p)) || piecewise_1.isPiecewise(p) || p.tail().some((q) => hasJump(q, X)));
-      }
-      function unboundFloors(F, X, A, sides) {
-        if (![defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => find_1.Find(F, symbol_1.symbol(f)))) {
-          return F;
-        }
-        const toInfinity = (g) => {
-          try {
-            return (isInfinite(A) ? [1] : sides).every((s) => isInfinite(limit(g, X, A, [s])));
-          } catch (e) {
-            return false;
-          }
-        };
-        const frac = (g) => list_1.makeList(symbol_1.symbol(defs_1.MOD), g, defs_1.Constants.one);
-        const half = bignum_1.rational(1, 2);
-        const walk = (p) => {
-          if (!defs_1.iscons(p) || !find_1.Find(p, X) || defs_1.ispower(p) && is_1.isnegativenumber(defs_1.cadr(p))) {
-            return p;
-          }
-          const head = defs_1.car(p);
-          if (isRounding(head) && toInfinity(defs_1.cadr(p))) {
-            const g = walk(defs_1.cadr(p));
-            return head === symbol_1.symbol(defs_1.FLOOR) ? add_1.subtract(g, frac(g)) : head === symbol_1.symbol(defs_1.CEILING) ? add_1.add(g, frac(multiply_1.negate(g))) : add_1.subtract(add_1.add(g, half), frac(add_1.add(g, half)));
-          }
-          return list_1.makeList(head, ...p.tail().map(walk));
-        };
-        const G = walk(F);
-        return misc_1.equal(G, F) ? F : eval_1.Eval(G);
-      }
-      function regularizePoles(F, X, A) {
-        const digamma = symbol_1.usr_symbol("digamma");
-        const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
-        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
-          return F;
-        }
-        const walk = (p) => {
-          if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
-            return p;
-          }
-          const head = defs_1.car(p);
-          const args = p.tail().map(walk);
-          const g = args[0];
-          const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;
-          if (at !== INDETERMINATE) {
-            if (head === symbol_1.symbol(defs_1.TAN) && is_1.isZeroAtomOrTensor(cos_1.cosine(at))) {
-              return multiply_1.divide(sin_1.sine(g), cos_1.cosine(g));
-            }
-            if ((head === Ei || head === Ci) && is_1.isZeroAtomOrTensor(at)) {
-              const start = add_1.subtract(log_1.logarithm(head === Ei ? abs_1.abs(g) : g), list_1.makeList(digamma, defs_1.Constants.one));
-              return (head === Ei ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 4, 6, 8]).reduce((sum, k) => {
-                const c = multiply_1.divide(power_1.power(g, bignum_1.integer(k)), multiply_1.multiply(bignum_1.integer(k), factorial_1.factorial(bignum_1.integer(k))));
-                return head === Ci && k % 4 === 2 ? add_1.subtract(sum, c) : add_1.add(sum, c);
-              }, start);
-            }
-            const n = is_1.isinteger(at) && !is_1.isposint(at) ? -bignum_1.nativeInt(at) : NaN;
-            const shifted = (k) => eval_1.Eval(list_1.makeList(head, add_1.add(g, bignum_1.integer(k))));
-            const steps = (count) => [...Array(count).keys()].map((k) => add_1.add(g, bignum_1.integer(k)));
-            if (head === symbol_1.symbol(defs_1.GAMMA) && n <= 20) {
-              return multiply_1.divide(shifted(n + 2), multiply_1.multiply_all(steps(n + 2)));
-            }
-            if (head === digamma && n <= 20) {
-              return steps(n + 1).map(multiply_1.inverse).reduce(add_1.subtract, shifted(n + 1));
-            }
-          }
-          return list_1.makeList(head, ...args);
-        };
-        const G = walk(F);
-        return misc_1.equal(G, F) ? F : eval_1.Eval(G);
-      }
-      function hasWave(p, X, A, side) {
-        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
-          return false;
-        }
-        if (defs_1.car(p) === symbol_1.symbol(defs_1.SIN) || defs_1.car(p) === symbol_1.symbol(defs_1.COS)) {
-          try {
-            if (isInfinite(limit(defs_1.cadr(p), X, A, [side]))) {
-              return true;
-            }
-          } catch (e) {
-            return true;
-          }
-        }
-        return p.tail().some((q) => hasWave(q, X, A, side));
-      }
-      function probeHolds(head, g, X, A, side) {
-        let L;
-        try {
-          L = limit(g, X, A, [side]);
-        } catch (e) {
-          return false;
-        }
-        if (head === symbol_1.symbol(defs_1.MOD)) {
-          return false;
-        }
-        const signOnly = head === symbol_1.symbol(defs_1.SGN) || head === symbol_1.symbol(defs_1.ABS);
-        if (find_1.Find(L, symbol_1.symbol(defs_1.INF))) {
-          return signOnly && isInfinite(L);
-        }
-        const atJump = signOnly ? is_1.isZeroAtomOrTensor(L) : is_1.isinteger(head === symbol_1.symbol(defs_1.ROUND) ? add_1.add(L, bignum_1.rational(1, 2)) : L);
-        return !atJump || !hasWave(g, X, A, side);
-      }
-      function resolveJumps(p, X, A, side, beside) {
-        if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
-          return p;
-        }
-        const head = defs_1.car(p);
-        if (piecewise_1.isPiecewise(p)) {
-          const branch = piecewise_1.activeBranch(p, X, bignum_1.double(beside));
-          if (branch !== void 0) {
-            return resolveJumps(branch, X, A, side, beside);
-          }
-        }
-        if (isJumpFunction(head)) {
-          const g = defs_1.cadr(p);
-          let v;
-          try {
-            v = float_1.zzfloat(subst_1.subst(g, X, bignum_1.double(beside)));
-          } catch (e) {
-            v = g;
-          }
-          if (defs_1.isdouble(v) && probeHolds(head, g, X, A, side)) {
-            const inner = resolveJumps(g, X, A, side, beside);
-            switch (head) {
-              case symbol_1.symbol(defs_1.SGN):
-                return bignum_1.integer(Math.sign(v.d));
-              case symbol_1.symbol(defs_1.ABS):
-                return v.d < 0 ? multiply_1.negate(inner) : inner;
-              case symbol_1.symbol(defs_1.FLOOR):
-                return bignum_1.integer(Math.floor(v.d));
-              case symbol_1.symbol(defs_1.ROUND):
-                return bignum_1.integer(Math.round(v.d));
-              default:
-                return bignum_1.integer(Math.ceil(v.d));
-            }
-          }
-        }
-        return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
-      }
-      function limitWithJumps(F, X, A, sides) {
-        const a = float_1.zzfloat(A);
-        if (!defs_1.isdouble(a)) {
-          return void 0;
-        }
-        const eps = 1e-6 * Math.max(1, Math.abs(a.d));
-        const results = [];
-        for (const side of sides) {
-          const smooth = eval_1.Eval(resolveJumps(F, X, A, side, a.d + side * eps));
-          if (hasJump(smooth, X)) {
-            run_1.stop("limit: could not resolve a jump function");
-          }
-          results.push(limit(smooth, X, A, [side]));
-        }
-        if (results.some((r) => !misc_1.equal(r, results[0]))) {
-          run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
-        }
-        return results[0];
-      }
-      function limitAt(F, X, A, sides) {
-        F = regularizePoles(F, X, A);
-        if (hasJump(F, X)) {
-          const resolved = limitWithJumps(F, X, A, sides);
-          if (resolved !== void 0) {
-            return resolved;
-          }
-        }
-        let result = tryEvalAt(F, X, A);
-        if (result !== INDETERMINATE) {
-          if (!hasPole(result)) {
-            return result;
-          }
-          if (isInfiniteAtPole(result)) {
-            return infiniteLimit(F, X, A, sides);
-          }
-          run_1.stop("limit: could not resolve a pole inside a function");
-        }
-        const simplified = simplify_1.simplify(F);
-        result = tryEvalAt(simplified, X, A);
-        if (result !== INDETERMINATE && !hasPole(result)) {
-          return result;
-        }
-        const valueOf = (part, proper) => {
-          const v = tryEvalAt(part, X, A);
-          if (v !== INDETERMINATE) {
-            return !hasPole(v) ? v : isInfiniteAtPole(v) ? symbol_1.symbol(defs_1.INF) : void 0;
-          }
-          return proper ? finiteOrInfinite(() => limit(part, X, A, sides)) : void 0;
-        };
-        const viaLhopital = lhopital(F, X, valueOf, () => infiniteLimit(F, X, A, sides));
-        if (viaLhopital !== void 0) {
-          return viaLhopital;
-        }
-        let exponent;
-        try {
-          exponent = zeroPowerExponent(evalWatchingPoles(subst_1.subst(F, X, A)));
-        } catch (e) {
-        }
-        if (exponent) {
-          run_1.stop(`limit: the result depends on the sign of ${exponent}, use assume`);
-        }
-        run_1.stop("limit: could not resolve after repeated L'Hopital iterations");
       }
     }
   });

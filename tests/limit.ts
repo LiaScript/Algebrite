@@ -1,6 +1,10 @@
 import { run_test } from '../test-harness';
 
 run_test([
+  // the finite term apart, the others are inf - inf: s*log(1+1/s^2)/2 -> 0
+  'limit(arctan(s)-s*log(s)+1/2*s*log(s^2+1),s,inf)',
+  '1/2*pi',
+
   'limit(x^2,x,2)',
   '4',
 

@@ -219,9 +219,9 @@ run_test([
   'laplace(heaviside(t-a))',
   'exp(-a*s)/s',
 
-  // an impulse before t = 0 is not covered by the table
+  // an impulse before t = 0 is outside of the integral
   'laplace(dirac(t+3))',
-  'laplace(dirac(t+3),t,s)',
+  '0',
 
   'laplace(exp(-t)*heaviside(t-1))',
   'exp(-s-1)/(s+1)',
@@ -248,8 +248,8 @@ run_test([
   'laplace(y(t),t,s+1)+s*laplace(y(t),t,s+1)-y(0)',
 
   // multiplication by t of an unknown transform
-  'laplace(t*log(t))',
-  '-d(laplace(log(t),t,s),s)',
+  'laplace(t*arctan(t))',
+  '-d(laplace(arctan(t),t,s),s)',
 
   // no transform (1/t, exp(t^2)) or not in the table: unevaluated
   'laplace(1/t)',
@@ -259,7 +259,60 @@ run_test([
   'laplace(exp(t^2),t,s)',
 
   'laplace(sqrt(t))',
-  'laplace(t^(1/2),t,s)',
+  'pi^(1/2)/(2*s^(3/2))',
+
+  // products of sin, cos, sinh, cosh, see also tests/check_transforms.ts
+  // 1/2/s - s/(2*(s^2+4)) = 2/(s*(s^2+4))
+  'laplace(sin(t)^2)',
+  '1/(2*s)-s/(2*(s^2+4))',
+
+  'laplace(cosh(t)^2)',
+  '1/(2*s)+1/(4*(s-2))+1/(4*(s+2))',
+
+  'laplace(2^t)',
+  '1/(s-log(2))',
+
+  'laplace(0^t)',
+  'laplace(0^t,t,s)',
+
+  // t^n needs n > -1
+  'laplace(t^n)',
+  'laplace(t^n,t,s)',
+
+  'laplace(1/t^(3/2))',
+  'laplace(1/t^(3/2),t,s)',
+
+  // steps and impulses times anything with a transform of its own
+  'laplace(sin(t-1)*heaviside(t-1))',
+  'exp(-s)/(s^2+1)',
+
+  'laplace(heaviside(2-t))',
+  '1/s-exp(-2*s)/s',
+
+  'laplace(abs(t-1))',
+  '-1/(s^2)+1/s+2*exp(-s)/(s^2)',
+
+  'laplace(sin(t)*dirac(t-1))',
+  'exp(-s)*sin(1)',
+
+  'laplace(dirac(t)/t)',
+  'laplace(dirac(t)/t,t,s)',
+
+  // division by t: integral of the transform from s to infinity
+  'laplace(sin(t)/t)',
+  '1/2*pi-arctan(s)',
+
+  'laplace((1-exp(-t))/t)',
+  '-log(s)+log(s+1)',
+
+  'laplace(cos(t)/t)',
+  'laplace(cos(t)/t,t,s)',
+
+  'laplace(besselj(0,t))',
+  '1/((s^2+1)^(1/2))',
+
+  'laplace(exp(-t^2))',
+  '1/2*pi^(1/2)*exp(1/4*s^2)*erfc(1/2*s)',
 
   // --------------------------------------------- invlaplace edge cases
 
@@ -372,9 +425,14 @@ run_test([
   'invlaplace(exp(2*s)/s)',
   'invlaplace(exp(2*s)/s,s,t)',
 
-  // no inverse in the table: unevaluated
   'invlaplace(1/s^(1/2))',
-  'invlaplace(1/s^(1/2),s,t)',
+  '1/(pi^(1/2)*t^(1/2))',
+
+  // sqrt(t)*exp(-2*t)
+  'invlaplace(laplace(t^(1/2)*exp(-2*t)))',
+  't^(1/2)*exp(-2*t)',
+
+  // no inverse in the table: unevaluated
 
   'invlaplace(log(s))',
   'invlaplace(log(s),s,t)',

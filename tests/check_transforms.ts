@@ -30,9 +30,19 @@ function pow(z: Complex, [p, q]: Complex): Complex {
 const WIDTH = 0.01;
 const bell = (u: number) => Math.exp((-u * u) / (2 * WIDTH * WIDTH)) / (WIDTH * Math.sqrt(2 * Math.PI));
 const real = (f: (u: number) => number) => ([a, b]: Complex): Complex => [Math.abs(b) < 1e-12 ? f(a) : NaN, 0];
+function area(f: (x: number) => number, b: number, n: number): number {
+  let total = 0;
+  for (let k = 0; k < n; k++) {
+    total += f(((k + 0.5) * b) / n);
+  }
+  return (total * b) / n;
+}
+function erf(u: number): number {
+  return (2 / Math.sqrt(Math.PI)) * area((x) => Math.exp(-x * x), Math.min(u, 6), 300);
+}
 const half = (z: Complex, s: 1 | -1) => scale(0.5, add(exp(z), scale(s, exp(scale(-1, z)))));
 const I: Complex = [0, 1];
-const FUNCTIONS: { [name: string]: (z: Complex) => Complex } = {
+const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   exp,
   sqrt: (z) => pow(z, [0.5, 0]),
   cosh: (z) => half(z, 1),
@@ -46,6 +56,12 @@ const FUNCTIONS: { [name: string]: (z: Complex) => Complex } = {
   sgn: real(Math.sign),
   heaviside: real((u) => (u > 0 ? 1 : 0)),
   dirac: real(bell),
+  erf: real(erf),
+  erfc: real((u) => 1 - erf(u)),
+  // Gamma(p) = Gamma(p+1)/p, the integrand of Gamma(p+1) is 0 at 0
+  Gamma: real((p) => area((x) => x ** p * Math.exp(-x), 40, 4000) / p),
+  digamma: real((u) => (u === 1 ? -0.5772156649015329 : NaN)),
+  besselj: ([n], [x]) => [area((u) => Math.cos(n * u - x * Math.sin(u)), Math.PI, 60) / Math.PI, 0],
 };
 
 // what Algebrite prints, as a function of its variables
@@ -122,7 +138,7 @@ function compile(s: string): Node {
       const f: Node = ({ u, v }) => FUNCTIONS[name]([u, v]);
       return (env) => {
         const [u, v] = args[0](env);
-        return primes ? difference(f, { u, v }, 'u', primes) : FUNCTIONS[name]([u, v]);
+        return primes ? difference(f, { u, v }, 'u', primes) : FUNCTIONS[name]([u, v], args[1] && args[1](env));
       };
     }
     const constant: Complex = name === 'i' ? I : name === 'pi' ? [Math.PI, 0] : name === 'e' ? [Math.E, 0] : null;
@@ -158,22 +174,9 @@ const valuesFor = (input: string, positive: boolean) =>
 // The calls that still come back unevaluated. A line here fails as soon as
 // the call has a result: take it out then, the result is checked from there on.
 const UNSOLVED = [
-  'laplace(sin(t)^2,t,s)', 'laplace(cos(t)^3,t,s)', 'laplace(sin(t)*cos(2*t),t,s)', 'laplace(sin(2*t)*sin(3*t),t,s)',
-  'laplace(cos(a*t)*cos(b*t),t,s)', 'laplace(sinh(t)*sin(t),t,s)', 'laplace(cosh(t)*cos(t),t,s)',
-  'laplace(cosh(t)^2,t,s)', 'laplace(sin(t)^2*exp(-t),t,s)', 'laplace(t*sin(t)*cos(t),t,s)', 'laplace(2^t,t,s)',
-  'laplace(2^(-t)*t,t,s)', 'laplace(t*3^(-t)*sin(t),t,s)', 'laplace(sqrt(t),t,s)', 'laplace(1/sqrt(t),t,s)',
-  'laplace(t^(3/2),t,s)', 'laplace(sqrt(t)*exp(-t),t,s)', 'laplace(t^(1/3),t,s)', 'laplace(abs(t-1),t,s)',
-  'laplace(abs(2*t-3),t,s)', 'laplace(abs(t),t,s)', 'laplace(abs(t+1),t,s)', 'laplace(sgn(2-t),t,s)',
-  'laplace(sgn(t+1),t,s)', 'laplace(heaviside(2-t),t,s)', 'laplace(heaviside(t+2),t,s)',
-  'laplace(sin(t)*heaviside(t-1),t,s)', 'laplace(cos(2*t)*heaviside(t-1/2),t,s)',
-  'laplace(sin(t-1)*heaviside(t-1),t,s)', 'laplace(exp(2*t)*sin(t)*heaviside(t-1),t,s)',
-  'laplace(heaviside(t-1)*heaviside(t-2),t,s)', 'laplace(heaviside(t-1)^2,t,s)', 'laplace(sin(t)*dirac(t-1),t,s)',
-  'laplace(sin(t)/t,t,s)', 'laplace((1-exp(-t))/t,t,s)', 'laplace((1-cos(t))/t,t,s)', 'laplace(erf(t),t,s)',
-  'laplace(log(t),t,s)', 'laplace(besselj(0,t),t,s)', 'laplace(exp(-t^2),t,s)', 'laplace((exp(-t)-exp(-2*t))/t,t,s)',
-  'laplace(abs(sin(t)),t,s)', 'laplace(sin(b*t)*heaviside(t-a),t,s)', 'laplace(abs(t-a),t,s)',
+  'laplace(abs(sin(t)),t,s)',
   'invlaplace(1/(s^3-2),s,t)', 'invlaplace(1/(s^4+1),s,t)', 'invlaplace(1/(s^3+s+1),s,t)',
-  'invlaplace(1/(s^5+1),s,t)', 'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/sqrt(s),s,t)',
-  'invlaplace(s^(-3/2),s,t)', 'invlaplace(1/sqrt(s+1),s,t)', 'invlaplace(1/(s*sqrt(s)),s,t)',
+  'invlaplace(1/(s^5+1),s,t)', 'invlaplace(1/(s^4+s+1),s,t)',
   'invlaplace(log(1+1/s),s,t)', 'invlaplace(arctan(1/s),s,t)', 'invlaplace(1/sqrt(s^2+1),s,t)',
   'invlaplace(log((s+1)/(s+2)),s,t)', 'invlaplace(exp(-1/s)/s,s,t)',
   'fourier(exp(-x^2)*sin(x)^2,x,w)', 'fourier(exp(-abs(x))*cos(x)^2,x,w)', 'fourier(cos(x)^2,x,w)',
@@ -208,10 +211,15 @@ function evaluate(t: any, input: string, positive = false): string | null {
 function checkLaplace(t: any, f: string, F: string, values: Env[], result: string) {
   // an impulse at 0 counts in full, as a factor of its own
   const [original, transform] = [f.replace(/dirac\(t\)/g, 'impulse'), F].map(compile);
+  // through t = u^2 where f has a singularity at 0, like sqrt(t) and log(t)
+  const rough = /sqrt|log\(|t\^\(/.test(f);
   values.forEach((v) =>
     [3.5, 5, 6.3].forEach((s) => {
       const at = (impulse: number, x: number) => original({ ...v, t: x, impulse });
-      const [smooth, absolute] = integrate((x) => scale(Math.exp(-s * x), at(0, x)), 0, 10, 1 / 600);
+      const g = (x: number) => scale(Math.exp(-s * x), at(0, x));
+      const [smooth, absolute] = rough
+        ? integrate((u) => scale(2 * u, g(u * u)), 0, 3, 1 / 600)
+        : integrate(g, 0, 10, 1 / 600);
       const expected = add(smooth, add(at(1, 1e-9), scale(-1, at(0, 1e-9))));
       const value = transform({ ...v, s });
       const error = size(add(value, scale(-1, expected)));
@@ -366,8 +374,14 @@ setup_test(() => {
     'exp(2*t)*sin(t)*heaviside(t-1)', '(t-1)^2*heaviside(t-1)', 'heaviside(t-1)*heaviside(t-2)', 'heaviside(t-1)^2',
     'dirac(t-2)', 'dirac(2*t-3)', 'dirac(3-t)', 't*dirac(t-2)', 'exp(-t)*dirac(t-1)', 'sin(t)*dirac(t-1)', 't^2*dirac(t-2)+dirac(t-3)',
     'sin(t)/t', '(1-exp(-t))/t', '(1-cos(t))/t', 'erf(t)', 'log(t)', 'besselj(0,t)', 'exp(-t^2)', '(exp(-t)-exp(-2*t))/t', 'abs(sin(t))',
+    't^2*sin(t)^2', 'sin(t)^2*cos(3*t+1)', 'sin(t)^4', 'cosh(t)*sinh(t)*cos(t)', 'sinh(t)^3*exp(-t)', '(1+sin(t))^2*exp(-t)',
+    'sqrt(2*t)', 't^2*sqrt(t)', '2^(t+1)*cos(t)', '4^(-t)*sqrt(t)', 'sqrt(t)+log(3*t)', 't*log(t)', 'exp(-t)*log(t)',
+    'sin(t)^2/t', 'sin(t)*exp(-t)/t', 'sin(t)*cos(2*t)/t', 'sinh(t)/t', '(1-cos(t))/t^2', 'sin(t)^2/t^2', 'sinh(t)^2/t', 't*(1-exp(-t))/t^2', '(cos(t)-cos(2*t))/t',
+    'erf(2*t)', 'erfc(t)', 'exp(t)*erf(t)', 'besselj(0,2*t)', 'besselj(2,3*t)', 't*besselj(1,t)', 'exp(-2*t^2+t)', 't*exp(-t^2)', 'exp(-t^2-t+1)',
+    'abs(t-1)*sin(t)', 't*abs(1-t)*exp(-t)', 'abs(1-t)^3', 'sgn(t-1)*sgn(2-t)*t', 'abs(t-1)*abs(t-2)', 'abs(t-1)-abs(t-2)', 'sin(t)*(heaviside(t)-heaviside(t-pi))',
+    'cos(t)*dirac(t-2)*exp(t)', 'cos(t)*dirac(t)', 'dirac(t+1)', 'sin(t)*dirac(t+1)', 't*heaviside(t+1)', 'heaviside(1-t)*exp(t)',
   ].forEach((f) => laplace(f));
-  ['exp(-a*t)*t', 'heaviside(t-a)', 'dirac(t-a)', 'heaviside(a*t-b)', 'dirac(a*t-b)', 't*heaviside(t-a)', 'sin(b*t)*heaviside(t-a)', 'abs(t-a)'].forEach((f) => laplace(f, true));
+  ['exp(-a*t)*t', 'heaviside(t-a)', 'dirac(t-a)', 'heaviside(a*t-b)', 'dirac(a*t-b)', 't*heaviside(t-a)', 'sin(b*t)*heaviside(t-a)', 'abs(t-a)', 'a^t', 't^a', 't^(b-1/2)', 'abs(a-t)*t', 'heaviside(t+a)', 'erf(a*t)', 'exp(-a*t^2)', 'besselj(0,a*t)', 'sin(a*t)/t', '(exp(-a*t)-exp(-b*t))/t', 'cos(b*t)*dirac(t-a)'].forEach((f) => laplace(f, true));
 
   [
     '1/s', '1/s^3', '2/(3*s-1)', '1/(s+a)', '1/(s-a)^3', '(s+1)/s^2', '1/(s^2+4)', '(2*s+1)/(s^2+2*s+5)', '1/(s^2-3)', 's/(s^2-a^2)',
@@ -377,7 +391,7 @@ setup_test(() => {
     '1/((s+a)*(s+b))', 'a/(s*(s+a))', '1/(s^2+a*s+b)', '1/((s^2+a^2)*(s^2+b^2))', '1/(s^2+a^2)^2',
     'exp(-s)/s', 'exp(-2*s)/s^2', 'exp(-s)/(s^2+1)', 'exp(-s)*s/(s+1)^2', '(1-exp(-s))/s', '(1-exp(-s))^2/s^2', 'exp(-s)/(s^2+2*s+5)',
     'exp(-s-1)/(s+1)', 'exp(-2*s)', '(exp(-s)+exp(-2*s))/(s^2+1)', 'exp(1-s)/(s-1)', 'exp(-s)*(1+exp(-s))/(s+1)',
-    '1/sqrt(s)', 's^(-3/2)', '1/sqrt(s+1)', '1/(s*sqrt(s))', 'log(1+1/s)', 'arctan(1/s)', '1/sqrt(s^2+1)', 'log((s+1)/(s+2))',
+    '1/sqrt(s)', 's^(-3/2)', '1/sqrt(s+1)', '1/(s*sqrt(s))', 'log(1+1/s)', 'arctan(1/s)', '1/sqrt(s^2+1)', 'log((s+1)/(s+2))', '1/(2*s+1)^(3/2)', 's^(-5/3)', '(s+1)/sqrt(s)^3',
     'exp(-1/s)/s', 's/(s+1)', 's^2/(s^2+1)',
   ].forEach((F) => invlaplace(F));
   ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)'].forEach((F) => invlaplace(F, true));
