@@ -697,6 +697,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_bound_variable",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/bound_variable.ts",
+)
+
+nodejs_test(
     name = "test_integral_unknown",
     data = [
         ":tsc",

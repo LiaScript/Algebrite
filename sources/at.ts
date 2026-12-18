@@ -9,12 +9,15 @@ import {
   INTEGRAL,
   iscons,
   issymbol,
+  istensor,
   NIL,
+  Sym,
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { is_usr_symbol, symbol, usr_symbol, withFreeVariable } from '../runtime/symbol';
+import { is_usr_symbol, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { Eval } from './eval';
+import { guess } from './guess';
 import { makeList } from './list';
 import { subst } from './subst';
 
@@ -34,7 +37,31 @@ export function Eval_at(p1: U): U {
   const x = issymbol(caddr(p1)) ? caddr(p1) : Eval(caddr(p1));
   const value = Eval(cadddr(p1));
   const result = () => at(Eval(cadr(p1)), x, value);
-  return issymbol(x) ? withFreeVariable(x, result) : result();
+  return withFreeVariables(issymbol(x) ? [x] : [], result);
+}
+
+// The variables among ps that have a value (x=2). One that stands for another
+// symbol or a list of them (v=x, X=[x,y]) only names these and is replaced.
+export function boundToValue(ps: U[]): Sym[] {
+  const names = (v: U) => issymbol(v) || (istensor(v) && v.tensor.elem.some(issymbol));
+  return ps.filter((p) => issymbol(p) && p !== symbol(NIL) && !names(Eval(p))) as Sym[];
+}
+
+// d(f,x) and integral(f,x) after x=2: the result in x, then its value at 2.
+// shortcut: only the second argument, a later symbol with a number is the
+// order n of d(f,x,n)
+export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
+  const arg = caddr(p1);
+  const xs = boundToValue(
+    istensor(arg) ? arg.tensor.elem : [arg === symbol(NIL) ? guess(cadr(p1)) : arg]
+  );
+  if (xs.length === 0) {
+    return evaluate(p1);
+  }
+  const values = xs.map(Eval);
+  return withFreeVariables(xs, () =>
+    xs.reduce((p: U, x, i) => at(p, x, values[i]), evaluate(p1))
+  );
 }
 
 export function at(expr: U, x: U, value: U): U {

@@ -13059,13 +13059,7 @@
         "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
       ];
       function Eval_integral(p1) {
-        const arg = defs_1.caddr(p1);
-        const x = defs_1.issymbol(arg) && arg !== symbol_1.symbol(defs_1.NIL) ? arg : guess_1.guess(defs_1.cadr(p1));
-        const value = defs_1.issymbol(x) ? eval_1.Eval(x) : x;
-        if (defs_1.issymbol(x) && !defs_1.issymbol(value)) {
-          return symbol_1.withFreeVariable(x, () => at_1.at(float_1.evalExactly(evalIntegral, p1), x, value));
-        }
-        return float_1.evalExactly(evalIntegral, p1);
+        return at_1.evalAtValue(p1, (p) => float_1.evalExactly(evalIntegral, p));
       }
       exports.Eval_integral = Eval_integral;
       function evalIntegral(p1) {
@@ -13811,6 +13805,10 @@
       var tensor_1 = require_tensor();
       var quantity_1 = require_quantity();
       function Eval_derivative(p1) {
+        return at_1.evalAtValue(p1, evalDerivative);
+      }
+      exports.Eval_derivative = Eval_derivative;
+      function evalDerivative(p1) {
         misc_1.checkArgCount(p1, 1, Infinity);
         p1 = defs_1.cdr(p1);
         let F = eval_1.Eval(defs_1.car(p1));
@@ -13872,7 +13870,6 @@
         }
         return F;
       }
-      exports.Eval_derivative = Eval_derivative;
       function derivative(p1, p2) {
         const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
         if (q) {
@@ -14162,6 +14159,7 @@
       var float_1 = require_float();
       var is_1 = require_is();
       var add_1 = require_add();
+      var at_1 = require_at();
       var lcm_1 = require_lcm();
       var log_1 = require_log();
       var piecewise_1 = require_piecewise();
@@ -14235,8 +14233,6 @@
       }
       function Eval_limit(p1) {
         misc_1.checkArgCount(p1, 3, 4);
-        const F = eval_1.Eval(defs_1.cadr(p1));
-        const X = eval_1.Eval(defs_1.caddr(p1));
         const A = eval_1.Eval(defs_1.cadddr(p1));
         let sides = [-1, 1];
         const side = defs_1.caddddr(p1);
@@ -14250,7 +14246,7 @@
           }
           sides = [is_1.isnegativenumber(direction) ? -1 : 1];
         }
-        return limit(F, X, A, sides);
+        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
       }
       exports.Eval_limit = Eval_limit;
       var VANISHING_DENOMINATOR = "limit: denominator vanishes while numerator does not \u2014 limit is infinite or does not exist";
@@ -21513,6 +21509,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var assume_1 = require_assume();
+      var at_1 = require_at();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var float_1 = require_float();
@@ -21540,18 +21537,13 @@ FACTOR=${p8}`);
         if (n < 4 || (n - 1) % 3 !== 0) {
           run_1.stop(`defint: expected f,x,a,b[,y,c,d...], got ${n} arguments`);
         }
-        let F = eval_1.Eval(defs_1.cadr(p1));
-        p1 = defs_1.cddr(p1);
-        while (defs_1.iscons(p1)) {
-          const X = eval_1.Eval(defs_1.car(p1));
-          p1 = defs_1.cdr(p1);
-          const A = eval_1.Eval(defs_1.car(p1));
-          p1 = defs_1.cdr(p1);
-          const B = eval_1.Eval(defs_1.car(p1));
-          p1 = defs_1.cdr(p1);
-          F = definite(F, X, A, B);
+        const ranges = [];
+        for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cdr(defs_1.cddr(p))) {
+          ranges.push([defs_1.car(p), defs_1.cadr(p), defs_1.caddr(p)]);
         }
-        return F;
+        const free = (rs) => at_1.boundToValue(rs.map((r) => r[0]));
+        const bounds = ranges.map(([, a, b], i) => symbol_1.withFreeVariables(free(ranges.slice(i + 1)), () => [eval_1.Eval(a), eval_1.Eval(b)]));
+        return symbol_1.withFreeVariables(free(ranges), () => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), eval_1.Eval(defs_1.cadr(p1))));
       }
       function definite(F, X, A, B) {
         const factors = defs_1.ismultiply(F) ? F.tail() : [];
@@ -27873,7 +27865,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/runtime/symbol.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.withFreeVariable = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
+      exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.withFreeVariables = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
       var count_1 = require_count();
       var defs_1 = require_defs();
       var run_1 = require_run();
@@ -28010,16 +28002,16 @@ FACTOR=${p8}`);
         return /^[abcdjnrstxyz]_?$/.test(p.printname) || !keywordScope.has(p);
       }
       exports.is_usr_symbol = is_usr_symbol;
-      function withFreeVariable(x, f) {
-        const saved = get_binding(x);
-        set_binding(x, x);
+      function withFreeVariables(xs, f) {
+        const saved = xs.map(get_binding);
+        xs.forEach((x) => set_binding(x, x));
         try {
           return f();
         } finally {
-          set_binding(x, saved);
+          xs.forEach((x, i) => set_binding(x, saved[i]));
         }
       }
-      exports.withFreeVariable = withFreeVariable;
+      exports.withFreeVariables = withFreeVariables;
       function reset_symbols() {
         keywordScope = new Scope();
         userScope = new Scope(keywordScope);
@@ -28649,20 +28641,36 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/at.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.Eval_at = void 0;
+      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var eval_1 = require_eval();
+      var guess_1 = require_guess();
       var list_1 = require_list();
       var subst_1 = require_subst();
       function Eval_at(p1) {
         const x = defs_1.issymbol(defs_1.caddr(p1)) ? defs_1.caddr(p1) : eval_1.Eval(defs_1.caddr(p1));
         const value = eval_1.Eval(defs_1.cadddr(p1));
         const result = () => at(eval_1.Eval(defs_1.cadr(p1)), x, value);
-        return defs_1.issymbol(x) ? symbol_1.withFreeVariable(x, result) : result();
+        return symbol_1.withFreeVariables(defs_1.issymbol(x) ? [x] : [], result);
       }
       exports.Eval_at = Eval_at;
+      function boundToValue(ps) {
+        const names = (v) => defs_1.issymbol(v) || defs_1.istensor(v) && v.tensor.elem.some(defs_1.issymbol);
+        return ps.filter((p) => defs_1.issymbol(p) && p !== symbol_1.symbol(defs_1.NIL) && !names(eval_1.Eval(p)));
+      }
+      exports.boundToValue = boundToValue;
+      function evalAtValue(p1, evaluate) {
+        const arg = defs_1.caddr(p1);
+        const xs = boundToValue(defs_1.istensor(arg) ? arg.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
+        if (xs.length === 0) {
+          return evaluate(p1);
+        }
+        const values = xs.map(eval_1.Eval);
+        return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
+      }
+      exports.evalAtValue = evalAtValue;
       function at(expr, x, value) {
         const open = defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) || defs_1.car(expr) === symbol_1.symbol(defs_1.INTEGRAL);
         if (open && defs_1.caddr(expr) === x) {

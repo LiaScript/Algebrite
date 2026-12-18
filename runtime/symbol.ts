@@ -192,15 +192,15 @@ export function is_usr_symbol(p: U): boolean {
   return /^[abcdjnrstxyz]_?$/.test(p.printname) || !keywordScope.has(p);
 }
 
-// f() with the variable x standing for itself, whatever value it has. Not a
-// child scope: symbols first used in f() would not exist outside of it.
-export function withFreeVariable<T>(x: Sym, f: () => T): T {
-  const saved = get_binding(x);
-  set_binding(x, x);
+// f() with the variables xs standing for themselves, whatever value they
+// have. Not a child scope: symbols first used in f() would not exist outside.
+export function withFreeVariables<T>(xs: Sym[], f: () => T): T {
+  const saved = xs.map(get_binding);
+  xs.forEach((x) => set_binding(x, x));
   try {
     return f();
   } finally {
-    set_binding(x, saved);
+    xs.forEach((x, i) => set_binding(x, saved[i]));
   }
 }
 

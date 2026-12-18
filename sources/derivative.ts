@@ -46,7 +46,7 @@ import { check_esc_flag, stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { checkArgCount, equal, exponential, length, lessp } from '../sources/misc';
 import { add, add_all, subtract } from './add';
-import { at } from './at';
+import { at, evalAtValue } from './at';
 import { besselj } from './besselj';
 import { specialDerivative } from './special';
 import { bessely } from './bessely';
@@ -75,6 +75,10 @@ import { mapQuantity } from './quantity';
 // derivative
 
 export function Eval_derivative(p1: U): U {
+  return evalAtValue(p1, evalDerivative);
+}
+
+function evalDerivative(p1: U): U {
   checkArgCount(p1, 1, Infinity);
   // evaluate 1st arg to get function F
   p1 = cdr(p1);

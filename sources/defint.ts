@@ -26,9 +26,10 @@ import {
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
-import { symbol, usr_symbol } from '../runtime/symbol';
+import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, add_all, subtract } from './add';
 import { isNegative, isNonzero, isPositive } from './assume';
+import { boundToValue } from './at';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { evalExactly, zzfloat } from './float';
@@ -76,27 +77,20 @@ function evalDefint(p1: U) {
   if (n < 4 || (n - 1) % 3 !== 0) {
     stop(`defint: expected f,x,a,b[,y,c,d...], got ${n} arguments`);
   }
-  let F = Eval(cadr(p1));
-
-  p1 = cddr(p1);
-
-  // defint can handle multiple
-  // integrals, so we loop over the
-  // multiple integrals here
-  while (iscons(p1)) {
-    const X = Eval(car(p1));
-    p1 = cdr(p1);
-
-    const A = Eval(car(p1));
-    p1 = cdr(p1);
-
-    const B = Eval(car(p1));
-    p1 = cdr(p1);
-
-    F = definite(F, X, A, B);
+  const ranges: U[][] = [];
+  for (let p = cddr(p1); iscons(p); p = cdr(cddr(p))) {
+    ranges.push([car(p), cadr(p), caddr(p)]);
   }
 
-  return F;
+  // A variable is free in the integrand and in the bounds of the integrals
+  // inside its own, also after x=2; defint(x^2,x,0,x) is 8/3 then.
+  const free = (rs: U[][]) => boundToValue(rs.map((r) => r[0]));
+  const bounds = ranges.map(([, a, b], i) =>
+    withFreeVariables(free(ranges.slice(i + 1)), () => [Eval(a), Eval(b)])
+  );
+  return withFreeVariables(free(ranges), () =>
+    ranges.reduce((F, [x], i) => definite(F, Eval(x), bounds[i][0], bounds[i][1]), Eval(cadr(p1)))
+  );
 }
 
 // the integral of F from A to B with respect to X

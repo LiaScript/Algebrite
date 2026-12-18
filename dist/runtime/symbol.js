@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.withFreeVariable = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
+exports.clear_symbol = exports.clearRenamedVariablesToAvoidBindingToExternalScope = exports.iskeyword = exports.symbol = exports.collectUserSymbols = exports.clear_symbols = exports.reset_symbols = exports.withFreeVariables = exports.is_usr_symbol = exports.get_binding = exports.set_binding = exports.get_printname = exports.usr_symbol = exports.std_unit_symbol = exports.std_symbol = exports.inChildScope = exports.Eval_symbolsinfo = void 0;
 const count_1 = require("./count");
 const defs_1 = require("./defs");
 const run_1 = require("./run");
@@ -188,19 +188,19 @@ function is_usr_symbol(p) {
     return /^[abcdjnrstxyz]_?$/.test(p.printname) || !keywordScope.has(p);
 }
 exports.is_usr_symbol = is_usr_symbol;
-// f() with the variable x standing for itself, whatever value it has. Not a
-// child scope: symbols first used in f() would not exist outside of it.
-function withFreeVariable(x, f) {
-    const saved = get_binding(x);
-    set_binding(x, x);
+// f() with the variables xs standing for themselves, whatever value they
+// have. Not a child scope: symbols first used in f() would not exist outside.
+function withFreeVariables(xs, f) {
+    const saved = xs.map(get_binding);
+    xs.forEach((x) => set_binding(x, x));
     try {
         return f();
     }
     finally {
-        set_binding(x, saved);
+        xs.forEach((x, i) => set_binding(x, saved[i]));
     }
 }
-exports.withFreeVariable = withFreeVariable;
+exports.withFreeVariables = withFreeVariables;
 // total clearout of symbol table
 function reset_symbols() {
     keywordScope = new Scope();

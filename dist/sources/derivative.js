@@ -34,6 +34,10 @@ const tensor_1 = require("./tensor");
 const quantity_1 = require("./quantity");
 // derivative
 function Eval_derivative(p1) {
+    return at_1.evalAtValue(p1, evalDerivative);
+}
+exports.Eval_derivative = Eval_derivative;
+function evalDerivative(p1) {
     misc_1.checkArgCount(p1, 1, Infinity);
     // evaluate 1st arg to get function F
     p1 = defs_1.cdr(p1);
@@ -121,7 +125,6 @@ function Eval_derivative(p1) {
     }
     return F; // final result
 }
-exports.Eval_derivative = Eval_derivative;
 function derivative(p1, p2) {
     const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
     if (q) {

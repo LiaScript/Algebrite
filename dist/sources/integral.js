@@ -399,17 +399,7 @@ const itab = [
     'f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))',
 ];
 function Eval_integral(p1) {
-    // x=2, integral(x^2,x): the antiderivative in x, then its value at 2. A
-    // variable that stands for another one (v=x, integral(x^2,v)) is replaced.
-    // shortcut: only the first variable, a later symbol with a number is the
-    // order n of integral(f,x,n)
-    const arg = defs_1.caddr(p1);
-    const x = defs_1.issymbol(arg) && arg !== symbol_1.symbol(defs_1.NIL) ? arg : guess_1.guess(defs_1.cadr(p1));
-    const value = defs_1.issymbol(x) ? eval_1.Eval(x) : x;
-    if (defs_1.issymbol(x) && !defs_1.issymbol(value)) {
-        return symbol_1.withFreeVariable(x, () => at_1.at(float_1.evalExactly(evalIntegral, p1), x, value));
-    }
-    return float_1.evalExactly(evalIntegral, p1);
+    return at_1.evalAtValue(p1, (p) => float_1.evalExactly(evalIntegral, p));
 }
 exports.Eval_integral = Eval_integral;
 function evalIntegral(p1) {

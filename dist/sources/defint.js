@@ -7,6 +7,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const assume_1 = require("./assume");
+const at_1 = require("./at");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
@@ -53,21 +54,15 @@ function evalDefint(p1) {
     if (n < 4 || (n - 1) % 3 !== 0) {
         run_1.stop(`defint: expected f,x,a,b[,y,c,d...], got ${n} arguments`);
     }
-    let F = eval_1.Eval(defs_1.cadr(p1));
-    p1 = defs_1.cddr(p1);
-    // defint can handle multiple
-    // integrals, so we loop over the
-    // multiple integrals here
-    while (defs_1.iscons(p1)) {
-        const X = eval_1.Eval(defs_1.car(p1));
-        p1 = defs_1.cdr(p1);
-        const A = eval_1.Eval(defs_1.car(p1));
-        p1 = defs_1.cdr(p1);
-        const B = eval_1.Eval(defs_1.car(p1));
-        p1 = defs_1.cdr(p1);
-        F = definite(F, X, A, B);
+    const ranges = [];
+    for (let p = defs_1.cddr(p1); defs_1.iscons(p); p = defs_1.cdr(defs_1.cddr(p))) {
+        ranges.push([defs_1.car(p), defs_1.cadr(p), defs_1.caddr(p)]);
     }
-    return F;
+    // A variable is free in the integrand and in the bounds of the integrals
+    // inside its own, also after x=2; defint(x^2,x,0,x) is 8/3 then.
+    const free = (rs) => at_1.boundToValue(rs.map((r) => r[0]));
+    const bounds = ranges.map(([, a, b], i) => symbol_1.withFreeVariables(free(ranges.slice(i + 1)), () => [eval_1.Eval(a), eval_1.Eval(b)]));
+    return symbol_1.withFreeVariables(free(ranges), () => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), eval_1.Eval(defs_1.cadr(p1))));
 }
 // the integral of F from A to B with respect to X
 function definite(F, X, A, B) {

@@ -17,6 +17,7 @@ const denominator_1 = require("./denominator");
 const float_1 = require("./float");
 const is_1 = require("./is");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const lcm_1 = require("./lcm");
 const log_1 = require("./log");
 const piecewise_1 = require("./piecewise");
@@ -113,8 +114,6 @@ function isInfiniteAtPole(p) {
 // user-facing one-sided limits and multivariable limits are out of scope.
 function Eval_limit(p1) {
     misc_1.checkArgCount(p1, 3, 4);
-    const F = eval_1.Eval(defs_1.cadr(p1));
-    const X = eval_1.Eval(defs_1.caddr(p1));
     const A = eval_1.Eval(defs_1.cadddr(p1));
     // optional 4th arg: a positive number for the limit from the right,
     // a negative one for the limit from the left
@@ -131,7 +130,7 @@ function Eval_limit(p1) {
         }
         sides = [is_1.isnegativenumber(direction) ? -1 : 1];
     }
-    return limit(F, X, A, sides);
+    return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
 }
 exports.Eval_limit = Eval_limit;
 const VANISHING_DENOMINATOR = 'limit: denominator vanishes while numerator does not — limit is infinite or does not exist';

@@ -57,7 +57,7 @@ import {
   withSign,
 } from './assume';
 import { stop } from '../runtime/run';
-import { symbol, usr_symbol } from '../runtime/symbol';
+import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { double, integer, nativeInt, rational } from './bignum';
 import { Condense } from './condense';
 import { cosine } from './cos';
@@ -78,6 +78,7 @@ import {
   isZeroAtomOrTensor
 } from './is';
 import { add, subtract } from './add';
+import { boundToValue } from './at';
 import { lcm } from './lcm';
 import { logarithm } from './log';
 import {
@@ -187,8 +188,6 @@ function isInfiniteAtPole(p: U): boolean {
 // user-facing one-sided limits and multivariable limits are out of scope.
 export function Eval_limit(p1: U) {
   checkArgCount(p1, 3, 4);
-  const F = Eval(cadr(p1));
-  const X = Eval(caddr(p1));
   const A = Eval(cadddr(p1));
 
   // optional 4th arg: a positive number for the limit from the right,
@@ -207,7 +206,9 @@ export function Eval_limit(p1: U) {
     }
     sides = [isnegativenumber(direction) ? -1 : 1];
   }
-  return limit(F, X, A, sides);
+  return withFreeVariables(boundToValue([caddr(p1)]), () =>
+    limit(Eval(cadr(p1)), Eval(caddr(p1)), A, sides)
+  );
 }
 
 const VANISHING_DENOMINATOR =

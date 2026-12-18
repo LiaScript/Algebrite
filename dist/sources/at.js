@@ -1,10 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.Eval_at = void 0;
+exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const eval_1 = require("./eval");
+const guess_1 = require("./guess");
 const list_1 = require("./list");
 const subst_1 = require("./subst");
 /* at =====================================================================
@@ -22,9 +23,29 @@ function Eval_at(p1) {
     const x = defs_1.issymbol(defs_1.caddr(p1)) ? defs_1.caddr(p1) : eval_1.Eval(defs_1.caddr(p1));
     const value = eval_1.Eval(defs_1.cadddr(p1));
     const result = () => at(eval_1.Eval(defs_1.cadr(p1)), x, value);
-    return defs_1.issymbol(x) ? symbol_1.withFreeVariable(x, result) : result();
+    return symbol_1.withFreeVariables(defs_1.issymbol(x) ? [x] : [], result);
 }
 exports.Eval_at = Eval_at;
+// The variables among ps that have a value (x=2). One that stands for another
+// symbol or a list of them (v=x, X=[x,y]) only names these and is replaced.
+function boundToValue(ps) {
+    const names = (v) => defs_1.issymbol(v) || (defs_1.istensor(v) && v.tensor.elem.some(defs_1.issymbol));
+    return ps.filter((p) => defs_1.issymbol(p) && p !== symbol_1.symbol(defs_1.NIL) && !names(eval_1.Eval(p)));
+}
+exports.boundToValue = boundToValue;
+// d(f,x) and integral(f,x) after x=2: the result in x, then its value at 2.
+// shortcut: only the second argument, a later symbol with a number is the
+// order n of d(f,x,n)
+function evalAtValue(p1, evaluate) {
+    const arg = defs_1.caddr(p1);
+    const xs = boundToValue(defs_1.istensor(arg) ? arg.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
+    if (xs.length === 0) {
+        return evaluate(p1);
+    }
+    const values = xs.map(eval_1.Eval);
+    return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
+}
+exports.evalAtValue = evalAtValue;
 function at(expr, x, value) {
     // subst turns each derivative with respect to x into an at(); for expr
     // itself that must not be evaluated again, it would come back here
