@@ -445,7 +445,12 @@ function evalIntegral(p1) {
         if (n >= 0) {
             for (let i = 0; i < n; i++) {
                 // with log already in the integrand it isn't real for u < 0 anyway
-                const G = withoutConstant(integral(temp, X));
+                const I = integral(temp, X);
+                if (integral_heuristic_1.isFinalForm(I)) {
+                    temp = I; // real logs already, rewriting would expand it
+                    continue;
+                }
+                const G = withoutConstant(I);
                 temp = find_1.Find(temp, symbol_1.symbol(defs_1.LOG)) ? G : integral_heuristic_1.realRootLogs(realLogs(G, X), X);
             }
         }
@@ -533,6 +538,11 @@ function integral(F, X, depth = 0) {
     if (real !== undefined) {
         return real;
     }
+    // (x^2+1)/(x^3+x+1) as a whole: term by term repeats the Cardano root
+    const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) : undefined;
+    if (cubic !== undefined) {
+        return cubic;
+    }
     let integ;
     if (defs_1.isadd(F)) {
         try {
@@ -564,6 +574,9 @@ function integral(F, X, depth = 0) {
         const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
         if (H === undefined) {
             run_1.stop('integral: sorry, could not find a solution');
+        }
+        if (integral_heuristic_1.isFinalForm(H)) {
+            return H;
         }
         integ = H;
     }

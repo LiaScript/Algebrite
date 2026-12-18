@@ -8857,12 +8857,446 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/roots.js
+  var require_roots = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/roots.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.normalizeEquation = exports.equationToExpr = void 0;
+      var alloc_1 = require_alloc();
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var misc_1 = require_misc();
+      var abs_1 = require_abs();
+      var assume_1 = require_assume();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var cos_1 = require_cos();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var factorpoly_1 = require_factorpoly();
+      var guess_1 = require_guess();
+      var list_1 = require_list();
+      var is_1 = require_is();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var scan_1 = require_scan();
+      var simplify_1 = require_simplify();
+      var log = {
+        debug: (str) => {
+          if (defs_1.DEBUG) {
+            console.log(str);
+          }
+        }
+      };
+      var flatten = (arr) => [].concat(...arr);
+      function equationToExpr(e) {
+        if (defs_1.car(e) !== symbol_1.symbol(defs_1.SETQ) && defs_1.car(e) !== symbol_1.symbol(defs_1.TESTEQ)) {
+          e = eval_1.Eval(e);
+        }
+        if (defs_1.car(e) === symbol_1.symbol(defs_1.SETQ) || defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ)) {
+          return add_1.subtract(eval_1.Eval(defs_1.cadr(e)), eval_1.Eval(defs_1.caddr(e)));
+        }
+        return e;
+      }
+      exports.equationToExpr = equationToExpr;
+      function normalizeEquation(callExpr) {
+        const POLY1 = equationToExpr(defs_1.cadr(callExpr));
+        const X = eval_1.Eval(defs_1.caddr(callExpr));
+        const X1 = X === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(POLY1) : X;
+        return [POLY1, X1];
+      }
+      exports.normalizeEquation = normalizeEquation;
+      function Eval_roots(p1) {
+        return float_1.evalExactly(evalRoots, p1);
+      }
+      exports.Eval_roots = Eval_roots;
+      function evalRoots(POLY) {
+        const [POLY1, X1] = normalizeEquation(POLY);
+        if (!is_1.ispolyexpandedform(POLY1, X1)) {
+          run_1.stop("roots: 1st argument is not a polynomial in the variable " + X1);
+        }
+        return keepAssumedRoots(roots(POLY1, X1), X1, "roots");
+      }
+      function keepAssumedRoots(result, x, fn) {
+        const all = defs_1.istensor(result) ? result.tensor.elem : [result];
+        const kept = all.filter((r) => !assume_1.violatesAssumptions(r, x));
+        if (kept.length === all.length) {
+          return result;
+        }
+        if (kept.length === 0) {
+          run_1.stop(`${fn}: no solution satisfies the assumptions about ${x}`);
+        }
+        return kept.length === 1 ? kept[0] : scan_1.build_tensor(kept);
+      }
+      exports.keepAssumedRoots = keepAssumedRoots;
+      function hasImaginaryCoeff(k) {
+        return k.some((c) => is_1.iscomplexnumber(c));
+      }
+      function isSimpleRoot(k) {
+        if (k.length <= 2) {
+          return false;
+        }
+        if (is_1.isZeroAtomOrTensor(k[0])) {
+          return false;
+        }
+        return k.slice(1, k.length - 1).every((el) => is_1.isZeroAtomOrTensor(el));
+      }
+      function normalisedCoeff(poly, x) {
+        const miniStack = coeff_1.coeff(poly, x);
+        const divideBy = miniStack[miniStack.length - 1];
+        return miniStack.map((item, i) => i === miniStack.length - 1 ? defs_1.Constants.one : multiply_1.divide(item, divideBy));
+      }
+      function roots(POLY, X) {
+        if (defs_1.defs.recursionLevelNestedRadicalsRemoval > 1) {
+          return symbol_1.symbol(defs_1.NIL);
+        }
+        log.debug(`checking if ${POLY} is a case of simple roots`);
+        const k = normalisedCoeff(POLY, X);
+        const results = [];
+        if (isSimpleRoot(k)) {
+          log.debug(`yes, ${k[k.length - 1]} is a case of simple roots`);
+          const kn = k.length;
+          const lastCoeff = k[0];
+          const leadingCoeff = k.pop();
+          const simpleRoots = getSimpleRoots(kn, leadingCoeff, lastCoeff);
+          results.push(...simpleRoots);
+        } else {
+          const roots4 = roots2(POLY, X);
+          results.push(...roots4);
+        }
+        const n = results.length;
+        if (n === 0) {
+          run_1.stop("roots: the polynomial is not factorable, try nroots");
+        }
+        if (n === 1) {
+          return results[0];
+        }
+        misc_1.sort(results);
+        const values = results.map((r) => float_1.zzfloat(r));
+        if (results.some((r) => find_1.Find(r, symbol_1.symbol(defs_1.COS))) && values.every(defs_1.isdouble)) {
+          const value = new Map(results.map((r, i) => [r, values[i].d]));
+          results.sort((a, b) => value.get(a) - value.get(b));
+        }
+        const tensor = alloc_1.alloc_tensor(n);
+        tensor.tensor.ndim = 1;
+        tensor.tensor.dim[0] = n;
+        for (let i = 0; i < n; i++) {
+          tensor.tensor.elem[i] = results[i];
+        }
+        return tensor;
+      }
+      exports.roots = roots;
+      function rootsList(poly, x) {
+        const r = roots(poly, x);
+        return defs_1.istensor(r) ? r.tensor.elem : [r];
+      }
+      exports.rootsList = rootsList;
+      function getSimpleRoots(n, leadingCoeff, lastCoeff) {
+        log.debug("getSimpleRoots");
+        n = n - 1;
+        if (is_1.isnegativeterm(lastCoeff)) {
+          const root = multiply_1.divide(power_1.power(multiply_1.negate(lastCoeff), bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
+          const unity = (k) => power_1.power(defs_1.Constants.negOne, bignum_1.rational(2 * k, n));
+          const found = [];
+          for (let k = 0; k < (n % 2 === 0 ? n / 2 : n); k++) {
+            const r = multiply_1.multiply(root, unity(k));
+            found.push(r);
+            if (n % 2 === 0) {
+              found.push(multiply_1.negate(r));
+            }
+          }
+          return found;
+        }
+        const commonPart = multiply_1.divide(power_1.power(lastCoeff, bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
+        const results = [];
+        if (n % 2 === 0) {
+          for (let i = 1; i <= n; i += 2) {
+            const aSol = multiply_1.multiply(commonPart, power_1.power(defs_1.Constants.negOne, bignum_1.rational(i, n)));
+            results.push(aSol);
+            results.push(multiply_1.negate(aSol));
+          }
+          return results;
+        }
+        for (let i = 1; i <= n; i++) {
+          let sol = multiply_1.multiply(commonPart, power_1.power(defs_1.Constants.negOne, bignum_1.rational(i, n)));
+          if (i % 2 === 0) {
+            sol = multiply_1.negate(sol);
+          }
+          results.push(sol);
+        }
+        return results;
+      }
+      function roots2(POLY, X) {
+        const k = normalisedCoeff(POLY, X);
+        if (!hasImaginaryCoeff(k)) {
+          POLY = factorpoly_1.factorpoly(POLY, X);
+        }
+        if (defs_1.ismultiply(POLY)) {
+          const mapped = POLY.tail().map((p) => roots3(p, X));
+          return flatten(mapped);
+        }
+        return roots3(POLY, X);
+      }
+      function roots3(POLY, X) {
+        if (defs_1.ispower(POLY) && is_1.ispolyexpandedform(defs_1.cadr(POLY), X) && is_1.isposint(defs_1.caddr(POLY))) {
+          return solveFactor(normalisedCoeff(defs_1.cadr(POLY), X));
+        }
+        if (is_1.ispolyexpandedform(POLY, X)) {
+          return solveFactor(normalisedCoeff(POLY, X));
+        }
+        return [];
+      }
+      function solveFactor(k) {
+        return isSimpleRoot(k) ? getSimpleRoots(k.length, k[k.length - 1], k[0]) : mini_solve(k);
+      }
+      function mini_solve(coefficients) {
+        const n = coefficients.length;
+        if (n === 2) {
+          const A = coefficients.pop();
+          const B = coefficients.pop();
+          return _solveDegree1(A, B);
+        }
+        if (n === 3) {
+          const A = coefficients.pop();
+          const B = coefficients.pop();
+          const C = coefficients.pop();
+          return _solveDegree2(A, B, C);
+        }
+        if (n === 4) {
+          const A = coefficients.pop();
+          const B = coefficients.pop();
+          const C = coefficients.pop();
+          const D = coefficients.pop();
+          return _solveDegree3(A, B, C, D);
+        }
+        if (n === 5) {
+          const A = coefficients.pop();
+          const B = coefficients.pop();
+          const C = coefficients.pop();
+          const D = coefficients.pop();
+          const E = coefficients.pop();
+          return _solveDegree4(A, B, C, D, E);
+        }
+        return run_1.stop("roots: the polynomial is not factorable, try nroots");
+      }
+      function _solveDegree1(A, B) {
+        return [multiply_1.negate(multiply_1.divide(B, A))];
+      }
+      function _solveDegree2(A, B, C) {
+        const p6 = power_1.power(add_1.subtract(power_1.power(B, bignum_1.integer(2)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(4), A), C)), bignum_1.rational(1, 2));
+        const result1 = multiply_1.divide(add_1.subtract(p6, B), multiply_1.multiply(A, bignum_1.integer(2)));
+        const result2 = multiply_1.multiply(multiply_1.divide(multiply_1.negate(add_1.add(p6, B)), A), bignum_1.rational(1, 2));
+        return [result1, result2];
+      }
+      function trigonometricCubic(A, B, C, D) {
+        const [b, c, d] = [B, C, D].map((k) => multiply_1.divide(k, A));
+        if (![b, c, d].every((k) => assume_1.isReal(k) === true)) {
+          return void 0;
+        }
+        const p = add_1.subtract(c, multiply_1.divide(power_1.power(b, bignum_1.integer(2)), bignum_1.integer(3)));
+        const q = add_1.add_all([
+          multiply_1.multiply(bignum_1.rational(2, 27), power_1.power(b, bignum_1.integer(3))),
+          multiply_1.multiply(bignum_1.rational(-1, 3), multiply_1.multiply(b, c)),
+          d
+        ]);
+        const discriminant = add_1.add(multiply_1.multiply(bignum_1.integer(4), power_1.power(p, bignum_1.integer(3))), multiply_1.multiply(bignum_1.integer(27), power_1.power(q, bignum_1.integer(2))));
+        if (assume_1.isNegative(discriminant) !== true) {
+          return void 0;
+        }
+        const root = power_1.power(multiply_1.multiply(bignum_1.integer(-3), p), bignum_1.rational(1, 2));
+        const radius = multiply_1.multiply(bignum_1.rational(2, 3), root);
+        const cosine3theta = multiply_1.divide(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(-3), q), root), multiply_1.multiply(bignum_1.integer(2), power_1.power(p, bignum_1.integer(2))));
+        const theta = multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ARCCOS), cosine3theta)), bignum_1.integer(3));
+        const turn = multiply_1.multiply(bignum_1.rational(2, 3), defs_1.Constants.Pi());
+        return [add_1.add(theta, turn), add_1.subtract(theta, turn), theta].map((angle) => add_1.subtract(multiply_1.multiply(radius, cos_1.cosine(angle)), multiply_1.divide(b, bignum_1.integer(3))));
+      }
+      function _solveDegree3(A, B, C, D) {
+        const trigonometric = trigonometricCubic(A, B, C, D);
+        if (trigonometric !== void 0) {
+          return trigonometric;
+        }
+        const R_c3 = multiply_1.multiply(multiply_1.multiply(C, C), C);
+        const R_b2 = multiply_1.multiply(B, B);
+        const R_b3 = multiply_1.multiply(R_b2, B);
+        const R_m4_b3_d = multiply_1.multiply(multiply_1.multiply(R_b3, D), bignum_1.integer(-4));
+        const R_2_b3 = multiply_1.multiply(R_b3, bignum_1.integer(2));
+        const R_3_a = multiply_1.multiply(bignum_1.integer(3), A);
+        const R_a2_d = multiply_1.multiply(multiply_1.multiply(A, A), D);
+        const R_27_a2_d = multiply_1.multiply(R_a2_d, bignum_1.integer(27));
+        const R_m27_a2_d2 = multiply_1.multiply(multiply_1.multiply(R_a2_d, D), bignum_1.integer(-27));
+        const R_a_b_c = multiply_1.multiply(multiply_1.multiply(A, C), B);
+        const R_3_a_c = multiply_1.multiply(multiply_1.multiply(A, C), bignum_1.integer(3));
+        const R_m4_a_c3 = multiply_1.multiply(bignum_1.integer(-4), multiply_1.multiply(A, R_c3));
+        const R_m9_a_b_c = multiply_1.negate(multiply_1.multiply(R_a_b_c, bignum_1.integer(9)));
+        const R_18_a_b_c_d = multiply_1.multiply(multiply_1.multiply(R_a_b_c, D), bignum_1.integer(18));
+        const R_DELTA0 = add_1.subtract(R_b2, R_3_a_c);
+        const R_b2_c2 = multiply_1.multiply(R_b2, multiply_1.multiply(C, C));
+        const R_m_b_over_3a = multiply_1.divide(multiply_1.negate(B), R_3_a);
+        const R_4_DELTA03 = multiply_1.multiply(power_1.power(R_DELTA0, bignum_1.integer(3)), bignum_1.integer(4));
+        const R_DELTA0_toBeCheckedIfZero = abs_1.absValFloat(simplify_1.simplify(R_DELTA0));
+        const R_determinant = abs_1.absValFloat(simplify_1.simplify(add_1.add_all([R_18_a_b_c_d, R_m4_b3_d, R_b2_c2, R_m4_a_c3, R_m27_a2_d2])));
+        const R_DELTA1 = add_1.add_all([R_2_b3, R_m9_a_b_c, R_27_a2_d]);
+        const R_Q = simplify_1.simplify(power_1.power(add_1.subtract(power_1.power(R_DELTA1, bignum_1.integer(2)), R_4_DELTA03), bignum_1.rational(1, 2)));
+        log.debug(">>>>>>>>>>>>>>>> actually using cubic formula <<<<<<<<<<<<<<< ");
+        log.debug(`cubic: D0: ${R_DELTA0}`);
+        log.debug(`cubic: D0 as float: ${R_DELTA0_toBeCheckedIfZero}`);
+        log.debug(`cubic: DETERMINANT: ${R_determinant}`);
+        log.debug(`cubic: D1: ${R_DELTA1}`);
+        if (is_1.isZeroAtomOrTensor(R_determinant)) {
+          const data = {
+            R_DELTA0_toBeCheckedIfZero,
+            R_m_b_over_3a,
+            R_DELTA0,
+            R_b3,
+            R_a_b_c
+          };
+          return _solveDegree3ZeroRDeterminant(A, B, C, D, data);
+        }
+        let C_CHECKED_AS_NOT_ZERO = false;
+        let flipSignOFQSoCIsNotZero = false;
+        let R_C;
+        while (!C_CHECKED_AS_NOT_ZERO) {
+          const arg1 = flipSignOFQSoCIsNotZero ? multiply_1.negate(R_Q) : R_Q;
+          R_C = simplify_1.simplify(power_1.power(multiply_1.multiply(add_1.add(arg1, R_DELTA1), bignum_1.rational(1, 2)), bignum_1.rational(1, 3)));
+          const R_C_simplified_toCheckIfZero = abs_1.absValFloat(simplify_1.simplify(R_C));
+          log.debug(`cubic: C: ${R_C}`);
+          log.debug(`cubic: C as absval and float: ${R_C_simplified_toCheckIfZero}`);
+          if (is_1.isZeroAtomOrTensor(R_C_simplified_toCheckIfZero)) {
+            log.debug(" cubic: C IS ZERO flipping the sign");
+            flipSignOFQSoCIsNotZero = true;
+          } else {
+            C_CHECKED_AS_NOT_ZERO = true;
+          }
+        }
+        const R_6_a_C = multiply_1.multiply(multiply_1.multiply(R_C, R_3_a), bignum_1.integer(2));
+        const i_sqrt3 = multiply_1.multiply(defs_1.Constants.imaginaryunit, power_1.power(bignum_1.integer(3), bignum_1.rational(1, 2)));
+        const one_plus_i_sqrt3 = add_1.add(defs_1.Constants.one, i_sqrt3);
+        const one_minus_i_sqrt3 = add_1.subtract(defs_1.Constants.one, i_sqrt3);
+        const R_C_over_3a = multiply_1.divide(R_C, R_3_a);
+        const firstSolTerm1 = R_m_b_over_3a;
+        const firstSolTerm2 = multiply_1.negate(R_C_over_3a);
+        const firstSolTerm3 = multiply_1.negate(multiply_1.divide(R_DELTA0, multiply_1.multiply(R_C, R_3_a)));
+        const firstSolution = simplify_1.simplify(add_1.add_all([firstSolTerm1, firstSolTerm2, firstSolTerm3]));
+        const secondSolTerm1 = R_m_b_over_3a;
+        const secondSolTerm2 = multiply_1.divide(multiply_1.multiply(R_C_over_3a, one_plus_i_sqrt3), bignum_1.integer(2));
+        const secondSolTerm3 = multiply_1.divide(multiply_1.multiply(one_minus_i_sqrt3, R_DELTA0), R_6_a_C);
+        const secondSolution = simplify_1.simplify(add_1.add_all([secondSolTerm1, secondSolTerm2, secondSolTerm3]));
+        const thirdSolTerm1 = R_m_b_over_3a;
+        const thirdSolTerm2 = multiply_1.divide(multiply_1.multiply(R_C_over_3a, one_minus_i_sqrt3), bignum_1.integer(2));
+        const thirdSolTerm3 = multiply_1.divide(multiply_1.multiply(one_plus_i_sqrt3, R_DELTA0), R_6_a_C);
+        const thirdSolution = simplify_1.simplify(add_1.add_all([thirdSolTerm1, thirdSolTerm2, thirdSolTerm3]));
+        return [firstSolution, secondSolution, thirdSolution];
+      }
+      function _solveDegree3ZeroRDeterminant(A, B, C, D, common) {
+        const { R_DELTA0_toBeCheckedIfZero, R_m_b_over_3a, R_DELTA0, R_b3, R_a_b_c } = common;
+        if (is_1.isZeroAtomOrTensor(R_DELTA0_toBeCheckedIfZero)) {
+          log.debug(" cubic: DETERMINANT IS ZERO and delta0 is zero");
+          return [R_m_b_over_3a];
+        }
+        log.debug(" cubic: DETERMINANT IS ZERO and delta0 is not zero");
+        const rootSolution = multiply_1.divide(add_1.subtract(multiply_1.multiply(A, multiply_1.multiply(D, bignum_1.integer(9))), multiply_1.multiply(B, C)), multiply_1.multiply(R_DELTA0, bignum_1.integer(2)));
+        const numer_term1 = multiply_1.negate(R_b3);
+        const numer_term2 = multiply_1.negate(multiply_1.multiply(A, multiply_1.multiply(A, multiply_1.multiply(D, bignum_1.integer(9)))));
+        const numer_term3 = multiply_1.multiply(R_a_b_c, bignum_1.integer(4));
+        const secondSolution = multiply_1.divide(add_1.add_all([numer_term3, numer_term2, numer_term1]), multiply_1.multiply(A, R_DELTA0));
+        return [rootSolution, rootSolution, secondSolution];
+      }
+      function _solveDegree4(A, B, C, D, E) {
+        log.debug(">>>>>>>>>>>>>>>> actually using quartic formula <<<<<<<<<<<<<<< ");
+        if (is_1.isZeroAtomOrTensor(B) && is_1.isZeroAtomOrTensor(D) && !is_1.isZeroAtomOrTensor(C) && !is_1.isZeroAtomOrTensor(E)) {
+          return _solveDegree4Biquadratic(A, B, C, D, E);
+        }
+        if (!is_1.isZeroAtomOrTensor(B)) {
+          return _solveDegree4NonzeroB(A, B, C, D, E);
+        } else {
+          return _solveDegree4ZeroB(A, B, C, D, E);
+        }
+      }
+      function _solveDegree4Biquadratic(A, B, C, D, E) {
+        log.debug("biquadratic case");
+        const biquadraticSolutions = rootsList(add_1.add(multiply_1.multiply(A, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2))), add_1.add(multiply_1.multiply(C, symbol_1.symbol(defs_1.SECRETX)), E)), symbol_1.symbol(defs_1.SECRETX));
+        const results = [];
+        for (const sol of biquadraticSolutions) {
+          results.push(simplify_1.simplify(power_1.power(sol, bignum_1.rational(1, 2))));
+          results.push(simplify_1.simplify(multiply_1.negate(power_1.power(sol, bignum_1.rational(1, 2)))));
+        }
+        return results;
+      }
+      function _solveDegree4ZeroB(A, B, C, D, E) {
+        const R_p = C;
+        const R_q = D;
+        const R_r = E;
+        const coeff2 = multiply_1.multiply(bignum_1.rational(5, 2), R_p);
+        const coeff3 = add_1.subtract(multiply_1.multiply(bignum_1.integer(2), power_1.power(R_p, bignum_1.integer(2))), R_r);
+        const coeff4 = add_1.add(multiply_1.multiply(bignum_1.rational(-1, 2), multiply_1.multiply(R_p, R_r)), add_1.add(multiply_1.divide(power_1.power(R_p, bignum_1.integer(3)), bignum_1.integer(2)), multiply_1.multiply(bignum_1.rational(-1, 8), power_1.power(R_q, bignum_1.integer(2)))));
+        const arg1 = add_1.add(power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(3)), add_1.add(multiply_1.multiply(coeff2, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2))), add_1.add(multiply_1.multiply(coeff3, symbol_1.symbol(defs_1.SECRETX)), coeff4)));
+        log.debug(`resolventCubic: ${arg1}`);
+        const resolventCubicSolutions = rootsList(arg1, symbol_1.symbol(defs_1.SECRETX));
+        log.debug(`resolventCubicSolutions: ${resolventCubicSolutions}`);
+        let R_m = null;
+        for (const sol of resolventCubicSolutions) {
+          log.debug(`examining solution: ${sol}`);
+          const toBeCheckedIfZero = abs_1.absValFloat(add_1.add(multiply_1.multiply(sol, bignum_1.integer(2)), R_p));
+          log.debug(`abs value is: ${sol}`);
+          if (!is_1.isZeroAtomOrTensor(toBeCheckedIfZero)) {
+            R_m = sol;
+            break;
+          }
+        }
+        log.debug(`chosen solution: ${R_m}`);
+        const sqrtPPlus2M = simplify_1.simplify(power_1.power(add_1.add(multiply_1.multiply(R_m, bignum_1.integer(2)), R_p), bignum_1.rational(1, 2)));
+        const twoQOversqrtPPlus2M = simplify_1.simplify(multiply_1.divide(multiply_1.multiply(R_q, bignum_1.integer(2)), sqrtPPlus2M));
+        const threePPlus2M = add_1.add(multiply_1.multiply(R_p, bignum_1.integer(3)), multiply_1.multiply(R_m, bignum_1.integer(2)));
+        const sol1Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.add(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
+        const solution1 = multiply_1.divide(add_1.add(sqrtPPlus2M, sol1Arg), bignum_1.integer(2));
+        const sol2Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.add(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
+        const solution2 = multiply_1.divide(add_1.subtract(sqrtPPlus2M, sol2Arg), bignum_1.integer(2));
+        const sol3Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.subtract(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
+        const solution3 = multiply_1.divide(add_1.add(multiply_1.negate(sqrtPPlus2M), sol3Arg), bignum_1.integer(2));
+        const sol4Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.subtract(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
+        const solution4 = multiply_1.divide(add_1.subtract(multiply_1.negate(sqrtPPlus2M), sol4Arg), bignum_1.integer(2));
+        return [solution1, solution2, solution3, solution4];
+      }
+      function _solveDegree4NonzeroB(A, B, C, D, E) {
+        const R_p = multiply_1.divide(add_1.add(multiply_1.multiply(bignum_1.integer(8), multiply_1.multiply(C, A)), multiply_1.multiply(bignum_1.integer(-3), power_1.power(B, bignum_1.integer(2)))), multiply_1.multiply(bignum_1.integer(8), power_1.power(A, bignum_1.integer(2))));
+        const R_q = multiply_1.divide(add_1.add(power_1.power(B, bignum_1.integer(3)), add_1.add(multiply_1.multiply(bignum_1.integer(-4), multiply_1.multiply(A, multiply_1.multiply(B, C))), multiply_1.multiply(bignum_1.integer(8), multiply_1.multiply(D, power_1.power(A, bignum_1.integer(2)))))), multiply_1.multiply(bignum_1.integer(8), power_1.power(A, bignum_1.integer(3))));
+        const R_a3 = multiply_1.multiply(multiply_1.multiply(A, A), A);
+        const R_b2 = multiply_1.multiply(B, B);
+        const R_a2_d = multiply_1.multiply(multiply_1.multiply(A, A), D);
+        let R_r = multiply_1.divide(add_1.add(multiply_1.multiply(power_1.power(B, bignum_1.integer(4)), bignum_1.integer(-3)), add_1.add(multiply_1.multiply(bignum_1.integer(256), multiply_1.multiply(R_a3, E)), add_1.add(multiply_1.multiply(bignum_1.integer(-64), multiply_1.multiply(R_a2_d, B)), multiply_1.multiply(bignum_1.integer(16), multiply_1.multiply(R_b2, multiply_1.multiply(A, C)))))), multiply_1.multiply(bignum_1.integer(256), power_1.power(A, bignum_1.integer(4))));
+        const four_x_4 = power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(4));
+        const r_q_x_2 = multiply_1.multiply(R_p, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2)));
+        const r_q_x = multiply_1.multiply(R_q, symbol_1.symbol(defs_1.SECRETX));
+        const simplified = simplify_1.simplify(add_1.add_all([four_x_4, r_q_x_2, r_q_x, R_r]));
+        const depressedSolutions = rootsList(simplified, symbol_1.symbol(defs_1.SECRETX));
+        log.debug(`p for depressed quartic: ${R_p}`);
+        log.debug(`q for depressed quartic: ${R_q}`);
+        log.debug(`r for depressed quartic: ${R_r}`);
+        log.debug(`4 * x^4: ${four_x_4}`);
+        log.debug(`R_p * x^2: ${r_q_x_2}`);
+        log.debug(`R_q * x: ${r_q_x}`);
+        log.debug(`R_r: ${R_r}`);
+        log.debug(`solving depressed quartic: ${simplified}`);
+        log.debug(`depressedSolutions: ${depressedSolutions}`);
+        return depressedSolutions.map((sol) => {
+          const result = simplify_1.simplify(add_1.subtract(sol, multiply_1.divide(B, multiply_1.multiply(bignum_1.integer(4), A))));
+          log.debug(`solution from depressed: ${result}`);
+          return result;
+        });
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js
   var require_integral_heuristic = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.realRootLogs = exports.realTrigReciprocal = exports.heuristicIntegral = void 0;
+      exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.heuristicIntegral = exports.isFinalForm = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var abs_1 = require_abs();
@@ -8878,6 +9312,8 @@
       var integral_1 = require_integral();
       var misc_1 = require_misc();
       var assume_1 = require_assume();
+      var factor_1 = require_factor();
+      var roots_1 = require_roots();
       var is_1 = require_is();
       var list_1 = require_list();
       var log_1 = require_log();
@@ -8891,13 +9327,25 @@
       var rationalize_1 = require_rationalize();
       var subst_1 = require_subst();
       var MAX_DEPTH = 5;
+      var finalForms = new WeakSet();
+      function finished(p) {
+        finalForms.add(p);
+        return p;
+      }
+      function isFinalForm(p) {
+        return finalForms.has(p);
+      }
+      exports.isFinalForm = isFinalForm;
       function heuristicIntegral(F, X, depth) {
         if (depth > MAX_DEPTH) {
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth);
-        return r === void 0 ? void 0 : multiply_1.multiply(c, r);
+        const r = expTrig(G, X) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth);
+        if (r === void 0) {
+          return void 0;
+        }
+        return isFinalForm(r) ? finished(defs_1.noexpand(multiply_1.multiply, c, r)) : multiply_1.multiply(c, r);
       }
       exports.heuristicIntegral = heuristicIntegral;
       function tryIntegral(F, X, depth) {
@@ -9012,6 +9460,128 @@
         const atan = add_1.add(list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), add_1.add(u, defs_1.Constants.one)), list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), add_1.subtract(u, defs_1.Constants.one)));
         const a3 = power_1.power(a, bignum_1.integer(3));
         return eval_1.Eval(multiply_1.divide(add_1.add(multiply_1.divide(log, multiply_1.multiply(multiply_1.multiply(bignum_1.integer(4), r2), a3)), multiply_1.divide(atan, multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), r2), a3))), k[4]));
+      }
+      function cubicDenominator(F, X) {
+        const [N, D] = [numerator_1.numerator(F), denominator_1.denominator(F)];
+        if (!find_1.Find(D, X) || !is_1.ispolyexpandedform(D, X) || find_1.Find(N, X) && !is_1.ispolyexpandedform(N, X)) {
+          return void 0;
+        }
+        const q = coeff_1.coeff(D, X);
+        const p = coeff_1.coeff(N, X);
+        if (q.length !== 4 || p.length > 3 || !q.every(defs_1.isrational)) {
+          return void 0;
+        }
+        const fs = factorsOf(factor_1.factor(D, X)).filter((f) => find_1.Find(f, X));
+        if (fs.length !== 1 || defs_1.ispower(fs[0])) {
+          return void 0;
+        }
+        const lc = q[3];
+        const m = q.map((c) => multiply_1.divide(c, lc));
+        const [c0, b, a] = m;
+        while (p.length < 3) {
+          p.push(defs_1.Constants.zero);
+        }
+        const k = multiply_1.divide(p[2], multiply_1.multiply(bignum_1.integer(3), lc));
+        const logD = multiply_1.multiply(k, list_1.makeList(symbol_1.symbol(defs_1.LOG), list_1.makeList(symbol_1.symbol(defs_1.ABS), D)));
+        [p[0], p[1], p[2]] = [
+          add_1.subtract(p[0], multiply_1.multiply(k, q[1])),
+          add_1.subtract(p[1], multiply_1.multiply(k, multiply_1.multiply(bignum_1.integer(2), q[2]))),
+          defs_1.Constants.zero
+        ];
+        if (is_1.isZeroAtomOrTensor(p[0]) && is_1.isZeroAtomOrTensor(p[1])) {
+          return eval_1.Eval(logD);
+        }
+        const A = mulMod(p, invMod([b, multiply_1.multiply(bignum_1.integer(2), a), bignum_1.integer(3)], m), m);
+        const s1 = [a, defs_1.Constants.one];
+        const B = [add_1.subtract(p[2], A[0]), multiply_1.negate(A[1]), multiply_1.negate(A[2])];
+        const C = addPoly(subPoly([p[1]], mulMod(A, s1, m)), mulMod(B, [defs_1.Constants.zero, defs_1.Constants.one], m));
+        const third = multiply_1.divide(a, bignum_1.integer(3));
+        const P = add_1.subtract(b, multiply_1.multiply(a, third));
+        const Q = add_1.add(add_1.subtract(multiply_1.multiply(bignum_1.integer(2), power_1.power(third, bignum_1.integer(3))), multiply_1.multiply(b, third)), c0);
+        const disc = add_1.add(power_1.power(multiply_1.divide(Q, bignum_1.integer(2)), bignum_1.integer(2)), power_1.power(multiply_1.divide(P, bignum_1.integer(3)), bignum_1.integer(3)));
+        const logAt = (r2) => multiply_1.multiply(evalAt(A, r2), list_1.makeList(symbol_1.symbol(defs_1.LOG), list_1.makeList(symbol_1.symbol(defs_1.ABS), add_1.subtract(X, r2))));
+        if (is_1.isnegativenumber(disc)) {
+          const rs = roots_1.rootsList(D, X);
+          if (rs.length !== 3 || !rs.every((r2) => defs_1.isdouble(float_1.zzfloat(r2)))) {
+            return void 0;
+          }
+          return eval_1.Eval(add_1.add(logD, multiply_1.divide(rs.map(logAt).reduce((s, t) => add_1.add(s, t)), lc)));
+        }
+        const cbrt = (w) => {
+          const s = assume_1.constantSign(w);
+          return s === void 0 ? void 0 : multiply_1.multiply(bignum_1.integer(s), power_1.power(abs_1.abs(w), bignum_1.rational(1, 3)));
+        };
+        const half = multiply_1.negate(multiply_1.divide(Q, bignum_1.integer(2)));
+        const root = power_1.power(disc, bignum_1.rational(1, 2));
+        const [u, v] = [cbrt(add_1.add(half, root)), cbrt(add_1.subtract(half, root))];
+        if (u === void 0 || v === void 0) {
+          return void 0;
+        }
+        const root3 = add_1.subtract(add_1.add(u, v), third);
+        const r = symbol_1.usr_symbol("cubic_root");
+        const sqrtD = power_1.power(evalAt([add_1.subtract(multiply_1.multiply(bignum_1.integer(4), b), multiply_1.multiply(a, a)), multiply_1.multiply(bignum_1.integer(2), a), bignum_1.integer(3)], r), bignum_1.rational(1, 2));
+        const h = subPoly(C, mulMod(B, s1, m).map((t) => multiply_1.divide(t, bignum_1.integer(2))));
+        const S = add_1.add(add_1.add(power_1.power(X, bignum_1.integer(2)), multiply_1.multiply(evalAt(s1, r), X)), evalAt([b, a, defs_1.Constants.one], r));
+        const atan = list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(add_1.add(multiply_1.multiply(bignum_1.integer(2), X), evalAt(s1, r)), sqrtD));
+        const result = defs_1.noexpand(() => add_1.add(logD, multiply_1.divide(add_1.add(add_1.add(logAt(r), multiply_1.multiply(multiply_1.divide(evalAt(B, r), bignum_1.integer(2)), list_1.makeList(symbol_1.symbol(defs_1.LOG), S))), multiply_1.divide(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), evalAt(h, r)), atan), sqrtD)), lc)));
+        return finished(defs_1.noexpand(eval_1.Eval, subst_1.subst(result, r, root3)));
+      }
+      exports.cubicDenominator = cubicDenominator;
+      function addPoly(u, v) {
+        return Array.from({ length: Math.max(u.length, v.length) }, (_, i) => add_1.add(u[i] || defs_1.Constants.zero, v[i] || defs_1.Constants.zero));
+      }
+      function subPoly(u, v) {
+        return addPoly(u, v.map(multiply_1.negate));
+      }
+      function reduceMod(u, m) {
+        const w = u.slice();
+        for (let d = w.length - 1; d >= 3; d--) {
+          for (let i = 0; i < 3; i++) {
+            w[d - 3 + i] = add_1.subtract(w[d - 3 + i], multiply_1.multiply(w[d], m[i]));
+          }
+        }
+        while (w.length < 3) {
+          w.push(defs_1.Constants.zero);
+        }
+        return w.slice(0, 3);
+      }
+      function mulMod(u, v, m) {
+        const w = Array.from({ length: u.length + v.length - 1 }, () => defs_1.Constants.zero);
+        u.forEach((x, i) => v.forEach((y, j) => w[i + j] = add_1.add(w[i + j], multiply_1.multiply(x, y))));
+        return reduceMod(w, m);
+      }
+      function degreeOf(u) {
+        let d = u.length - 1;
+        while (d >= 0 && is_1.isZeroAtomOrTensor(u[d])) {
+          d--;
+        }
+        return d;
+      }
+      function divmodPoly(u, v) {
+        const dv = degreeOf(v);
+        const rem = u.slice();
+        const quot = [defs_1.Constants.zero];
+        for (let d = degreeOf(rem); d >= dv; d = degreeOf(rem)) {
+          const t = multiply_1.divide(rem[d], v[dv]);
+          quot[d - dv] = t;
+          for (let i = 0; i <= dv; i++) {
+            rem[d - dv + i] = add_1.subtract(rem[d - dv + i], multiply_1.multiply(t, v[i]));
+          }
+        }
+        return [Array.from(quot, (t) => t || defs_1.Constants.zero), rem];
+      }
+      function invMod(g, m) {
+        let [r0, r1] = [[...m.slice(0, 3), defs_1.Constants.one], g];
+        let [s0, s1] = [[defs_1.Constants.zero], [defs_1.Constants.one]];
+        while (degreeOf(r1) > 0) {
+          const [quot, rem] = divmodPoly(r0, r1);
+          [r0, r1] = [r1, rem];
+          [s0, s1] = [s1, subPoly(s0, mulMod(quot, s1, m))];
+        }
+        return reduceMod(s1.map((t) => multiply_1.divide(t, r1[0])), m);
+      }
+      function evalAt(u, r) {
+        return eval_1.Eval(u.reduce((s, t, i) => add_1.add(s, multiply_1.multiply(t, power_1.power(r, bignum_1.integer(i)))), defs_1.Constants.zero));
       }
       function hyperbolicToExp(F, X, depth) {
         const hasExp = findWhere(F, (p) => defs_1.ispower(p) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E) && find_1.Find(defs_1.caddr(p), X));
@@ -9605,7 +10175,12 @@
           let temp = F;
           if (n >= 0) {
             for (let i = 0; i < n; i++) {
-              const G = withoutConstant(integral(temp, X));
+              const I = integral(temp, X);
+              if (integral_heuristic_1.isFinalForm(I)) {
+                temp = I;
+                continue;
+              }
+              const G = withoutConstant(I);
               temp = find_1.Find(temp, symbol_1.symbol(defs_1.LOG)) ? G : integral_heuristic_1.realRootLogs(realLogs(G, X), X);
             }
           } else {
@@ -9670,6 +10245,10 @@
         if (real !== void 0) {
           return real;
         }
+        const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) : void 0;
+        if (cubic !== void 0) {
+          return cubic;
+        }
         let integ;
         if (defs_1.isadd(F)) {
           try {
@@ -9696,6 +10275,9 @@
           const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
           if (H === void 0) {
             run_1.stop("integral: sorry, could not find a solution");
+          }
+          if (integral_heuristic_1.isFinalForm(H)) {
+            return H;
           }
           integ = H;
         }
@@ -11915,440 +12497,6 @@
           return cases(a, rel(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE, a, b), b);
         }
         return list_1.makeList(defs_1.car(p), ...args);
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/roots.js
-  var require_roots = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/roots.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.normalizeEquation = exports.equationToExpr = void 0;
-      var alloc_1 = require_alloc();
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var misc_1 = require_misc();
-      var abs_1 = require_abs();
-      var assume_1 = require_assume();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var coeff_1 = require_coeff();
-      var cos_1 = require_cos();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var factorpoly_1 = require_factorpoly();
-      var guess_1 = require_guess();
-      var list_1 = require_list();
-      var is_1 = require_is();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var scan_1 = require_scan();
-      var simplify_1 = require_simplify();
-      var log = {
-        debug: (str) => {
-          if (defs_1.DEBUG) {
-            console.log(str);
-          }
-        }
-      };
-      var flatten = (arr) => [].concat(...arr);
-      function equationToExpr(e) {
-        if (defs_1.car(e) !== symbol_1.symbol(defs_1.SETQ) && defs_1.car(e) !== symbol_1.symbol(defs_1.TESTEQ)) {
-          e = eval_1.Eval(e);
-        }
-        if (defs_1.car(e) === symbol_1.symbol(defs_1.SETQ) || defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ)) {
-          return add_1.subtract(eval_1.Eval(defs_1.cadr(e)), eval_1.Eval(defs_1.caddr(e)));
-        }
-        return e;
-      }
-      exports.equationToExpr = equationToExpr;
-      function normalizeEquation(callExpr) {
-        const POLY1 = equationToExpr(defs_1.cadr(callExpr));
-        const X = eval_1.Eval(defs_1.caddr(callExpr));
-        const X1 = X === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(POLY1) : X;
-        return [POLY1, X1];
-      }
-      exports.normalizeEquation = normalizeEquation;
-      function Eval_roots(p1) {
-        return float_1.evalExactly(evalRoots, p1);
-      }
-      exports.Eval_roots = Eval_roots;
-      function evalRoots(POLY) {
-        const [POLY1, X1] = normalizeEquation(POLY);
-        if (!is_1.ispolyexpandedform(POLY1, X1)) {
-          run_1.stop("roots: 1st argument is not a polynomial in the variable " + X1);
-        }
-        return keepAssumedRoots(roots(POLY1, X1), X1, "roots");
-      }
-      function keepAssumedRoots(result, x, fn) {
-        const all = defs_1.istensor(result) ? result.tensor.elem : [result];
-        const kept = all.filter((r) => !assume_1.violatesAssumptions(r, x));
-        if (kept.length === all.length) {
-          return result;
-        }
-        if (kept.length === 0) {
-          run_1.stop(`${fn}: no solution satisfies the assumptions about ${x}`);
-        }
-        return kept.length === 1 ? kept[0] : scan_1.build_tensor(kept);
-      }
-      exports.keepAssumedRoots = keepAssumedRoots;
-      function hasImaginaryCoeff(k) {
-        return k.some((c) => is_1.iscomplexnumber(c));
-      }
-      function isSimpleRoot(k) {
-        if (k.length <= 2) {
-          return false;
-        }
-        if (is_1.isZeroAtomOrTensor(k[0])) {
-          return false;
-        }
-        return k.slice(1, k.length - 1).every((el) => is_1.isZeroAtomOrTensor(el));
-      }
-      function normalisedCoeff(poly, x) {
-        const miniStack = coeff_1.coeff(poly, x);
-        const divideBy = miniStack[miniStack.length - 1];
-        return miniStack.map((item, i) => i === miniStack.length - 1 ? defs_1.Constants.one : multiply_1.divide(item, divideBy));
-      }
-      function roots(POLY, X) {
-        if (defs_1.defs.recursionLevelNestedRadicalsRemoval > 1) {
-          return symbol_1.symbol(defs_1.NIL);
-        }
-        log.debug(`checking if ${POLY} is a case of simple roots`);
-        const k = normalisedCoeff(POLY, X);
-        const results = [];
-        if (isSimpleRoot(k)) {
-          log.debug(`yes, ${k[k.length - 1]} is a case of simple roots`);
-          const kn = k.length;
-          const lastCoeff = k[0];
-          const leadingCoeff = k.pop();
-          const simpleRoots = getSimpleRoots(kn, leadingCoeff, lastCoeff);
-          results.push(...simpleRoots);
-        } else {
-          const roots4 = roots2(POLY, X);
-          results.push(...roots4);
-        }
-        const n = results.length;
-        if (n === 0) {
-          run_1.stop("roots: the polynomial is not factorable, try nroots");
-        }
-        if (n === 1) {
-          return results[0];
-        }
-        misc_1.sort(results);
-        const values = results.map((r) => float_1.zzfloat(r));
-        if (results.some((r) => find_1.Find(r, symbol_1.symbol(defs_1.COS))) && values.every(defs_1.isdouble)) {
-          const value = new Map(results.map((r, i) => [r, values[i].d]));
-          results.sort((a, b) => value.get(a) - value.get(b));
-        }
-        const tensor = alloc_1.alloc_tensor(n);
-        tensor.tensor.ndim = 1;
-        tensor.tensor.dim[0] = n;
-        for (let i = 0; i < n; i++) {
-          tensor.tensor.elem[i] = results[i];
-        }
-        return tensor;
-      }
-      exports.roots = roots;
-      function rootsList(poly, x) {
-        const r = roots(poly, x);
-        return defs_1.istensor(r) ? r.tensor.elem : [r];
-      }
-      exports.rootsList = rootsList;
-      function getSimpleRoots(n, leadingCoeff, lastCoeff) {
-        log.debug("getSimpleRoots");
-        n = n - 1;
-        if (is_1.isnegativeterm(lastCoeff)) {
-          const root = multiply_1.divide(power_1.power(multiply_1.negate(lastCoeff), bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
-          const unity = (k) => power_1.power(defs_1.Constants.negOne, bignum_1.rational(2 * k, n));
-          const found = [];
-          for (let k = 0; k < (n % 2 === 0 ? n / 2 : n); k++) {
-            const r = multiply_1.multiply(root, unity(k));
-            found.push(r);
-            if (n % 2 === 0) {
-              found.push(multiply_1.negate(r));
-            }
-          }
-          return found;
-        }
-        const commonPart = multiply_1.divide(power_1.power(lastCoeff, bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
-        const results = [];
-        if (n % 2 === 0) {
-          for (let i = 1; i <= n; i += 2) {
-            const aSol = multiply_1.multiply(commonPart, power_1.power(defs_1.Constants.negOne, bignum_1.rational(i, n)));
-            results.push(aSol);
-            results.push(multiply_1.negate(aSol));
-          }
-          return results;
-        }
-        for (let i = 1; i <= n; i++) {
-          let sol = multiply_1.multiply(commonPart, power_1.power(defs_1.Constants.negOne, bignum_1.rational(i, n)));
-          if (i % 2 === 0) {
-            sol = multiply_1.negate(sol);
-          }
-          results.push(sol);
-        }
-        return results;
-      }
-      function roots2(POLY, X) {
-        const k = normalisedCoeff(POLY, X);
-        if (!hasImaginaryCoeff(k)) {
-          POLY = factorpoly_1.factorpoly(POLY, X);
-        }
-        if (defs_1.ismultiply(POLY)) {
-          const mapped = POLY.tail().map((p) => roots3(p, X));
-          return flatten(mapped);
-        }
-        return roots3(POLY, X);
-      }
-      function roots3(POLY, X) {
-        if (defs_1.ispower(POLY) && is_1.ispolyexpandedform(defs_1.cadr(POLY), X) && is_1.isposint(defs_1.caddr(POLY))) {
-          return solveFactor(normalisedCoeff(defs_1.cadr(POLY), X));
-        }
-        if (is_1.ispolyexpandedform(POLY, X)) {
-          return solveFactor(normalisedCoeff(POLY, X));
-        }
-        return [];
-      }
-      function solveFactor(k) {
-        return isSimpleRoot(k) ? getSimpleRoots(k.length, k[k.length - 1], k[0]) : mini_solve(k);
-      }
-      function mini_solve(coefficients) {
-        const n = coefficients.length;
-        if (n === 2) {
-          const A = coefficients.pop();
-          const B = coefficients.pop();
-          return _solveDegree1(A, B);
-        }
-        if (n === 3) {
-          const A = coefficients.pop();
-          const B = coefficients.pop();
-          const C = coefficients.pop();
-          return _solveDegree2(A, B, C);
-        }
-        if (n === 4) {
-          const A = coefficients.pop();
-          const B = coefficients.pop();
-          const C = coefficients.pop();
-          const D = coefficients.pop();
-          return _solveDegree3(A, B, C, D);
-        }
-        if (n === 5) {
-          const A = coefficients.pop();
-          const B = coefficients.pop();
-          const C = coefficients.pop();
-          const D = coefficients.pop();
-          const E = coefficients.pop();
-          return _solveDegree4(A, B, C, D, E);
-        }
-        return run_1.stop("roots: the polynomial is not factorable, try nroots");
-      }
-      function _solveDegree1(A, B) {
-        return [multiply_1.negate(multiply_1.divide(B, A))];
-      }
-      function _solveDegree2(A, B, C) {
-        const p6 = power_1.power(add_1.subtract(power_1.power(B, bignum_1.integer(2)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(4), A), C)), bignum_1.rational(1, 2));
-        const result1 = multiply_1.divide(add_1.subtract(p6, B), multiply_1.multiply(A, bignum_1.integer(2)));
-        const result2 = multiply_1.multiply(multiply_1.divide(multiply_1.negate(add_1.add(p6, B)), A), bignum_1.rational(1, 2));
-        return [result1, result2];
-      }
-      function trigonometricCubic(A, B, C, D) {
-        const [b, c, d] = [B, C, D].map((k) => multiply_1.divide(k, A));
-        if (![b, c, d].every((k) => assume_1.isReal(k) === true)) {
-          return void 0;
-        }
-        const p = add_1.subtract(c, multiply_1.divide(power_1.power(b, bignum_1.integer(2)), bignum_1.integer(3)));
-        const q = add_1.add_all([
-          multiply_1.multiply(bignum_1.rational(2, 27), power_1.power(b, bignum_1.integer(3))),
-          multiply_1.multiply(bignum_1.rational(-1, 3), multiply_1.multiply(b, c)),
-          d
-        ]);
-        const discriminant = add_1.add(multiply_1.multiply(bignum_1.integer(4), power_1.power(p, bignum_1.integer(3))), multiply_1.multiply(bignum_1.integer(27), power_1.power(q, bignum_1.integer(2))));
-        if (assume_1.isNegative(discriminant) !== true) {
-          return void 0;
-        }
-        const root = power_1.power(multiply_1.multiply(bignum_1.integer(-3), p), bignum_1.rational(1, 2));
-        const radius = multiply_1.multiply(bignum_1.rational(2, 3), root);
-        const cosine3theta = multiply_1.divide(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(-3), q), root), multiply_1.multiply(bignum_1.integer(2), power_1.power(p, bignum_1.integer(2))));
-        const theta = multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ARCCOS), cosine3theta)), bignum_1.integer(3));
-        const turn = multiply_1.multiply(bignum_1.rational(2, 3), defs_1.Constants.Pi());
-        return [add_1.add(theta, turn), add_1.subtract(theta, turn), theta].map((angle) => add_1.subtract(multiply_1.multiply(radius, cos_1.cosine(angle)), multiply_1.divide(b, bignum_1.integer(3))));
-      }
-      function _solveDegree3(A, B, C, D) {
-        const trigonometric = trigonometricCubic(A, B, C, D);
-        if (trigonometric !== void 0) {
-          return trigonometric;
-        }
-        const R_c3 = multiply_1.multiply(multiply_1.multiply(C, C), C);
-        const R_b2 = multiply_1.multiply(B, B);
-        const R_b3 = multiply_1.multiply(R_b2, B);
-        const R_m4_b3_d = multiply_1.multiply(multiply_1.multiply(R_b3, D), bignum_1.integer(-4));
-        const R_2_b3 = multiply_1.multiply(R_b3, bignum_1.integer(2));
-        const R_3_a = multiply_1.multiply(bignum_1.integer(3), A);
-        const R_a2_d = multiply_1.multiply(multiply_1.multiply(A, A), D);
-        const R_27_a2_d = multiply_1.multiply(R_a2_d, bignum_1.integer(27));
-        const R_m27_a2_d2 = multiply_1.multiply(multiply_1.multiply(R_a2_d, D), bignum_1.integer(-27));
-        const R_a_b_c = multiply_1.multiply(multiply_1.multiply(A, C), B);
-        const R_3_a_c = multiply_1.multiply(multiply_1.multiply(A, C), bignum_1.integer(3));
-        const R_m4_a_c3 = multiply_1.multiply(bignum_1.integer(-4), multiply_1.multiply(A, R_c3));
-        const R_m9_a_b_c = multiply_1.negate(multiply_1.multiply(R_a_b_c, bignum_1.integer(9)));
-        const R_18_a_b_c_d = multiply_1.multiply(multiply_1.multiply(R_a_b_c, D), bignum_1.integer(18));
-        const R_DELTA0 = add_1.subtract(R_b2, R_3_a_c);
-        const R_b2_c2 = multiply_1.multiply(R_b2, multiply_1.multiply(C, C));
-        const R_m_b_over_3a = multiply_1.divide(multiply_1.negate(B), R_3_a);
-        const R_4_DELTA03 = multiply_1.multiply(power_1.power(R_DELTA0, bignum_1.integer(3)), bignum_1.integer(4));
-        const R_DELTA0_toBeCheckedIfZero = abs_1.absValFloat(simplify_1.simplify(R_DELTA0));
-        const R_determinant = abs_1.absValFloat(simplify_1.simplify(add_1.add_all([R_18_a_b_c_d, R_m4_b3_d, R_b2_c2, R_m4_a_c3, R_m27_a2_d2])));
-        const R_DELTA1 = add_1.add_all([R_2_b3, R_m9_a_b_c, R_27_a2_d]);
-        const R_Q = simplify_1.simplify(power_1.power(add_1.subtract(power_1.power(R_DELTA1, bignum_1.integer(2)), R_4_DELTA03), bignum_1.rational(1, 2)));
-        log.debug(">>>>>>>>>>>>>>>> actually using cubic formula <<<<<<<<<<<<<<< ");
-        log.debug(`cubic: D0: ${R_DELTA0}`);
-        log.debug(`cubic: D0 as float: ${R_DELTA0_toBeCheckedIfZero}`);
-        log.debug(`cubic: DETERMINANT: ${R_determinant}`);
-        log.debug(`cubic: D1: ${R_DELTA1}`);
-        if (is_1.isZeroAtomOrTensor(R_determinant)) {
-          const data = {
-            R_DELTA0_toBeCheckedIfZero,
-            R_m_b_over_3a,
-            R_DELTA0,
-            R_b3,
-            R_a_b_c
-          };
-          return _solveDegree3ZeroRDeterminant(A, B, C, D, data);
-        }
-        let C_CHECKED_AS_NOT_ZERO = false;
-        let flipSignOFQSoCIsNotZero = false;
-        let R_C;
-        while (!C_CHECKED_AS_NOT_ZERO) {
-          const arg1 = flipSignOFQSoCIsNotZero ? multiply_1.negate(R_Q) : R_Q;
-          R_C = simplify_1.simplify(power_1.power(multiply_1.multiply(add_1.add(arg1, R_DELTA1), bignum_1.rational(1, 2)), bignum_1.rational(1, 3)));
-          const R_C_simplified_toCheckIfZero = abs_1.absValFloat(simplify_1.simplify(R_C));
-          log.debug(`cubic: C: ${R_C}`);
-          log.debug(`cubic: C as absval and float: ${R_C_simplified_toCheckIfZero}`);
-          if (is_1.isZeroAtomOrTensor(R_C_simplified_toCheckIfZero)) {
-            log.debug(" cubic: C IS ZERO flipping the sign");
-            flipSignOFQSoCIsNotZero = true;
-          } else {
-            C_CHECKED_AS_NOT_ZERO = true;
-          }
-        }
-        const R_6_a_C = multiply_1.multiply(multiply_1.multiply(R_C, R_3_a), bignum_1.integer(2));
-        const i_sqrt3 = multiply_1.multiply(defs_1.Constants.imaginaryunit, power_1.power(bignum_1.integer(3), bignum_1.rational(1, 2)));
-        const one_plus_i_sqrt3 = add_1.add(defs_1.Constants.one, i_sqrt3);
-        const one_minus_i_sqrt3 = add_1.subtract(defs_1.Constants.one, i_sqrt3);
-        const R_C_over_3a = multiply_1.divide(R_C, R_3_a);
-        const firstSolTerm1 = R_m_b_over_3a;
-        const firstSolTerm2 = multiply_1.negate(R_C_over_3a);
-        const firstSolTerm3 = multiply_1.negate(multiply_1.divide(R_DELTA0, multiply_1.multiply(R_C, R_3_a)));
-        const firstSolution = simplify_1.simplify(add_1.add_all([firstSolTerm1, firstSolTerm2, firstSolTerm3]));
-        const secondSolTerm1 = R_m_b_over_3a;
-        const secondSolTerm2 = multiply_1.divide(multiply_1.multiply(R_C_over_3a, one_plus_i_sqrt3), bignum_1.integer(2));
-        const secondSolTerm3 = multiply_1.divide(multiply_1.multiply(one_minus_i_sqrt3, R_DELTA0), R_6_a_C);
-        const secondSolution = simplify_1.simplify(add_1.add_all([secondSolTerm1, secondSolTerm2, secondSolTerm3]));
-        const thirdSolTerm1 = R_m_b_over_3a;
-        const thirdSolTerm2 = multiply_1.divide(multiply_1.multiply(R_C_over_3a, one_minus_i_sqrt3), bignum_1.integer(2));
-        const thirdSolTerm3 = multiply_1.divide(multiply_1.multiply(one_plus_i_sqrt3, R_DELTA0), R_6_a_C);
-        const thirdSolution = simplify_1.simplify(add_1.add_all([thirdSolTerm1, thirdSolTerm2, thirdSolTerm3]));
-        return [firstSolution, secondSolution, thirdSolution];
-      }
-      function _solveDegree3ZeroRDeterminant(A, B, C, D, common) {
-        const { R_DELTA0_toBeCheckedIfZero, R_m_b_over_3a, R_DELTA0, R_b3, R_a_b_c } = common;
-        if (is_1.isZeroAtomOrTensor(R_DELTA0_toBeCheckedIfZero)) {
-          log.debug(" cubic: DETERMINANT IS ZERO and delta0 is zero");
-          return [R_m_b_over_3a];
-        }
-        log.debug(" cubic: DETERMINANT IS ZERO and delta0 is not zero");
-        const rootSolution = multiply_1.divide(add_1.subtract(multiply_1.multiply(A, multiply_1.multiply(D, bignum_1.integer(9))), multiply_1.multiply(B, C)), multiply_1.multiply(R_DELTA0, bignum_1.integer(2)));
-        const numer_term1 = multiply_1.negate(R_b3);
-        const numer_term2 = multiply_1.negate(multiply_1.multiply(A, multiply_1.multiply(A, multiply_1.multiply(D, bignum_1.integer(9)))));
-        const numer_term3 = multiply_1.multiply(R_a_b_c, bignum_1.integer(4));
-        const secondSolution = multiply_1.divide(add_1.add_all([numer_term3, numer_term2, numer_term1]), multiply_1.multiply(A, R_DELTA0));
-        return [rootSolution, rootSolution, secondSolution];
-      }
-      function _solveDegree4(A, B, C, D, E) {
-        log.debug(">>>>>>>>>>>>>>>> actually using quartic formula <<<<<<<<<<<<<<< ");
-        if (is_1.isZeroAtomOrTensor(B) && is_1.isZeroAtomOrTensor(D) && !is_1.isZeroAtomOrTensor(C) && !is_1.isZeroAtomOrTensor(E)) {
-          return _solveDegree4Biquadratic(A, B, C, D, E);
-        }
-        if (!is_1.isZeroAtomOrTensor(B)) {
-          return _solveDegree4NonzeroB(A, B, C, D, E);
-        } else {
-          return _solveDegree4ZeroB(A, B, C, D, E);
-        }
-      }
-      function _solveDegree4Biquadratic(A, B, C, D, E) {
-        log.debug("biquadratic case");
-        const biquadraticSolutions = rootsList(add_1.add(multiply_1.multiply(A, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2))), add_1.add(multiply_1.multiply(C, symbol_1.symbol(defs_1.SECRETX)), E)), symbol_1.symbol(defs_1.SECRETX));
-        const results = [];
-        for (const sol of biquadraticSolutions) {
-          results.push(simplify_1.simplify(power_1.power(sol, bignum_1.rational(1, 2))));
-          results.push(simplify_1.simplify(multiply_1.negate(power_1.power(sol, bignum_1.rational(1, 2)))));
-        }
-        return results;
-      }
-      function _solveDegree4ZeroB(A, B, C, D, E) {
-        const R_p = C;
-        const R_q = D;
-        const R_r = E;
-        const coeff2 = multiply_1.multiply(bignum_1.rational(5, 2), R_p);
-        const coeff3 = add_1.subtract(multiply_1.multiply(bignum_1.integer(2), power_1.power(R_p, bignum_1.integer(2))), R_r);
-        const coeff4 = add_1.add(multiply_1.multiply(bignum_1.rational(-1, 2), multiply_1.multiply(R_p, R_r)), add_1.add(multiply_1.divide(power_1.power(R_p, bignum_1.integer(3)), bignum_1.integer(2)), multiply_1.multiply(bignum_1.rational(-1, 8), power_1.power(R_q, bignum_1.integer(2)))));
-        const arg1 = add_1.add(power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(3)), add_1.add(multiply_1.multiply(coeff2, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2))), add_1.add(multiply_1.multiply(coeff3, symbol_1.symbol(defs_1.SECRETX)), coeff4)));
-        log.debug(`resolventCubic: ${arg1}`);
-        const resolventCubicSolutions = rootsList(arg1, symbol_1.symbol(defs_1.SECRETX));
-        log.debug(`resolventCubicSolutions: ${resolventCubicSolutions}`);
-        let R_m = null;
-        for (const sol of resolventCubicSolutions) {
-          log.debug(`examining solution: ${sol}`);
-          const toBeCheckedIfZero = abs_1.absValFloat(add_1.add(multiply_1.multiply(sol, bignum_1.integer(2)), R_p));
-          log.debug(`abs value is: ${sol}`);
-          if (!is_1.isZeroAtomOrTensor(toBeCheckedIfZero)) {
-            R_m = sol;
-            break;
-          }
-        }
-        log.debug(`chosen solution: ${R_m}`);
-        const sqrtPPlus2M = simplify_1.simplify(power_1.power(add_1.add(multiply_1.multiply(R_m, bignum_1.integer(2)), R_p), bignum_1.rational(1, 2)));
-        const twoQOversqrtPPlus2M = simplify_1.simplify(multiply_1.divide(multiply_1.multiply(R_q, bignum_1.integer(2)), sqrtPPlus2M));
-        const threePPlus2M = add_1.add(multiply_1.multiply(R_p, bignum_1.integer(3)), multiply_1.multiply(R_m, bignum_1.integer(2)));
-        const sol1Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.add(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
-        const solution1 = multiply_1.divide(add_1.add(sqrtPPlus2M, sol1Arg), bignum_1.integer(2));
-        const sol2Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.add(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
-        const solution2 = multiply_1.divide(add_1.subtract(sqrtPPlus2M, sol2Arg), bignum_1.integer(2));
-        const sol3Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.subtract(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
-        const solution3 = multiply_1.divide(add_1.add(multiply_1.negate(sqrtPPlus2M), sol3Arg), bignum_1.integer(2));
-        const sol4Arg = simplify_1.simplify(power_1.power(multiply_1.negate(add_1.subtract(threePPlus2M, twoQOversqrtPPlus2M)), bignum_1.rational(1, 2)));
-        const solution4 = multiply_1.divide(add_1.subtract(multiply_1.negate(sqrtPPlus2M), sol4Arg), bignum_1.integer(2));
-        return [solution1, solution2, solution3, solution4];
-      }
-      function _solveDegree4NonzeroB(A, B, C, D, E) {
-        const R_p = multiply_1.divide(add_1.add(multiply_1.multiply(bignum_1.integer(8), multiply_1.multiply(C, A)), multiply_1.multiply(bignum_1.integer(-3), power_1.power(B, bignum_1.integer(2)))), multiply_1.multiply(bignum_1.integer(8), power_1.power(A, bignum_1.integer(2))));
-        const R_q = multiply_1.divide(add_1.add(power_1.power(B, bignum_1.integer(3)), add_1.add(multiply_1.multiply(bignum_1.integer(-4), multiply_1.multiply(A, multiply_1.multiply(B, C))), multiply_1.multiply(bignum_1.integer(8), multiply_1.multiply(D, power_1.power(A, bignum_1.integer(2)))))), multiply_1.multiply(bignum_1.integer(8), power_1.power(A, bignum_1.integer(3))));
-        const R_a3 = multiply_1.multiply(multiply_1.multiply(A, A), A);
-        const R_b2 = multiply_1.multiply(B, B);
-        const R_a2_d = multiply_1.multiply(multiply_1.multiply(A, A), D);
-        let R_r = multiply_1.divide(add_1.add(multiply_1.multiply(power_1.power(B, bignum_1.integer(4)), bignum_1.integer(-3)), add_1.add(multiply_1.multiply(bignum_1.integer(256), multiply_1.multiply(R_a3, E)), add_1.add(multiply_1.multiply(bignum_1.integer(-64), multiply_1.multiply(R_a2_d, B)), multiply_1.multiply(bignum_1.integer(16), multiply_1.multiply(R_b2, multiply_1.multiply(A, C)))))), multiply_1.multiply(bignum_1.integer(256), power_1.power(A, bignum_1.integer(4))));
-        const four_x_4 = power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(4));
-        const r_q_x_2 = multiply_1.multiply(R_p, power_1.power(symbol_1.symbol(defs_1.SECRETX), bignum_1.integer(2)));
-        const r_q_x = multiply_1.multiply(R_q, symbol_1.symbol(defs_1.SECRETX));
-        const simplified = simplify_1.simplify(add_1.add_all([four_x_4, r_q_x_2, r_q_x, R_r]));
-        const depressedSolutions = rootsList(simplified, symbol_1.symbol(defs_1.SECRETX));
-        log.debug(`p for depressed quartic: ${R_p}`);
-        log.debug(`q for depressed quartic: ${R_q}`);
-        log.debug(`r for depressed quartic: ${R_r}`);
-        log.debug(`4 * x^4: ${four_x_4}`);
-        log.debug(`R_p * x^2: ${r_q_x_2}`);
-        log.debug(`R_q * x: ${r_q_x}`);
-        log.debug(`R_r: ${R_r}`);
-        log.debug(`solving depressed quartic: ${simplified}`);
-        log.debug(`depressedSolutions: ${depressedSolutions}`);
-        return depressedSolutions.map((sol) => {
-          const result = simplify_1.simplify(add_1.subtract(sol, multiply_1.divide(B, multiply_1.multiply(bignum_1.integer(4), A))));
-          log.debug(`solution from depressed: ${result}`);
-          return result;
-        });
       }
     }
   });

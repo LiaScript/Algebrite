@@ -208,4 +208,33 @@ run_test([
 
   'float(defint(1/(1+x^4),x,0,inf))',
   '1.110721...',
+
+  // irreducible cubic denominators: one real root (Cardano) or three
+  // (casus irreducibilis); checked by differentiating back
+  'chk(1/(x^3+x+1))',
+  '1',
+
+  'chk(x/(x^3-x-1))',
+  '1',
+
+  'chk((3*x^2-x+5)/(x^3-2*x+7))',
+  '1',
+
+  'chk(1/(x^3-3*x+1))',
+  '1',
+
+  'chk((x^2+1)/(2*x^3+x+1))',
+  '1',
+
+  // a multiple of D'/D needs no root
+  'integral((6*x^2+2)/(x^3+x+1))',
+  '2*log(abs(x^3+x+1))',
+
+  // mpmath: quad(1/(x^3+x+1), [0,1]) = 0.6303193224...
+  'float(defint(1/(x^3+x+1),x,0,1))',
+  '0.630319...',
+
+  // mpmath: quad(1/(x^3-3*x+1), [0.5,1]) = -0.6894278721...
+  'float(defint(1/(x^3-3*x+1),x,1/2,1))',
+  '-0.689428...',
 ]);

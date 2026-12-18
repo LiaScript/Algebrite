@@ -43,6 +43,7 @@ import {
   isminusone,
   isminusoneovertwo,
   isoneovertwo,
+  ispolyexpandedform,
   ispolyfactoredorexpandedform,
 } from './is';
 import { makeList } from './list';
@@ -54,7 +55,13 @@ import { scan_meta } from './scan';
 import { simplify } from './simplify';
 import { transform } from './transform';
 import { mapQuantity } from './quantity';
-import { heuristicIntegral, realRootLogs, realTrigReciprocal } from './integral_heuristic';
+import {
+  cubicDenominator,
+  heuristicIntegral,
+  isFinalForm,
+  realRootLogs,
+  realTrigReciprocal,
+} from './integral_heuristic';
 
 /*
  Table of integrals
@@ -483,7 +490,12 @@ function evalIntegral(p1: U) {
     if (n >= 0) {
       for (let i = 0; i < n; i++) {
         // with log already in the integrand it isn't real for u < 0 anyway
-        const G = withoutConstant(integral(temp, X));
+        const I = integral(temp, X);
+        if (isFinalForm(I)) {
+          temp = I; // real logs already, rewriting would expand it
+          continue;
+        }
+        const G = withoutConstant(I);
         temp = Find(temp, symbol(LOG)) ? G : realRootLogs(realLogs(G, X), X);
       }
     } else {
@@ -580,6 +592,12 @@ export function integral(F: U, X: U, depth = 0): U {
     return real;
   }
 
+  // (x^2+1)/(x^3+x+1) as a whole: term by term repeats the Cardano root
+  const cubic = isadd(F) && !ispolyexpandedform(F, X) ? cubicDenominator(F, X) : undefined;
+  if (cubic !== undefined) {
+    return cubic;
+  }
+
   let integ: U;
   if (isadd(F)) {
     try {
@@ -608,6 +626,9 @@ export function integral(F: U, X: U, depth = 0): U {
     const H = heuristicIntegral(F, X, depth);
     if (H === undefined) {
       stop('integral: sorry, could not find a solution');
+    }
+    if (isFinalForm(H)) {
+      return H;
     }
     integ = H;
   }

@@ -40,7 +40,9 @@ import { zzfloat } from './float';
 import { gcd } from './gcd';
 import { integral } from './integral';
 import { equal } from './misc';
-import { isNegative, isPositive, isReal } from './assume';
+import { constantSign, isNegative, isPositive, isReal } from './assume';
+import { factor } from './factor';
+import { rootsList } from './roots';
 import {
   equalq,
   iseveninteger,
@@ -75,6 +77,19 @@ import { subst } from './subst';
 
 const MAX_DEPTH = 5;
 
+// Results that are kept as they are: expanding the products of a Cardano
+// root makes them six times longer (cubicDenominator).
+const finalForms = new WeakSet<U>();
+
+function finished(p: U): U {
+  finalForms.add(p);
+  return p;
+}
+
+export function isFinalForm(p: U): boolean {
+  return finalForms.has(p);
+}
+
 export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
   if (depth > MAX_DEPTH) {
     return undefined;
@@ -89,6 +104,7 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     specialIntegral(G, X) ||
     sqrtTan(G, X) ||
     quarticReciprocal(G, X) ||
+    cubicDenominator(G, X) ||
     hyperbolicToExp(G, X, depth) ||
     tanSquared(G, X, depth) ||
     bySubstitution(G, X, depth) ||
@@ -96,7 +112,10 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     tanSubstitution(G, X, depth) ||
     weierstrass(G, X, depth) ||
     byParts(G, X, depth);
-  return r === undefined ? undefined : multiply(c, r);
+  if (r === undefined) {
+    return undefined;
+  }
+  return isFinalForm(r) ? finished(noexpand(multiply, c, r)) : multiply(c, r);
 }
 
 function tryIntegral(F: U, X: U, depth: number): U | undefined {
@@ -251,6 +270,195 @@ function quarticReciprocal(F: U, X: U): U | undefined {
       k[4]
     )
   );
+}
+
+// P/Q with Q an irreducible cubic over the rationals and deg P < 3. With r
+// a real root, Q = lc*(x-r)*S(x) and P/Q = (A/(x-r) + (B*x+C)/S)/lc, which
+// gives a log and the log and arctan of the quadratic S; three real roots
+// (casus irreducibilis, trig form from roots) give three logs. A = P(r)/Q'(r)
+// and B, C are reduced modulo Q(r) to degree 2 in r before the root, a
+// Cardano radical with real cube roots, is put in.
+export function cubicDenominator(F: U, X: U): U | undefined {
+  const [N, D] = [numerator(F), denominator(F)];
+  if (!Find(D, X) || !ispolyexpandedform(D, X) || (Find(N, X) && !ispolyexpandedform(N, X))) {
+    return undefined;
+  }
+  const q = coeff(D, X);
+  const p = coeff(N, X);
+  if (q.length !== 4 || p.length > 3 || !q.every(isrational)) {
+    return undefined;
+  }
+  // a reducible cubic has a rational root, partial fractions do that one
+  const fs = factorsOf(factor(D, X)).filter((f) => Find(f, X));
+  if (fs.length !== 1 || ispower(fs[0])) {
+    return undefined;
+  }
+  const lc = q[3];
+  const m = q.map((c) => divide(c, lc)); // monic: r^3 = -(m0 + m1*r + m2*r^2)
+  const [c0, b, a] = m;
+  while (p.length < 3) {
+    p.push(Constants.zero);
+  }
+  // the part k*D'/D is k*log(abs(D)), the root is needed for the rest only
+  const k = divide(p[2], multiply(integer(3), lc));
+  const logD = multiply(k, makeList(symbol(LOG), makeList(symbol(ABS), D)));
+  [p[0], p[1], p[2]] = [
+    subtract(p[0], multiply(k, q[1])),
+    subtract(p[1], multiply(k, multiply(integer(2), q[2]))),
+    Constants.zero,
+  ];
+  if (isZeroAtomOrTensor(p[0]) && isZeroAtomOrTensor(p[1])) {
+    return Eval(logD);
+  }
+  const A = mulMod(p, invMod([b, multiply(integer(2), a), integer(3)], m), m);
+  const s1 = [a, Constants.one]; // S = x^2 + s1(r)*x + s0(r)
+  const B = [subtract(p[2], A[0]), negate(A[1]), negate(A[2])];
+  const C = addPoly(
+    subPoly([p[1]], mulMod(A, s1, m)),
+    mulMod(B, [Constants.zero, Constants.one], m)
+  );
+
+  // depressed t^3 + P*t + Q with x = t - a/3, discriminant (Q/2)^2 + (P/3)^3
+  const third = divide(a, integer(3));
+  const P = subtract(b, multiply(a, third));
+  const Q = add(subtract(multiply(integer(2), power(third, integer(3))), multiply(b, third)), c0);
+  const disc = add(
+    power(divide(Q, integer(2)), integer(2)),
+    power(divide(P, integer(3)), integer(3))
+  );
+  const logAt = (r: U) =>
+    multiply(evalAt(A, r), makeList(symbol(LOG), makeList(symbol(ABS), subtract(X, r))));
+  if (isnegativenumber(disc)) {
+    const rs = rootsList(D, X);
+    if (rs.length !== 3 || !rs.every((r) => isdouble(zzfloat(r)))) {
+      return undefined;
+    }
+    return Eval(
+      add(
+        logD,
+        divide(
+          rs.map(logAt).reduce((s, t) => add(s, t)),
+          lc
+        )
+      )
+    );
+  }
+  const cbrt = (w: U) => {
+    const s = constantSign(w);
+    return s === undefined ? undefined : multiply(integer(s), power(abs(w), rational(1, 3)));
+  };
+  const half = negate(divide(Q, integer(2)));
+  const root = power(disc, rational(1, 2));
+  const [u, v] = [cbrt(add(half, root)), cbrt(subtract(half, root))];
+  if (u === undefined || v === undefined) {
+    return undefined;
+  }
+  const root3 = subtract(add(u, v), third);
+  // built with a symbol, the root goes in last without expanding its powers
+  const r = usr_symbol('cubic_root');
+  // S has complex roots: its discriminant 4*s0 - s1^2 = 3r^2 + 2ar + 4b - a^2 > 0
+  const sqrtD = power(
+    evalAt(
+      [subtract(multiply(integer(4), b), multiply(a, a)), multiply(integer(2), a), integer(3)],
+      r
+    ),
+    rational(1, 2)
+  );
+  const h = subPoly(
+    C,
+    mulMod(B, s1, m).map((t) => divide(t, integer(2)))
+  );
+  const S = add(
+    add(power(X, integer(2)), multiply(evalAt(s1, r), X)),
+    evalAt([b, a, Constants.one], r)
+  );
+  const atan = makeList(symbol(ARCTAN), divide(add(multiply(integer(2), X), evalAt(s1, r)), sqrtD));
+  const result = noexpand(() =>
+    add(
+      logD,
+      divide(
+        add(
+          add(logAt(r), multiply(divide(evalAt(B, r), integer(2)), makeList(symbol(LOG), S))),
+          divide(multiply(multiply(integer(2), evalAt(h, r)), atan), sqrtD)
+        ),
+        lc
+      )
+    )
+  );
+  return finished(noexpand(Eval, subst(result, r, root3)));
+}
+
+// polynomials in r as coefficient arrays, lowest first, modulo a monic cubic
+function addPoly(u: U[], v: U[]): U[] {
+  return Array.from({ length: Math.max(u.length, v.length) }, (_, i) =>
+    add(u[i] || Constants.zero, v[i] || Constants.zero)
+  );
+}
+
+function subPoly(u: U[], v: U[]): U[] {
+  return addPoly(u, v.map(negate));
+}
+
+function reduceMod(u: U[], m: U[]): U[] {
+  const w = u.slice();
+  for (let d = w.length - 1; d >= 3; d--) {
+    for (let i = 0; i < 3; i++) {
+      w[d - 3 + i] = subtract(w[d - 3 + i], multiply(w[d], m[i]));
+    }
+  }
+  while (w.length < 3) {
+    w.push(Constants.zero);
+  }
+  return w.slice(0, 3);
+}
+
+function mulMod(u: U[], v: U[], m: U[]): U[] {
+  const w: U[] = Array.from({ length: u.length + v.length - 1 }, () => Constants.zero);
+  u.forEach((x, i) => v.forEach((y, j) => (w[i + j] = add(w[i + j], multiply(x, y)))));
+  return reduceMod(w, m);
+}
+
+function degreeOf(u: U[]): number {
+  let d = u.length - 1;
+  while (d >= 0 && isZeroAtomOrTensor(u[d])) {
+    d--;
+  }
+  return d;
+}
+
+// [quotient, remainder] of u by v
+function divmodPoly(u: U[], v: U[]): [U[], U[]] {
+  const dv = degreeOf(v);
+  const rem = u.slice();
+  const quot: U[] = [Constants.zero];
+  for (let d = degreeOf(rem); d >= dv; d = degreeOf(rem)) {
+    const t = divide(rem[d], v[dv]);
+    quot[d - dv] = t;
+    for (let i = 0; i <= dv; i++) {
+      rem[d - dv + i] = subtract(rem[d - dv + i], multiply(t, v[i]));
+    }
+  }
+  return [Array.from(quot, (t) => t || Constants.zero), rem];
+}
+
+// the inverse of g modulo the irreducible monic cubic m, by Euclid
+function invMod(g: U[], m: U[]): U[] {
+  let [r0, r1] = [[...m.slice(0, 3), Constants.one], g];
+  let [s0, s1]: U[][] = [[Constants.zero], [Constants.one]];
+  while (degreeOf(r1) > 0) {
+    const [quot, rem] = divmodPoly(r0, r1);
+    [r0, r1] = [r1, rem];
+    [s0, s1] = [s1, subPoly(s0, mulMod(quot, s1, m))];
+  }
+  // r1 is the nonzero constant gcd
+  return reduceMod(
+    s1.map((t) => divide(t, r1[0])),
+    m
+  );
+}
+
+function evalAt(u: U[], r: U): U {
+  return Eval(u.reduce((s, t, i) => add(s, multiply(t, power(r, integer(i)))), Constants.zero));
 }
 
 // exp together with sinh or cosh: the hyperbolic functions in exp form
