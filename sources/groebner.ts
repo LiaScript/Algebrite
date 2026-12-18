@@ -12,7 +12,9 @@ import {
 import bigInt from 'big-integer';
 import { check_esc_flag, stop } from '../runtime/run';
 import { collectUserSymbols, get_printname, symbol } from '../runtime/symbol';
+import { withDecimals } from './decimals';
 import { Eval } from './eval';
+import { evalExactly } from './float';
 import { evalFree } from './at';
 import {
   divides,
@@ -48,7 +50,8 @@ without common factor and a positive leading coefficient.
 */
 export function Eval_groebner(p1: U) {
   // without a list the variables are the symbols without a value
-  return caddr(p1) === symbol(NIL) ? evalGroebner(p1) : evalFree(p1, evalGroebner);
+  const basis = (p: U) => evalExactly(withDecimals(evalGroebner), p);
+  return caddr(p1) === symbol(NIL) ? basis(p1) : evalFree(p1, basis);
 }
 
 function evalGroebner(p1: U): U {

@@ -1066,6 +1066,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_decimals",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/decimals.ts",
+)
+
+nodejs_test(
     name = "test_defint",
     data = [
         ":tsc",

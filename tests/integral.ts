@@ -776,7 +776,7 @@ run_test([
   'log(abs(x))',
 
   'integral(1.5*x,x)',
-  '0.75*x^2.0',
+  '0.75*x^2',
 
   // x^3.5/3.5
   'integral(x^2.5,x)',

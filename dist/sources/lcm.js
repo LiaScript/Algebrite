@@ -7,6 +7,7 @@ const guess_1 = require("./guess");
 const is_1 = require("./is");
 const misc_1 = require("./misc");
 const quotient_1 = require("./quotient");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const gcd_1 = require("./gcd");
 const multiply_1 = require("./multiply");
@@ -15,7 +16,7 @@ function Eval_lcm(p1) {
     p1 = defs_1.cdr(p1);
     let result = eval_1.Eval(defs_1.car(p1));
     if (defs_1.iscons(p1)) {
-        result = p1.tail().reduce((a, b) => lcm(a, eval_1.Eval(b)), result);
+        result = p1.tail().reduce((a, b) => decimals_1.withFractions(lcm, a, eval_1.Eval(b)), result);
     }
     return result;
 }

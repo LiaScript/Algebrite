@@ -6,7 +6,9 @@ const run_1 = require("../runtime/run");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const bignum_1 = require("./bignum");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
+const float_1 = require("./float");
 const factorpoly_1 = require("./factorpoly");
 const guess_1 = require("./guess");
 const is_1 = require("./is");
@@ -16,6 +18,14 @@ const pollard_1 = require("./pollard");
 // factor a polynomial or integer
 function Eval_factor(p1) {
     const top = eval_1.Eval(defs_1.cadr(p1));
+    if (defs_1.isNumericAtom(top) || !(defs_1.defs.evaluatingAsFloats || decimals_1.hasDouble(top))) {
+        return factorIn(p1, top);
+    }
+    // decimal numbers: the product of the factors must not be expanded again
+    return defs_1.noexpand(float_1.zzfloat, defs_1.noFloats(factorIn, p1, decimals_1.decimalsToFractions(top)));
+}
+exports.Eval_factor = Eval_factor;
+function factorIn(p1, top) {
     const p2 = eval_1.Eval(defs_1.caddr(p1));
     let variable = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(top) : p2;
     if (p2 === symbol_1.symbol(defs_1.NIL) && !find_1.Find(top, variable)) {
@@ -37,7 +47,6 @@ function Eval_factor(p1) {
     }
     return temp;
 }
-exports.Eval_factor = Eval_factor;
 // The factors of a product once more: one without the main variable X is
 // factored in its own first symbol, one with X loses what Kronecker's
 // substitution still finds in it (the z in 2*w*z+3*x*z^2). Factoring every

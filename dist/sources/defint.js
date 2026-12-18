@@ -9,6 +9,7 @@ const add_1 = require("./add");
 const assume_1 = require("./assume");
 const at_1 = require("./at");
 const derivative_1 = require("./derivative");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const imag_1 = require("./imag");
@@ -62,7 +63,7 @@ function evalDefint(p1) {
     // inside its own, also after x=2; defint(x^2,x,0,x) is 8/3 then.
     const free = (rs) => at_1.boundToValue(rs.map((r) => r[0]));
     const bounds = ranges.map(([, a, b], i) => symbol_1.withFreeVariables(free(ranges.slice(i + 1)), () => [eval_1.Eval(a), eval_1.Eval(b)]));
-    return symbol_1.withFreeVariables(free(ranges), () => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), eval_1.Eval(defs_1.cadr(p1))));
+    return symbol_1.withFreeVariables(free(ranges), () => decimals_1.withFractions((G) => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), G), eval_1.Eval(defs_1.cadr(p1))));
 }
 // the integral of F from A to B with respect to X
 function definite(F, X, A, B) {

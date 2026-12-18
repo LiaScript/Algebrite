@@ -17,6 +17,7 @@ import {
   noFloats,
   iscons,
   isdouble,
+  ispower,
   isrational,
   istensor,
   MULTIPLY,
@@ -31,6 +32,7 @@ import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { bigFloat, MAX_DIGITS } from './bigfloat';
 import { bignum_float, double, nativeInt } from './bignum';
+import { decimalsToFractions, fractionsToDecimals, hasDouble } from './decimals';
 import { Eval } from './eval';
 import { isfloating } from './is';
 import { makeList } from './list';
@@ -78,16 +80,21 @@ function checkFloatHasWorkedOutCompletely(nodeToCheck) {
 
 // Runs an exact algorithm (roots, integral tables, ...) with float evaluation
 // off and converts its result afterwards when it was asked for inside
-// float(): those algorithms cannot match or factor float coefficients.
+// float(): those algorithms cannot match or factor float coefficients. Decimal
+// numbers in the call are taken as fractions, see decimals.ts.
 export function evalExactly(f: (p1: U) => U, p1: U): U {
-  const asFloats = defs.evaluatingAsFloats;
-  const result = noFloats(f, p1);
+  const decimal = hasDouble(p1);
+  const asFloats = defs.evaluatingAsFloats || decimal;
+  const result = noFloats(f, asFloats ? decimalsToFractions(p1) : p1);
   // an unevaluated call comes back as it is, also inside the result
   // (a*defint(...)): converting it would evaluate it again, without end
   const unevaluated = (p: U): boolean =>
     iscons(p) && (car(p) === car(p1) || p.tail().some(unevaluated));
-  if (!asFloats || unevaluated(result)) {
+  if (!asFloats) {
     return result;
+  }
+  if (unevaluated(result)) {
+    return decimal ? fractionsToDecimals(result) : result;
   }
   return zzfloat(result);
 }
@@ -116,6 +123,10 @@ function yyfloat_(p1: U): U {
       // without a value the exact call: floats in it help nobody
       const value = numericDefint(p1);
       return value === undefined ? p1 : double(value);
+    }
+    // exp(x) keeps its e, Eval takes the value of exp(2.0)
+    if (ispower(p1) && cadr(p1) === symbol(E)) {
+      return makeList(symbol(POWER), symbol(E), yyfloat_(caddr(p1)));
     }
     return bigTrig(p1) ?? makeList(...p1.map(yyfloat_));
   }

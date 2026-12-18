@@ -12,6 +12,7 @@ const coeff_1 = require("./coeff");
 const det_1 = require("./det");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
+const float_1 = require("./float");
 const imag_1 = require("./imag");
 const integral_1 = require("./integral");
 const assume_1 = require("./assume");
@@ -34,7 +35,7 @@ function Eval_dsolve(p1) {
     const Y = defs_1.caddr(p1);
     const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
     const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
-    return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => evalDsolve(p1)));
+    return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => float_1.evalExactly(evalDsolve, p1)));
 }
 exports.Eval_dsolve = Eval_dsolve;
 function evalDsolve(p1) {
@@ -557,9 +558,6 @@ function system(odes, Ys, conds) {
     const t = defs_1.cadr(Ys[0]);
     if (odes.length !== n || !Ys.every((F) => defs_1.cadr(F) === t)) {
         run_1.stop('dsolve: a system takes as many equations as functions like x(t), y(t) of one variable');
-    }
-    if (odes.some(is_1.isfloating)) {
-        run_1.stop('dsolve: a system needs exact coefficients, 1/2 instead of 0.5'); // invlaplace factors
     }
     const s = symbol_1.usr_symbol('$s');
     const ys = Ys.map((_, j) => symbol_1.usr_symbol('$y' + (j + 1)));

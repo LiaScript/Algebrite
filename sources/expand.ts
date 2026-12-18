@@ -21,6 +21,7 @@ import { evalAtValue } from './at';
 import { integer, nativeInt } from './bignum';
 import { degree } from './degree';
 import { denominator } from './denominator';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { factorpoly } from './factorpoly';
 import { factors } from './factors';
@@ -53,7 +54,7 @@ function evalExpand(p1: U): U {
   const F = Eval(cadr(p1));
   const p2 = Eval(caddr(p1));
   const X = p2 === symbol(NIL) ? guess(F) : p2;
-  return expand(F, X);
+  return withFractions((p) => expand(p, X), F);
 }
 
 // apart(f, x) / partfrac(f, x): the same decomposition, but repeated factors
@@ -67,7 +68,7 @@ function evalApart(p1: U): U {
   const F = Eval(cadr(p1));
   const p2 = Eval(caddr(p1));
   const X = p2 === symbol(NIL) ? guess(F) : p2;
-  return apart(F, X);
+  return withFractions((p) => apart(p, X), F);
 }
 
 export function apart(F: U, X: U): U {

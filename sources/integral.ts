@@ -4,6 +4,7 @@ import {
   cadr,
   car,
   cdr,
+  Cons,
   Constants,
   DERIVATIVE,
   E,
@@ -35,6 +36,7 @@ import { isPositive, isReal } from './assume';
 import { logarithm } from './log';
 import { double, nativeInt } from './bignum';
 import { derivative } from './derivative';
+import { hasDouble } from './decimals';
 import { Eval } from './eval';
 import { evalExactly } from './float';
 import { guess } from './guess';
@@ -452,8 +454,12 @@ function evalIntegral(p1: U) {
   let n = 0;
 
   // evaluate 1st arg to get function F
+  let F = Eval(cadr(p1));
+  if (hasDouble(F)) {
+    // out of a variable, a=0.5
+    return evalExactly(evalIntegral, makeList(car(p1), F, ...(p1 as Cons).tail().slice(1)));
+  }
   p1 = cdr(p1);
-  let F = Eval(car(p1));
 
   // evaluate 2nd arg and then...
   // example    result of 2nd arg  what to do

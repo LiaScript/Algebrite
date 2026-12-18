@@ -18,6 +18,7 @@ import { isPositive } from './assume';
 import { integer, rational } from './bignum';
 import { conjugate } from './conj';
 import { det } from './det';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { factorial } from './factorial';
 import { zzfloat } from './float';
@@ -103,7 +104,10 @@ export function Eval_laplacian(p1: U) {
 // swapped for a zero pivot: the arithmetic is exact.
 export function Eval_lu(p1: U) {
   checkArgCount(p1, 1);
-  const A = squareArg(p1, 'lu');
+  return withFractions(lu, squareArg(p1, 'lu'));
+}
+
+function lu(A: Tensor): U {
   const n = A.dim[0];
   const Um = rowsOf(A);
   const L = identity(n);
@@ -133,7 +137,10 @@ export function Eval_lu(p1: U) {
 // R = transpose(Q)*A is upper triangular
 export function Eval_qr(p1: U) {
   checkArgCount(p1, 1);
-  const A = squareArg(p1, 'qr');
+  return withFractions(qr, squareArg(p1, 'qr'));
+}
+
+function qr(A: Tensor): U {
   const n = A.dim[0];
   const rows = rowsOf(A);
   const column = (j: number) => rows.map((r) => r[j]);
@@ -160,7 +167,10 @@ export function Eval_qr(p1: U) {
 // positive definite A
 export function Eval_cholesky(p1: U) {
   checkArgCount(p1, 1);
-  const A = squareArg(p1, 'cholesky');
+  return withFractions(cholesky, squareArg(p1, 'cholesky'));
+}
+
+function cholesky(A: Tensor): U {
   const n = A.dim[0];
   const a = rowsOf(A);
   const L = identity(n).map((r) => r.map(() => Constants.zero as U));

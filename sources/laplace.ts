@@ -28,6 +28,7 @@ import { add, subtract } from './add';
 import { evalTransform } from './at';
 import { integer, nativeInt, rational } from './bignum';
 import { derivative } from './derivative';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { apart } from './expand';
 import { factorial } from './factorial';
@@ -44,12 +45,14 @@ import { cmp_values } from './test';
 
 export function Eval_laplace(p1: U) {
   checkArgCount(p1, 1, 3);
-  return evalTransform(p1, symbol(SYMBOL_T), symbol(SYMBOL_S), laplace);
+  return evalTransform(p1, symbol(SYMBOL_T), symbol(SYMBOL_S), (...args) => withFractions(laplace, ...args));
 }
 
 export function Eval_invlaplace(p1: U) {
   checkArgCount(p1, 1, 3);
-  return evalTransform(p1, symbol(SYMBOL_S), symbol(SYMBOL_T), invlaplace);
+  return evalTransform(p1, symbol(SYMBOL_S), symbol(SYMBOL_T), (...args) =>
+    withFractions(invlaplace, ...args)
+  );
 }
 
 const call = (name: string, ...xs: U[]): U => Eval(makeList(symbol(name), ...xs));

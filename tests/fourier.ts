@@ -821,7 +821,7 @@ run_test([
   '[0.0,-1.0]',
 
   'float(fourier(exp(-abs(x)),x,w))',
-  '2.0/(1.0+w^2.0)',
+  '2.0/(1.0+w^2)',
 
   // x does not occur: a constant in t
   'fouriercoeff(x,t,1)',

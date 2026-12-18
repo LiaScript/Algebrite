@@ -8,7 +8,9 @@ const defs_1 = require("../runtime/defs");
 const big_integer_1 = __importDefault(require("big-integer"));
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
+const float_1 = require("./float");
 const at_1 = require("./at");
 const mpoly_1 = require("./mpoly");
 const roots_1 = require("./roots");
@@ -33,7 +35,8 @@ without common factor and a positive leading coefficient.
 */
 function Eval_groebner(p1) {
     // without a list the variables are the symbols without a value
-    return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? evalGroebner(p1) : at_1.evalFree(p1, evalGroebner);
+    const basis = (p) => float_1.evalExactly(decimals_1.withDecimals(evalGroebner), p);
+    return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? basis(p1) : at_1.evalFree(p1, basis);
 }
 exports.Eval_groebner = Eval_groebner;
 function evalGroebner(p1) {

@@ -698,9 +698,9 @@ run_test([
   'dsolve([d(x(t),t,2)=y(t),d(y(t),t)=-x(t)],[x(t),y(t)])',
   'Stop: dsolve: only first-order linear systems with constant coefficients are supported',
 
-  // invlaplace can't factor with floats
+  // decimal coefficients; x' = 0.5*(-C1*sin(0.5*t)+C2*cos(0.5*t)) = 0.5*y
   'dsolve([d(x(t),t)=0.5*y(t),d(y(t),t)=-0.5*x(t)],[x(t),y(t)])',
-  'Stop: dsolve: a system needs exact coefficients, 1/2 instead of 0.5',
+  '[1.0*C1*cos(0.5*t)+1.0*C2*sin(0.5*t),-C1*sin(0.5*t)+1.0*C2*cos(0.5*t)]',
 
   'dsolve([d(x(t),t)=1/2*y(t),d(y(t),t)=-1/2*x(t)],[x(t),y(t)],x(0)=1,y(0)=0)',
   '[cos(1/2*t),-sin(1/2*t)]',

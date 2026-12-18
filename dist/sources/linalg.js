@@ -11,6 +11,7 @@ const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const conj_1 = require("./conj");
 const det_1 = require("./det");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const factorial_1 = require("./factorial");
 const float_1 = require("./float");
@@ -85,7 +86,10 @@ exports.Eval_laplacian = Eval_laplacian;
 // swapped for a zero pivot: the arithmetic is exact.
 function Eval_lu(p1) {
     misc_1.checkArgCount(p1, 1);
-    const A = squareArg(p1, 'lu');
+    return decimals_1.withFractions(lu, squareArg(p1, 'lu'));
+}
+exports.Eval_lu = Eval_lu;
+function lu(A) {
     const n = A.dim[0];
     const Um = rowsOf(A);
     const L = identity(n);
@@ -110,12 +114,14 @@ function Eval_lu(p1) {
     }
     return stack([rref_1.matrix(L), rref_1.matrix(Um), rref_1.matrix(P)]);
 }
-exports.Eval_lu = Eval_lu;
 // qr(A) = [Q, R] by Gram-Schmidt on the columns: Q has orthonormal columns,
 // R = transpose(Q)*A is upper triangular
 function Eval_qr(p1) {
     misc_1.checkArgCount(p1, 1);
-    const A = squareArg(p1, 'qr');
+    return decimals_1.withFractions(qr, squareArg(p1, 'qr'));
+}
+exports.Eval_qr = Eval_qr;
+function qr(A) {
     const n = A.dim[0];
     const rows = rowsOf(A);
     const column = (j) => rows.map((r) => r[j]);
@@ -137,12 +143,14 @@ function Eval_qr(p1) {
     const R = rref_1.matrix(Q.map((q) => rows[0].map((_, j) => simplify_1.simplify(dot(q, column(j))))));
     return stack([Qm, R]);
 }
-exports.Eval_qr = Eval_qr;
 // cholesky(A) = L, lower triangular with L*transpose(L) = A, for a symmetric
 // positive definite A
 function Eval_cholesky(p1) {
     misc_1.checkArgCount(p1, 1);
-    const A = squareArg(p1, 'cholesky');
+    return decimals_1.withFractions(cholesky, squareArg(p1, 'cholesky'));
+}
+exports.Eval_cholesky = Eval_cholesky;
+function cholesky(A) {
     const n = A.dim[0];
     const a = rowsOf(A);
     const L = identity(n).map((r) => r.map(() => defs_1.Constants.zero));
@@ -167,7 +175,6 @@ function Eval_cholesky(p1) {
     }
     return rref_1.matrix(L);
 }
-exports.Eval_cholesky = Eval_cholesky;
 // exp(A): the finite series for a nilpotent A. Otherwise each vector v of a
 // generalized eigenspace ker (A-l*I)^k has exp(A)*v = exp(l)*sum_{j<k}
 // (A-l*I)^j*v/j!; with a basis P of such vectors exp(A) = Q*inv(P). k = 1

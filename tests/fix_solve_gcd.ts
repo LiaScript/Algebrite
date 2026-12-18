@@ -363,7 +363,7 @@ run_test([
   'x+y',
 
   'gcd(1.5*x+1.5*y,x+y)',
-  'Stop: floating point numbers in polynomial',
+  '0.5*x+0.5*y',
 
   // factored arguments keep their factors
   'gcd((x+y)^2,x^2-y^2)',

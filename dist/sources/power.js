@@ -46,6 +46,13 @@ function yypower(base, exponent) {
     if (DEBUG_POWER) {
         defs_1.breakpoint;
     }
+    // x^2 stays x^2 among decimal numbers, x^2.0 is no polynomial
+    if (defs_1.isdouble(exponent) &&
+        Number.isSafeInteger(exponent.d) &&
+        !defs_1.isNumericAtom(base) &&
+        base !== symbol_1.symbol(defs_1.E)) {
+        exponent = bignum_1.integer(exponent.d);
+    }
     const inputExp = exponent;
     const inputBase = base;
     if (DEBUG_POWER) {

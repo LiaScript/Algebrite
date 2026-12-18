@@ -13,6 +13,7 @@ const assume_1 = require("./assume");
 const log_1 = require("./log");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const guess_1 = require("./guess");
@@ -406,8 +407,12 @@ function evalIntegral(p1) {
     misc_1.checkArgCount(p1, 1, Infinity);
     let n = 0;
     // evaluate 1st arg to get function F
+    let F = eval_1.Eval(defs_1.cadr(p1));
+    if (decimals_1.hasDouble(F)) {
+        // out of a variable, a=0.5
+        return float_1.evalExactly(evalIntegral, list_1.makeList(defs_1.car(p1), F, ...p1.tail().slice(1)));
+    }
     p1 = defs_1.cdr(p1);
-    let F = eval_1.Eval(defs_1.car(p1));
     // evaluate 2nd arg and then...
     // example    result of 2nd arg  what to do
     //

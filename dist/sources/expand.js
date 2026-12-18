@@ -11,6 +11,7 @@ const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const degree_1 = require("./degree");
 const denominator_1 = require("./denominator");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const factorpoly_1 = require("./factorpoly");
 const factors_1 = require("./factors");
@@ -42,7 +43,7 @@ function evalExpand(p1) {
     const F = eval_1.Eval(defs_1.cadr(p1));
     const p2 = eval_1.Eval(defs_1.caddr(p1));
     const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
-    return expand(F, X);
+    return decimals_1.withFractions((p) => expand(p, X), F);
 }
 // apart(f, x) / partfrac(f, x): the same decomposition, but repeated factors
 // keep their factored form, 1/(x-1)^2 rather than 1/(x^2-2*x+1), which is
@@ -55,7 +56,7 @@ function evalApart(p1) {
     const F = eval_1.Eval(defs_1.cadr(p1));
     const p2 = eval_1.Eval(defs_1.caddr(p1));
     const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
-    return apart(F, X);
+    return decimals_1.withFractions((p) => apart(p, X), F);
 }
 function apart(F, X) {
     return expand(F, X, true);

@@ -5,6 +5,7 @@ const assume_1 = require("./assume");
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const is_1 = require("./is");
@@ -14,7 +15,6 @@ const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const quantity_1 = require("./quantity");
-const roots_1 = require("./roots");
 const simplify_1 = require("./simplify");
 // If the number of args is odd then the last arg is the default result.
 // Works like a switch statement. Could also be used for piecewise
@@ -120,7 +120,7 @@ function onFractions(test, p1) {
     if (!hasDecimals(sides)) {
         return test(op, sides[0], sides[1]);
     }
-    const [lhs, rhs] = sides.map(roots_1.decimalsToFractions);
+    const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
     const result = defs_1.noFloats(test, op, lhs, rhs);
     if (!defs_1.iscons(result)) {
         return result;
@@ -175,7 +175,7 @@ function compare(arg1, arg2) {
         return { sign: 0, known: {} };
     }
     if (hasDecimals([arg1, arg2])) {
-        return defs_1.noFloats(compare, roots_1.decimalsToFractions(arg1), roots_1.decimalsToFractions(arg2));
+        return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));
     }
     // an infinity against a real value
     const finite = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && logic_simplify_1.comparable(p) && assume_1.facts(p).real === true;

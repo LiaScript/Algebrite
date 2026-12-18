@@ -17,6 +17,7 @@ import { symbol } from '../runtime/symbol';
 import { subtract } from './add';
 import { integer, nativeDouble } from './bignum';
 import { det } from './det';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { isZeroAtomOrTensor } from './is';
 import { divide, multiply, negate } from './multiply';
@@ -41,9 +42,10 @@ export function Eval_matrixrank(p1: U) {
 // With no free column the only solution is the zero vector, returned as the
 // single row, since there is no empty-list value.
 export function Eval_nullspace(p1: U) {
-  const M = matrixArg(p1, 'nullspace');
-  const basis = nullBasis(M);
-  return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(Constants.zero)]);
+  return withFractions((M: Tensor) => {
+    const basis = nullBasis(M);
+    return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(Constants.zero)]);
+  }, matrixArg(p1, 'nullspace'));
 }
 
 export function nullBasis(M: Tensor): U[][] {
@@ -66,13 +68,16 @@ export function nullBasis(M: Tensor): U[][] {
 // whose characteristic polynomial roots() can factor. (eigenval is the
 // numerical one for symmetric matrices.)
 export function Eval_eigenvalues(p1: U) {
-  return list(eigenvalues(squareArg(p1, 'eigenvalues')));
+  return withFractions((M: Tensor) => list(eigenvalues(M)), squareArg(p1, 'eigenvalues'));
 }
 
 // eigenvectors(M): the rows are a basis of each eigenspace, grouped in the
 // order of eigenvalues(M). Fewer than n rows: M is not diagonalizable.
 export function Eval_eigenvectors(p1: U) {
-  const M = squareArg(p1, 'eigenvectors');
+  return withFractions(eigenvectors, squareArg(p1, 'eigenvectors'));
+}
+
+function eigenvectors(M: Tensor): U {
   return matrix(
     ([] as U[][]).concat(
       ...eigenvalues(M).map((lambda) => {

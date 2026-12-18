@@ -46,10 +46,11 @@ import { coeff } from './coeff';
 import { det } from './det';
 import { derivative } from './derivative';
 import { Eval } from './eval';
+import { evalExactly } from './float';
 import { imag } from './imag';
 import { integral } from './integral';
 import { isNegative, isPositive, isReal } from './assume';
-import { iseveninteger, isfloating, ispolyexpandedform, isZeroAtomOrTensor } from './is';
+import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { invlaplace, laplace, linear } from './laplace';
 import { exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
@@ -116,7 +117,7 @@ export function Eval_dsolve(p1: U): U {
   const calls = (istensor(Y) ? Y.tensor.elem : [Y]).filter(iscons);
   const names = boundToValue(calls.map(car).filter(is_usr_symbol));
   return withFreeVariables(names, () =>
-    evalFreeThenAt(boundToValue(calls.map(cadr)), () => evalDsolve(p1))
+    evalFreeThenAt(boundToValue(calls.map(cadr)), () => evalExactly(evalDsolve, p1))
   );
 }
 
@@ -679,9 +680,6 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
   const t = cadr(Ys[0]);
   if (odes.length !== n || !Ys.every((F) => cadr(F) === t)) {
     stop('dsolve: a system takes as many equations as functions like x(t), y(t) of one variable');
-  }
-  if (odes.some(isfloating)) {
-    stop('dsolve: a system needs exact coefficients, 1/2 instead of 0.5'); // invlaplace factors
   }
   const s = usr_symbol('$s');
   const ys = Ys.map((_, j) => usr_symbol('$y' + (j + 1)));

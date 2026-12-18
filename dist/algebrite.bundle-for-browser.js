@@ -3586,6 +3586,820 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/scan.js
+  var require_scan = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/scan.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.build_tensor = exports.scan_meta = exports.scan = void 0;
+      var alloc_1 = require_alloc();
+      var defs_1 = require_defs();
+      var otherCFunctions_1 = require_otherCFunctions();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var bignum_1 = require_bignum();
+      var is_1 = require_is();
+      var at_1 = require_at();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var tensor_1 = require_tensor();
+      var T_INTEGER = 1001;
+      var T_DOUBLE = 1002;
+      var T_SYMBOL = 1003;
+      var T_FUNCTION = 1004;
+      var T_NEWLINE = 1006;
+      var T_STRING = 1007;
+      var T_GTEQ = 1008;
+      var T_LTEQ = 1009;
+      var T_EQ = 1010;
+      var T_NEQ = 1011;
+      var T_QUOTASSIGN = 1012;
+      var T_PRIME = 1013;
+      var token = "";
+      var newline_flag = 0;
+      var meta_mode = 0;
+      var input_str = 0;
+      var scan_str = 0;
+      var token_str = 0;
+      var token_buf = "";
+      var lastFoundSymbol = null;
+      var symbolsRightOfAssignment = null;
+      var symbolsLeftOfAssignment = null;
+      var isSymbolLeftOfAssignment = null;
+      var scanningParameters = null;
+      var functionInvokationsScanningStack = null;
+      var skipRootVariableToBeSolved = false;
+      var assignmentFound = null;
+      var scanned = "";
+      function scan(s) {
+        if (defs_1.DEBUG) {
+          console.log(`#### scanning ${s}`);
+        }
+        lastFoundSymbol = null;
+        symbolsRightOfAssignment = [];
+        symbolsLeftOfAssignment = [];
+        isSymbolLeftOfAssignment = true;
+        scanningParameters = [];
+        functionInvokationsScanningStack = [""];
+        assignmentFound = false;
+        scanned = s;
+        meta_mode = 0;
+        const prev_expanding = defs_1.defs.expanding;
+        defs_1.defs.expanding = true;
+        input_str = 0;
+        scan_str = 0;
+        get_next_token();
+        if (token === "") {
+          defs_1.defs.expanding = prev_expanding;
+          return [0, symbol_1.symbol(defs_1.NIL)];
+        }
+        const expr = scan_stmt();
+        defs_1.defs.expanding = prev_expanding;
+        if (!assignmentFound) {
+          defs_1.defs.symbolsInExpressionsWithoutAssignments = defs_1.defs.symbolsInExpressionsWithoutAssignments.concat(symbolsLeftOfAssignment);
+        }
+        return [token_str - input_str, expr];
+      }
+      exports.scan = scan;
+      function scan_meta(s) {
+        scanned = s;
+        meta_mode = 1;
+        const prev_expanding = defs_1.defs.expanding;
+        defs_1.defs.expanding = true;
+        input_str = 0;
+        scan_str = 0;
+        get_next_token();
+        if (token === "") {
+          defs_1.defs.expanding = prev_expanding;
+          return symbol_1.symbol(defs_1.NIL);
+        }
+        const stmt = scan_stmt();
+        defs_1.defs.expanding = prev_expanding;
+        return stmt;
+      }
+      exports.scan_meta = scan_meta;
+      function scan_stmt() {
+        let result = scan_relation();
+        let assignmentIsOfQuotedType = false;
+        if (token === T_QUOTASSIGN) {
+          assignmentIsOfQuotedType = true;
+        }
+        if (token === T_QUOTASSIGN || token === "=") {
+          const symbolLeftOfAssignment = lastFoundSymbol;
+          if (defs_1.DEBUG) {
+            console.log("assignment!");
+          }
+          assignmentFound = true;
+          isSymbolLeftOfAssignment = false;
+          get_next_token();
+          let rhs = scan_relation();
+          if (assignmentIsOfQuotedType) {
+            rhs = list_1.makeList(symbol_1.symbol(defs_1.QUOTE), rhs);
+          }
+          result = list_1.makeList(symbol_1.symbol(defs_1.SETQ), result, rhs);
+          isSymbolLeftOfAssignment = true;
+          if (defs_1.defs.codeGen) {
+            const indexOfSymbolLeftOfAssignment = symbolsRightOfAssignment.indexOf(symbolLeftOfAssignment);
+            if (indexOfSymbolLeftOfAssignment !== -1) {
+              symbolsRightOfAssignment.splice(indexOfSymbolLeftOfAssignment, 1);
+              defs_1.defs.symbolsHavingReassignments.push(symbolLeftOfAssignment);
+            }
+            if (defs_1.DEBUG) {
+              console.log(`locally, ${symbolLeftOfAssignment} depends on: `);
+              for (const i of Array.from(symbolsRightOfAssignment)) {
+                console.log(`  ${i}`);
+              }
+            }
+            if (defs_1.defs.symbolsDependencies[symbolLeftOfAssignment] == null) {
+              defs_1.defs.symbolsDependencies[symbolLeftOfAssignment] = [];
+            }
+            const existingDependencies = defs_1.defs.symbolsDependencies[symbolLeftOfAssignment];
+            for (const i of Array.from(symbolsRightOfAssignment)) {
+              if (existingDependencies.indexOf(i) === -1) {
+                existingDependencies.push(i);
+              }
+            }
+            symbolsRightOfAssignment = [];
+          }
+        }
+        return result;
+      }
+      function scan_relation() {
+        let result = scan_expression();
+        let rhs;
+        switch (token) {
+          case T_EQ:
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), result, rhs);
+          case T_NEQ:
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.NOT), list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), result, rhs));
+          case T_LTEQ:
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTLE), result, rhs);
+          case T_GTEQ:
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTGE), result, rhs);
+          case "<":
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTLT), result, rhs);
+          case ">":
+            get_next_token();
+            rhs = scan_expression();
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTGT), result, rhs);
+        }
+        return result;
+      }
+      function scan_expression() {
+        const terms = [symbol_1.symbol(defs_1.ADD)];
+        switch (token) {
+          case "+":
+            get_next_token();
+            terms.push(scan_term());
+            break;
+          case "-":
+            get_next_token();
+            terms.push(multiply_1.negate(scan_term()));
+            break;
+          default:
+            terms.push(scan_term());
+        }
+        while (newline_flag === 0 && (token === "+" || token === "-")) {
+          if (token === "+") {
+            get_next_token();
+            terms.push(scan_term());
+          } else {
+            get_next_token();
+            terms.push(multiply_1.negate(scan_term()));
+          }
+        }
+        if (terms.length === 2) {
+          return terms[1];
+        }
+        return list_1.makeList(...terms);
+      }
+      function tokenCharCode() {
+        if (typeof token == "string") {
+          return token.charCodeAt(0);
+        }
+        return void 0;
+      }
+      function isDotProduct() {
+        return tokenCharCode() === defs_1.dotprod_unicode || token === ".";
+      }
+      function is_factor() {
+        if (isDotProduct()) {
+          return true;
+        }
+        switch (token) {
+          case "*":
+          case "/":
+            return true;
+          case "(":
+          case T_SYMBOL:
+          case T_FUNCTION:
+          case T_PRIME:
+          case T_INTEGER:
+          case T_DOUBLE:
+          case T_STRING:
+            if (newline_flag) {
+              scan_str = token_str;
+              return false;
+            } else {
+              return true;
+            }
+        }
+        return false;
+      }
+      function simplify_1_in_products(factors) {
+        if (factors.length > 0 && defs_1.isrational(factors[factors.length - 1]) && is_1.equaln(factors[factors.length - 1], 1)) {
+          factors.pop();
+        }
+      }
+      function multiply_consecutive_constants(factors) {
+        if (factors.length > 1 && defs_1.isNumericAtom(factors[factors.length - 2]) && defs_1.isNumericAtom(factors[factors.length - 1])) {
+          const arg2 = factors.pop();
+          const arg1 = factors.pop();
+          factors.push(multiply_1.multiply(arg1, arg2));
+        }
+      }
+      function scan_term() {
+        let results = [scan_factor()];
+        if (defs_1.parse_time_simplifications) {
+          simplify_1_in_products(results);
+        }
+        while (is_factor()) {
+          if (token === "*") {
+            get_next_token();
+            results.push(scan_factor());
+          } else if (token === "/") {
+            simplify_1_in_products(results);
+            get_next_token();
+            results.push(multiply_1.inverse(scan_factor()));
+          } else if (isDotProduct()) {
+            get_next_token();
+            results.push(list_1.makeList(symbol_1.symbol(defs_1.INNER), results.pop(), scan_factor()));
+          } else {
+            results.push(scan_factor());
+          }
+          if (defs_1.parse_time_simplifications) {
+            multiply_consecutive_constants(results);
+            simplify_1_in_products(results);
+          }
+        }
+        if (results.length === 0) {
+          return defs_1.Constants.one;
+        } else if (results.length == 1) {
+          return results[0];
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.MULTIPLY), ...results);
+      }
+      function scan_power(lhs) {
+        if (token === "^") {
+          get_next_token();
+          return list_1.makeList(symbol_1.symbol(defs_1.POWER), lhs, scan_factor());
+        }
+        return lhs;
+      }
+      function scan_index(lhs) {
+        get_next_token();
+        const items = [symbol_1.symbol(defs_1.INDEX), lhs, scan_expression()];
+        while (token === ",") {
+          get_next_token();
+          items.push(scan_expression());
+        }
+        if (token !== "]") {
+          scan_error("] expected");
+        }
+        get_next_token();
+        return list_1.makeList(...items);
+      }
+      function scan_factor() {
+        let firstFactorIsNumber = false;
+        let result;
+        if (token === "(") {
+          result = scan_subexpr();
+        } else if (token === T_SYMBOL) {
+          result = scan_symbol();
+        } else if (token === T_FUNCTION) {
+          result = scan_function_call_with_function_name();
+        } else if (token === T_PRIME) {
+          const name = token_buf.replace(/'+$/, "");
+          const order = token_buf.length - name.length;
+          get_next_token();
+          result = at_1.primeCall(name, order, scan_subexpr());
+        } else if (token === "[") {
+          result = scan_tensor();
+        } else if (token === T_INTEGER) {
+          firstFactorIsNumber = true;
+          result = bignum_1.bignum_scan_integer(token_buf);
+          token = get_next_token();
+        } else if (token === T_DOUBLE) {
+          firstFactorIsNumber = true;
+          result = bignum_1.bignum_scan_float(token_buf);
+          token = get_next_token();
+        } else if (token === T_STRING) {
+          result = scan_string();
+        } else {
+          scan_error("syntax error");
+        }
+        while (token === "[" || token === "(" && newline_flag === 0 && !firstFactorIsNumber) {
+          if (token === "[") {
+            result = scan_index(result);
+          } else if (token === "(") {
+            result = scan_function_call_without_function_name(result);
+          }
+        }
+        while (token === "!") {
+          get_next_token();
+          result = list_1.makeList(symbol_1.symbol(defs_1.FACTORIAL), result);
+        }
+        while (tokenCharCode() === defs_1.transpose_unicode) {
+          get_next_token();
+          result = list_1.makeList(symbol_1.symbol(defs_1.TRANSPOSE), result);
+        }
+        return scan_power(result);
+      }
+      function addSymbolRightOfAssignment(theSymbol) {
+        if (defs_1.predefinedSymbolsInGlobalScope_doNotTrackInDependencies.indexOf(theSymbol) === -1 && symbolsRightOfAssignment.indexOf(theSymbol) === -1 && symbolsRightOfAssignment.indexOf("'" + theSymbol) === -1 && !skipRootVariableToBeSolved) {
+          if (defs_1.DEBUG) {
+            console.log(`... adding symbol: ${theSymbol} to the set of the symbols right of assignment`);
+          }
+          let prefixVar = "";
+          for (let i = 1; i < functionInvokationsScanningStack.length; i++) {
+            if (functionInvokationsScanningStack[i] !== "") {
+              prefixVar += functionInvokationsScanningStack[i] + "_" + i + "_";
+            }
+          }
+          theSymbol = prefixVar + theSymbol;
+          symbolsRightOfAssignment.push(theSymbol);
+        }
+      }
+      function addSymbolLeftOfAssignment(theSymbol) {
+        if (defs_1.predefinedSymbolsInGlobalScope_doNotTrackInDependencies.indexOf(theSymbol) === -1 && symbolsLeftOfAssignment.indexOf(theSymbol) === -1 && symbolsLeftOfAssignment.indexOf("'" + theSymbol) === -1 && !skipRootVariableToBeSolved) {
+          if (defs_1.DEBUG) {
+            console.log(`... adding symbol: ${theSymbol} to the set of the symbols left of assignment`);
+          }
+          let prefixVar = "";
+          for (let i = 1; i < functionInvokationsScanningStack.length; i++) {
+            if (functionInvokationsScanningStack[i] !== "") {
+              prefixVar += functionInvokationsScanningStack[i] + "_" + i + "_";
+            }
+          }
+          theSymbol = prefixVar + theSymbol;
+          symbolsLeftOfAssignment.push(theSymbol);
+        }
+      }
+      function scan_symbol() {
+        if (token !== T_SYMBOL) {
+          scan_error("symbol expected");
+        }
+        let result;
+        if (meta_mode && typeof token_buf == "string" && token_buf.length === 1) {
+          switch (token_buf[0]) {
+            case "a":
+              result = symbol_1.symbol(defs_1.METAA);
+              break;
+            case "b":
+              result = symbol_1.symbol(defs_1.METAB);
+              break;
+            case "x":
+              result = symbol_1.symbol(defs_1.METAX);
+              break;
+            default:
+              result = symbol_1.usr_symbol(token_buf);
+          }
+        } else {
+          result = symbol_1.usr_symbol(token_buf);
+        }
+        if (scanningParameters.length === 0) {
+          if (defs_1.DEBUG) {
+            console.log(`out of scanning parameters, processing ${token_buf}`);
+          }
+          lastFoundSymbol = token_buf;
+          if (isSymbolLeftOfAssignment) {
+            addSymbolLeftOfAssignment(token_buf);
+          }
+        } else {
+          if (defs_1.DEBUG) {
+            console.log(`still scanning parameters, skipping ${token_buf}`);
+          }
+          if (isSymbolLeftOfAssignment) {
+            addSymbolRightOfAssignment("'" + token_buf);
+          }
+        }
+        if (defs_1.DEBUG) {
+          console.log(`found symbol: ${token_buf} left of assignment: ${isSymbolLeftOfAssignment}`);
+        }
+        if (!isSymbolLeftOfAssignment) {
+          addSymbolRightOfAssignment(token_buf);
+        }
+        get_next_token();
+        return result;
+      }
+      function scan_string() {
+        const result = new defs_1.Str(token_buf);
+        get_next_token();
+        return result;
+      }
+      function scan_function_call_with_function_name() {
+        if (defs_1.DEBUG) {
+          console.log("-- scan_function_call_with_function_name start");
+        }
+        let n = 1;
+        const p = symbol_1.usr_symbol(token_buf);
+        const fcall = [p];
+        const functionName = token_buf;
+        if (functionName === "roots" || functionName === "defint" || functionName === "sum" || functionName === "product" || functionName === "for") {
+          functionInvokationsScanningStack.push(token_buf);
+        }
+        lastFoundSymbol = token_buf;
+        if (!isSymbolLeftOfAssignment) {
+          addSymbolRightOfAssignment(token_buf);
+        }
+        get_next_token();
+        get_next_token();
+        scanningParameters.push(true);
+        if (token !== ")") {
+          fcall.push(scan_stmt());
+          n++;
+          while (token === ",") {
+            get_next_token();
+            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("roots") !== -1) {
+              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
+              skipRootVariableToBeSolved = true;
+            }
+            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("sum") !== -1) {
+              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("sum_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
+              skipRootVariableToBeSolved = true;
+            }
+            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("product") !== -1) {
+              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("product_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
+              skipRootVariableToBeSolved = true;
+            }
+            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("for") !== -1) {
+              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("for_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
+              skipRootVariableToBeSolved = true;
+            }
+            if (functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("defint") !== -1 && (n === 2 || n > 2 && (n - 2) % 3 === 0)) {
+              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("defint_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
+              skipRootVariableToBeSolved = true;
+            }
+            fcall.push(scan_stmt());
+            skipRootVariableToBeSolved = false;
+            n++;
+          }
+          if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("roots") !== -1) {
+            symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_x").test(x));
+          }
+        }
+        scanningParameters.pop();
+        for (let i = 0; i <= symbolsRightOfAssignment.length; i++) {
+          if (symbolsRightOfAssignment[i] != null) {
+            if (functionName === "roots") {
+              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
+            }
+            if (functionName === "defint") {
+              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("defint_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
+            }
+            if (functionName === "sum") {
+              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("sum_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
+            }
+            if (functionName === "product") {
+              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("product_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
+            }
+            if (functionName === "for") {
+              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("for_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
+            }
+          }
+        }
+        if (token !== ")") {
+          scan_error(") expected");
+        }
+        get_next_token();
+        if (functionName === "roots" || functionName === "defint" || functionName === "sum" || functionName === "product" || functionName === "for") {
+          functionInvokationsScanningStack.pop();
+        }
+        if (functionName === symbol_1.symbol(defs_1.PATTERN).printname) {
+          defs_1.defs.patternHasBeenFound = true;
+        }
+        if (defs_1.DEBUG) {
+          console.log("-- scan_function_call_with_function_name end");
+        }
+        return list_1.makeList(...fcall);
+      }
+      function scan_function_call_without_function_name(lhs) {
+        if (defs_1.DEBUG) {
+          console.log("-- scan_function_call_without_function_name start");
+        }
+        const func = list_1.makeList(symbol_1.symbol(defs_1.EVAL), lhs);
+        const fcall = [func];
+        get_next_token();
+        scanningParameters.push(true);
+        if (token !== ")") {
+          fcall.push(scan_stmt());
+          while (token === ",") {
+            get_next_token();
+            fcall.push(scan_stmt());
+          }
+        }
+        scanningParameters.pop();
+        if (token !== ")") {
+          scan_error(") expected");
+        }
+        get_next_token();
+        if (defs_1.DEBUG) {
+          console.log(`-- scan_function_call_without_function_name end: ${fcall[fcall.length - 1]}`);
+        }
+        return list_1.makeList(...fcall);
+      }
+      function scan_subexpr() {
+        const n = 0;
+        if (token !== "(") {
+          scan_error("( expected");
+        }
+        token = get_next_token();
+        const result = scan_stmt();
+        if (token !== ")") {
+          scan_error(") expected");
+        }
+        get_next_token();
+        return result;
+      }
+      function scan_tensor() {
+        if (token !== "[") {
+          scan_error("[ expected");
+        }
+        get_next_token();
+        const elements = [scan_stmt()];
+        while (token === ",") {
+          token = get_next_token();
+          elements.push(scan_stmt());
+        }
+        const result = build_tensor(elements);
+        if (token !== "]") {
+          scan_error("] expected");
+        }
+        get_next_token();
+        return result;
+      }
+      function scan_error(errmsg) {
+        defs_1.defs.errorMessage = "";
+        while (input_str !== scan_str) {
+          if ((scanned[input_str] === "\n" || scanned[input_str] === "\r") && input_str + 1 === scan_str) {
+            break;
+          }
+          defs_1.defs.errorMessage += scanned[input_str++];
+        }
+        defs_1.defs.errorMessage += " ? ";
+        while (scanned[input_str] && scanned[input_str] !== "\n" && scanned[input_str] !== "\r") {
+          defs_1.defs.errorMessage += scanned[input_str++];
+        }
+        defs_1.defs.errorMessage += "\n";
+        run_1.stop(errmsg);
+      }
+      function build_tensor(elements) {
+        const p2 = alloc_1.alloc_tensor(elements.length);
+        p2.tensor.ndim = 1;
+        p2.tensor.dim[0] = elements.length;
+        for (let i = 0; i < elements.length; i++) {
+          p2.tensor.elem[i] = elements[i];
+        }
+        tensor_1.check_tensor_dimensions(p2);
+        return p2;
+      }
+      exports.build_tensor = build_tensor;
+      function get_next_token() {
+        newline_flag = 0;
+        while (true) {
+          get_token();
+          if (token !== T_NEWLINE) {
+            break;
+          }
+          newline_flag = 1;
+        }
+        if (defs_1.DEBUG) {
+          console.log(`get_next_token token: ${token}`);
+        }
+        return token;
+      }
+      function get_token() {
+        while (otherCFunctions_1.isspace(scanned[scan_str])) {
+          if (scanned[scan_str] === "\n" || scanned[scan_str] === "\r") {
+            token = T_NEWLINE;
+            scan_str++;
+            return;
+          }
+          scan_str++;
+        }
+        if (scanned[scan_str] === ";") {
+          token = T_NEWLINE;
+          scan_str++;
+          return;
+        }
+        token_str = scan_str;
+        if (scan_str === scanned.length) {
+          token = "";
+          return;
+        }
+        if (otherCFunctions_1.isdigit(scanned[scan_str]) || scanned[scan_str] === "." && otherCFunctions_1.isdigit(scanned[scan_str + 1])) {
+          while (otherCFunctions_1.isdigit(scanned[scan_str])) {
+            scan_str++;
+          }
+          if (scanned[scan_str] === ".") {
+            scan_str++;
+            while (otherCFunctions_1.isdigit(scanned[scan_str])) {
+              scan_str++;
+            }
+            if (scanned[scan_str] === "e" && (scanned[scan_str + 1] === "+" || scanned[scan_str + 1] === "-" || otherCFunctions_1.isdigit(scanned[scan_str + 1]))) {
+              scan_str += 2;
+              while (otherCFunctions_1.isdigit(scanned[scan_str])) {
+                scan_str++;
+              }
+            }
+            token = T_DOUBLE;
+          } else {
+            token = T_INTEGER;
+          }
+          update_token_buf(token_str, scan_str);
+          return;
+        }
+        if (otherCFunctions_1.isalpha(scanned[scan_str])) {
+          while (otherCFunctions_1.isalnumorunderscore(scanned[scan_str])) {
+            scan_str++;
+          }
+          let primes = scan_str;
+          while (scanned[primes] === "'") {
+            primes++;
+          }
+          if (primes > scan_str && scanned[primes] === "(") {
+            scan_str = primes;
+            token = T_PRIME;
+          } else if (scanned[scan_str] === "(") {
+            token = T_FUNCTION;
+          } else {
+            token = T_SYMBOL;
+          }
+          update_token_buf(token_str, scan_str);
+          return;
+        }
+        if (scanned[scan_str] === '"') {
+          scan_str++;
+          while (scanned[scan_str] !== '"') {
+            if (scan_str === scanned.length - 1) {
+              scan_str++;
+              scan_error("runaway string");
+              scan_str--;
+            }
+            scan_str++;
+          }
+          scan_str++;
+          token = T_STRING;
+          update_token_buf(token_str + 1, scan_str - 1);
+          return;
+        }
+        if (scanned[scan_str] === "#" || scanned[scan_str] === "-" && scanned[scan_str + 1] === "-") {
+          while (scanned[scan_str] && scanned[scan_str] !== "\n" && scanned[scan_str] !== "\r") {
+            scan_str++;
+          }
+          if (scanned[scan_str]) {
+            scan_str++;
+          }
+          token = T_NEWLINE;
+          return;
+        }
+        if (scanned[scan_str] === ":" && scanned[scan_str + 1] === "=") {
+          scan_str += 2;
+          token = T_QUOTASSIGN;
+          return;
+        }
+        if (scanned[scan_str] === "=" && scanned[scan_str + 1] === "=") {
+          scan_str += 2;
+          token = T_EQ;
+          return;
+        }
+        if (scanned[scan_str] === "!" && scanned[scan_str + 1] === "=") {
+          scan_str += 2;
+          token = T_NEQ;
+          return;
+        }
+        if (scanned[scan_str] === "<" && scanned[scan_str + 1] === "=") {
+          scan_str += 2;
+          token = T_LTEQ;
+          return;
+        }
+        if (scanned[scan_str] === ">" && scanned[scan_str + 1] === "=") {
+          scan_str += 2;
+          token = T_GTEQ;
+          return;
+        }
+        token = scanned[scan_str++];
+      }
+      function update_token_buf(a, b) {
+        token_buf = scanned.substring(a, b);
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/decimals.js
+  var require_decimals = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/decimals.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.fractionsToDecimals = exports.decimalsToFractions = exports.hasDouble = exports.withDecimals = exports.withFractions = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var scan_1 = require_scan();
+      var tensor_1 = require_tensor();
+      function withFractions(f, ...args) {
+        if (args.every(defs_1.isNumericAtom) || !(defs_1.defs.evaluatingAsFloats || args.some(hasDouble))) {
+          return f(...args);
+        }
+        return float_1.zzfloat(defs_1.noFloats(f, ...args.map(decimalsToFractions)));
+      }
+      exports.withFractions = withFractions;
+      function withDecimals(f) {
+        return (p1) => {
+          let found = false;
+          const exact = (p) => {
+            found = found || hasDouble(p);
+            return decimalsToFractions(p);
+          };
+          const relations = [defs_1.SETQ, defs_1.TESTEQ, defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE];
+          const sides = (p) => {
+            if (defs_1.istensor(p)) {
+              return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(sides)) : p;
+            }
+            if (defs_1.iscons(p) && relations.some((op) => defs_1.car(p) === symbol_1.symbol(op))) {
+              return list_1.makeList(defs_1.car(p), ...p.tail().map((q) => exact(eval_1.Eval(q))));
+            }
+            const value = eval_1.Eval(p);
+            return defs_1.issymbol(p) && value !== p ? sides(value) : exact(value);
+          };
+          const equation = sides(exact(defs_1.cadr(p1)));
+          if (!found) {
+            return f(p1);
+          }
+          return float_1.zzfloat(f(list_1.makeList(defs_1.car(p1), equation, ...p1.tail().slice(1))));
+        };
+      }
+      exports.withDecimals = withDecimals;
+      function hasDouble(p) {
+        return defs_1.isdouble(p) || defs_1.istensor(p) && p.elem.some(hasDouble) || defs_1.iscons(p) && [...p].some(hasDouble);
+      }
+      exports.hasDouble = hasDouble;
+      function decimalsToFractions(p) {
+        if (defs_1.isdouble(p)) {
+          return Number.isFinite(p.d) ? decimalToRational(p.d) : p;
+        }
+        if (defs_1.istensor(p)) {
+          const T = tensor_1.copy_tensor(p);
+          T.elem = T.elem.map(decimalsToFractions);
+          return T;
+        }
+        return defs_1.iscons(p) ? list_1.makeList(...[...p].map(decimalsToFractions)) : p;
+      }
+      exports.decimalsToFractions = decimalsToFractions;
+      function fractionsToDecimals(p) {
+        if (defs_1.isrational(p) && !is_1.isinteger(p)) {
+          return bignum_1.bignum_float(p);
+        }
+        if (defs_1.istensor(p)) {
+          const T = tensor_1.copy_tensor(p);
+          T.elem = T.elem.map(fractionsToDecimals);
+          return T;
+        }
+        return defs_1.iscons(p) ? list_1.makeList(...[...p].map(fractionsToDecimals)) : p;
+      }
+      exports.fractionsToDecimals = fractionsToDecimals;
+      function decimalToRational(d) {
+        const short = Number(d.toPrecision(14));
+        const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+        const [mantissa, exponent] = clean.toExponential().split("e");
+        const [whole, digits = ""] = mantissa.split(".");
+        const shift = Number(exponent) - digits.length;
+        const a = big_integer_1.default(whole + digits).multiply(big_integer_1.default(10).pow(Math.max(shift, 0)));
+        const b = big_integer_1.default(10).pow(Math.max(-shift, 0));
+        const g = big_integer_1.default.gcd(a, b);
+        return bignum_1.rational(a.divide(g), b.divide(g));
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/subst.js
   var require_subst = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/subst.js"(exports) {
@@ -3848,6 +4662,7 @@
       var symbol_1 = require_symbol();
       var bigfloat_1 = require_bigfloat();
       var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
@@ -3866,11 +4681,15 @@
       }
       exports.Eval_float = Eval_float;
       function evalExactly(f, p1) {
-        const asFloats = defs_1.defs.evaluatingAsFloats;
-        const result = defs_1.noFloats(f, p1);
+        const decimal = decimals_1.hasDouble(p1);
+        const asFloats = defs_1.defs.evaluatingAsFloats || decimal;
+        const result = defs_1.noFloats(f, asFloats ? decimals_1.decimalsToFractions(p1) : p1);
         const unevaluated = (p) => defs_1.iscons(p) && (defs_1.car(p) === defs_1.car(p1) || p.tail().some(unevaluated));
-        if (!asFloats || unevaluated(result)) {
+        if (!asFloats) {
           return result;
+        }
+        if (unevaluated(result)) {
+          return decimal ? decimals_1.fractionsToDecimals(result) : result;
         }
         return zzfloat(result);
       }
@@ -3894,6 +4713,9 @@
           if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT)) {
             const value = quadrature_1.numericDefint(p1);
             return value === void 0 ? p1 : bignum_1.double(value);
+          }
+          if (defs_1.ispower(p1) && defs_1.cadr(p1) === symbol_1.symbol(defs_1.E)) {
+            return list_1.makeList(symbol_1.symbol(defs_1.POWER), symbol_1.symbol(defs_1.E), yyfloat_(defs_1.caddr(p1)));
           }
           return (_a = bigTrig(p1)) !== null && _a !== void 0 ? _a : list_1.makeList(...p1.map(yyfloat_));
         }
@@ -5263,7 +6085,9 @@
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
+      var float_1 = require_float();
       var factorpoly_1 = require_factorpoly();
       var guess_1 = require_guess();
       var is_1 = require_is();
@@ -5272,6 +6096,13 @@
       var pollard_1 = require_pollard();
       function Eval_factor(p1) {
         const top = eval_1.Eval(defs_1.cadr(p1));
+        if (defs_1.isNumericAtom(top) || !(defs_1.defs.evaluatingAsFloats || decimals_1.hasDouble(top))) {
+          return factorIn(p1, top);
+        }
+        return defs_1.noexpand(float_1.zzfloat, defs_1.noFloats(factorIn, p1, decimals_1.decimalsToFractions(top)));
+      }
+      exports.Eval_factor = Eval_factor;
+      function factorIn(p1, top) {
         const p2 = eval_1.Eval(defs_1.caddr(p1));
         let variable = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(top) : p2;
         if (p2 === symbol_1.symbol(defs_1.NIL) && !find_1.Find(top, variable)) {
@@ -5289,7 +6120,6 @@
         }
         return temp;
       }
-      exports.Eval_factor = Eval_factor;
       function completeFactors(p, X) {
         const factors = defs_1.ismultiply(p) ? p.tail() : [p];
         const out = [];
@@ -5604,6 +6434,9 @@
       function yypower(base, exponent) {
         if (DEBUG_POWER) {
           defs_1.breakpoint;
+        }
+        if (defs_1.isdouble(exponent) && Number.isSafeInteger(exponent.d) && !defs_1.isNumericAtom(base) && base !== symbol_1.symbol(defs_1.E)) {
+          exponent = bignum_1.integer(exponent.d);
         }
         const inputExp = exponent;
         const inputBase = base;
@@ -6864,726 +7697,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/scan.js
-  var require_scan = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/scan.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.build_tensor = exports.scan_meta = exports.scan = void 0;
-      var alloc_1 = require_alloc();
-      var defs_1 = require_defs();
-      var otherCFunctions_1 = require_otherCFunctions();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var bignum_1 = require_bignum();
-      var is_1 = require_is();
-      var at_1 = require_at();
-      var list_1 = require_list();
-      var multiply_1 = require_multiply();
-      var tensor_1 = require_tensor();
-      var T_INTEGER = 1001;
-      var T_DOUBLE = 1002;
-      var T_SYMBOL = 1003;
-      var T_FUNCTION = 1004;
-      var T_NEWLINE = 1006;
-      var T_STRING = 1007;
-      var T_GTEQ = 1008;
-      var T_LTEQ = 1009;
-      var T_EQ = 1010;
-      var T_NEQ = 1011;
-      var T_QUOTASSIGN = 1012;
-      var T_PRIME = 1013;
-      var token = "";
-      var newline_flag = 0;
-      var meta_mode = 0;
-      var input_str = 0;
-      var scan_str = 0;
-      var token_str = 0;
-      var token_buf = "";
-      var lastFoundSymbol = null;
-      var symbolsRightOfAssignment = null;
-      var symbolsLeftOfAssignment = null;
-      var isSymbolLeftOfAssignment = null;
-      var scanningParameters = null;
-      var functionInvokationsScanningStack = null;
-      var skipRootVariableToBeSolved = false;
-      var assignmentFound = null;
-      var scanned = "";
-      function scan(s) {
-        if (defs_1.DEBUG) {
-          console.log(`#### scanning ${s}`);
-        }
-        lastFoundSymbol = null;
-        symbolsRightOfAssignment = [];
-        symbolsLeftOfAssignment = [];
-        isSymbolLeftOfAssignment = true;
-        scanningParameters = [];
-        functionInvokationsScanningStack = [""];
-        assignmentFound = false;
-        scanned = s;
-        meta_mode = 0;
-        const prev_expanding = defs_1.defs.expanding;
-        defs_1.defs.expanding = true;
-        input_str = 0;
-        scan_str = 0;
-        get_next_token();
-        if (token === "") {
-          defs_1.defs.expanding = prev_expanding;
-          return [0, symbol_1.symbol(defs_1.NIL)];
-        }
-        const expr = scan_stmt();
-        defs_1.defs.expanding = prev_expanding;
-        if (!assignmentFound) {
-          defs_1.defs.symbolsInExpressionsWithoutAssignments = defs_1.defs.symbolsInExpressionsWithoutAssignments.concat(symbolsLeftOfAssignment);
-        }
-        return [token_str - input_str, expr];
-      }
-      exports.scan = scan;
-      function scan_meta(s) {
-        scanned = s;
-        meta_mode = 1;
-        const prev_expanding = defs_1.defs.expanding;
-        defs_1.defs.expanding = true;
-        input_str = 0;
-        scan_str = 0;
-        get_next_token();
-        if (token === "") {
-          defs_1.defs.expanding = prev_expanding;
-          return symbol_1.symbol(defs_1.NIL);
-        }
-        const stmt = scan_stmt();
-        defs_1.defs.expanding = prev_expanding;
-        return stmt;
-      }
-      exports.scan_meta = scan_meta;
-      function scan_stmt() {
-        let result = scan_relation();
-        let assignmentIsOfQuotedType = false;
-        if (token === T_QUOTASSIGN) {
-          assignmentIsOfQuotedType = true;
-        }
-        if (token === T_QUOTASSIGN || token === "=") {
-          const symbolLeftOfAssignment = lastFoundSymbol;
-          if (defs_1.DEBUG) {
-            console.log("assignment!");
-          }
-          assignmentFound = true;
-          isSymbolLeftOfAssignment = false;
-          get_next_token();
-          let rhs = scan_relation();
-          if (assignmentIsOfQuotedType) {
-            rhs = list_1.makeList(symbol_1.symbol(defs_1.QUOTE), rhs);
-          }
-          result = list_1.makeList(symbol_1.symbol(defs_1.SETQ), result, rhs);
-          isSymbolLeftOfAssignment = true;
-          if (defs_1.defs.codeGen) {
-            const indexOfSymbolLeftOfAssignment = symbolsRightOfAssignment.indexOf(symbolLeftOfAssignment);
-            if (indexOfSymbolLeftOfAssignment !== -1) {
-              symbolsRightOfAssignment.splice(indexOfSymbolLeftOfAssignment, 1);
-              defs_1.defs.symbolsHavingReassignments.push(symbolLeftOfAssignment);
-            }
-            if (defs_1.DEBUG) {
-              console.log(`locally, ${symbolLeftOfAssignment} depends on: `);
-              for (const i of Array.from(symbolsRightOfAssignment)) {
-                console.log(`  ${i}`);
-              }
-            }
-            if (defs_1.defs.symbolsDependencies[symbolLeftOfAssignment] == null) {
-              defs_1.defs.symbolsDependencies[symbolLeftOfAssignment] = [];
-            }
-            const existingDependencies = defs_1.defs.symbolsDependencies[symbolLeftOfAssignment];
-            for (const i of Array.from(symbolsRightOfAssignment)) {
-              if (existingDependencies.indexOf(i) === -1) {
-                existingDependencies.push(i);
-              }
-            }
-            symbolsRightOfAssignment = [];
-          }
-        }
-        return result;
-      }
-      function scan_relation() {
-        let result = scan_expression();
-        let rhs;
-        switch (token) {
-          case T_EQ:
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), result, rhs);
-          case T_NEQ:
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.NOT), list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), result, rhs));
-          case T_LTEQ:
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTLE), result, rhs);
-          case T_GTEQ:
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTGE), result, rhs);
-          case "<":
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTLT), result, rhs);
-          case ">":
-            get_next_token();
-            rhs = scan_expression();
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTGT), result, rhs);
-        }
-        return result;
-      }
-      function scan_expression() {
-        const terms = [symbol_1.symbol(defs_1.ADD)];
-        switch (token) {
-          case "+":
-            get_next_token();
-            terms.push(scan_term());
-            break;
-          case "-":
-            get_next_token();
-            terms.push(multiply_1.negate(scan_term()));
-            break;
-          default:
-            terms.push(scan_term());
-        }
-        while (newline_flag === 0 && (token === "+" || token === "-")) {
-          if (token === "+") {
-            get_next_token();
-            terms.push(scan_term());
-          } else {
-            get_next_token();
-            terms.push(multiply_1.negate(scan_term()));
-          }
-        }
-        if (terms.length === 2) {
-          return terms[1];
-        }
-        return list_1.makeList(...terms);
-      }
-      function tokenCharCode() {
-        if (typeof token == "string") {
-          return token.charCodeAt(0);
-        }
-        return void 0;
-      }
-      function isDotProduct() {
-        return tokenCharCode() === defs_1.dotprod_unicode || token === ".";
-      }
-      function is_factor() {
-        if (isDotProduct()) {
-          return true;
-        }
-        switch (token) {
-          case "*":
-          case "/":
-            return true;
-          case "(":
-          case T_SYMBOL:
-          case T_FUNCTION:
-          case T_PRIME:
-          case T_INTEGER:
-          case T_DOUBLE:
-          case T_STRING:
-            if (newline_flag) {
-              scan_str = token_str;
-              return false;
-            } else {
-              return true;
-            }
-        }
-        return false;
-      }
-      function simplify_1_in_products(factors) {
-        if (factors.length > 0 && defs_1.isrational(factors[factors.length - 1]) && is_1.equaln(factors[factors.length - 1], 1)) {
-          factors.pop();
-        }
-      }
-      function multiply_consecutive_constants(factors) {
-        if (factors.length > 1 && defs_1.isNumericAtom(factors[factors.length - 2]) && defs_1.isNumericAtom(factors[factors.length - 1])) {
-          const arg2 = factors.pop();
-          const arg1 = factors.pop();
-          factors.push(multiply_1.multiply(arg1, arg2));
-        }
-      }
-      function scan_term() {
-        let results = [scan_factor()];
-        if (defs_1.parse_time_simplifications) {
-          simplify_1_in_products(results);
-        }
-        while (is_factor()) {
-          if (token === "*") {
-            get_next_token();
-            results.push(scan_factor());
-          } else if (token === "/") {
-            simplify_1_in_products(results);
-            get_next_token();
-            results.push(multiply_1.inverse(scan_factor()));
-          } else if (isDotProduct()) {
-            get_next_token();
-            results.push(list_1.makeList(symbol_1.symbol(defs_1.INNER), results.pop(), scan_factor()));
-          } else {
-            results.push(scan_factor());
-          }
-          if (defs_1.parse_time_simplifications) {
-            multiply_consecutive_constants(results);
-            simplify_1_in_products(results);
-          }
-        }
-        if (results.length === 0) {
-          return defs_1.Constants.one;
-        } else if (results.length == 1) {
-          return results[0];
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.MULTIPLY), ...results);
-      }
-      function scan_power(lhs) {
-        if (token === "^") {
-          get_next_token();
-          return list_1.makeList(symbol_1.symbol(defs_1.POWER), lhs, scan_factor());
-        }
-        return lhs;
-      }
-      function scan_index(lhs) {
-        get_next_token();
-        const items = [symbol_1.symbol(defs_1.INDEX), lhs, scan_expression()];
-        while (token === ",") {
-          get_next_token();
-          items.push(scan_expression());
-        }
-        if (token !== "]") {
-          scan_error("] expected");
-        }
-        get_next_token();
-        return list_1.makeList(...items);
-      }
-      function scan_factor() {
-        let firstFactorIsNumber = false;
-        let result;
-        if (token === "(") {
-          result = scan_subexpr();
-        } else if (token === T_SYMBOL) {
-          result = scan_symbol();
-        } else if (token === T_FUNCTION) {
-          result = scan_function_call_with_function_name();
-        } else if (token === T_PRIME) {
-          const name = token_buf.replace(/'+$/, "");
-          const order = token_buf.length - name.length;
-          get_next_token();
-          result = at_1.primeCall(name, order, scan_subexpr());
-        } else if (token === "[") {
-          result = scan_tensor();
-        } else if (token === T_INTEGER) {
-          firstFactorIsNumber = true;
-          result = bignum_1.bignum_scan_integer(token_buf);
-          token = get_next_token();
-        } else if (token === T_DOUBLE) {
-          firstFactorIsNumber = true;
-          result = bignum_1.bignum_scan_float(token_buf);
-          token = get_next_token();
-        } else if (token === T_STRING) {
-          result = scan_string();
-        } else {
-          scan_error("syntax error");
-        }
-        while (token === "[" || token === "(" && newline_flag === 0 && !firstFactorIsNumber) {
-          if (token === "[") {
-            result = scan_index(result);
-          } else if (token === "(") {
-            result = scan_function_call_without_function_name(result);
-          }
-        }
-        while (token === "!") {
-          get_next_token();
-          result = list_1.makeList(symbol_1.symbol(defs_1.FACTORIAL), result);
-        }
-        while (tokenCharCode() === defs_1.transpose_unicode) {
-          get_next_token();
-          result = list_1.makeList(symbol_1.symbol(defs_1.TRANSPOSE), result);
-        }
-        return scan_power(result);
-      }
-      function addSymbolRightOfAssignment(theSymbol) {
-        if (defs_1.predefinedSymbolsInGlobalScope_doNotTrackInDependencies.indexOf(theSymbol) === -1 && symbolsRightOfAssignment.indexOf(theSymbol) === -1 && symbolsRightOfAssignment.indexOf("'" + theSymbol) === -1 && !skipRootVariableToBeSolved) {
-          if (defs_1.DEBUG) {
-            console.log(`... adding symbol: ${theSymbol} to the set of the symbols right of assignment`);
-          }
-          let prefixVar = "";
-          for (let i = 1; i < functionInvokationsScanningStack.length; i++) {
-            if (functionInvokationsScanningStack[i] !== "") {
-              prefixVar += functionInvokationsScanningStack[i] + "_" + i + "_";
-            }
-          }
-          theSymbol = prefixVar + theSymbol;
-          symbolsRightOfAssignment.push(theSymbol);
-        }
-      }
-      function addSymbolLeftOfAssignment(theSymbol) {
-        if (defs_1.predefinedSymbolsInGlobalScope_doNotTrackInDependencies.indexOf(theSymbol) === -1 && symbolsLeftOfAssignment.indexOf(theSymbol) === -1 && symbolsLeftOfAssignment.indexOf("'" + theSymbol) === -1 && !skipRootVariableToBeSolved) {
-          if (defs_1.DEBUG) {
-            console.log(`... adding symbol: ${theSymbol} to the set of the symbols left of assignment`);
-          }
-          let prefixVar = "";
-          for (let i = 1; i < functionInvokationsScanningStack.length; i++) {
-            if (functionInvokationsScanningStack[i] !== "") {
-              prefixVar += functionInvokationsScanningStack[i] + "_" + i + "_";
-            }
-          }
-          theSymbol = prefixVar + theSymbol;
-          symbolsLeftOfAssignment.push(theSymbol);
-        }
-      }
-      function scan_symbol() {
-        if (token !== T_SYMBOL) {
-          scan_error("symbol expected");
-        }
-        let result;
-        if (meta_mode && typeof token_buf == "string" && token_buf.length === 1) {
-          switch (token_buf[0]) {
-            case "a":
-              result = symbol_1.symbol(defs_1.METAA);
-              break;
-            case "b":
-              result = symbol_1.symbol(defs_1.METAB);
-              break;
-            case "x":
-              result = symbol_1.symbol(defs_1.METAX);
-              break;
-            default:
-              result = symbol_1.usr_symbol(token_buf);
-          }
-        } else {
-          result = symbol_1.usr_symbol(token_buf);
-        }
-        if (scanningParameters.length === 0) {
-          if (defs_1.DEBUG) {
-            console.log(`out of scanning parameters, processing ${token_buf}`);
-          }
-          lastFoundSymbol = token_buf;
-          if (isSymbolLeftOfAssignment) {
-            addSymbolLeftOfAssignment(token_buf);
-          }
-        } else {
-          if (defs_1.DEBUG) {
-            console.log(`still scanning parameters, skipping ${token_buf}`);
-          }
-          if (isSymbolLeftOfAssignment) {
-            addSymbolRightOfAssignment("'" + token_buf);
-          }
-        }
-        if (defs_1.DEBUG) {
-          console.log(`found symbol: ${token_buf} left of assignment: ${isSymbolLeftOfAssignment}`);
-        }
-        if (!isSymbolLeftOfAssignment) {
-          addSymbolRightOfAssignment(token_buf);
-        }
-        get_next_token();
-        return result;
-      }
-      function scan_string() {
-        const result = new defs_1.Str(token_buf);
-        get_next_token();
-        return result;
-      }
-      function scan_function_call_with_function_name() {
-        if (defs_1.DEBUG) {
-          console.log("-- scan_function_call_with_function_name start");
-        }
-        let n = 1;
-        const p = symbol_1.usr_symbol(token_buf);
-        const fcall = [p];
-        const functionName = token_buf;
-        if (functionName === "roots" || functionName === "defint" || functionName === "sum" || functionName === "product" || functionName === "for") {
-          functionInvokationsScanningStack.push(token_buf);
-        }
-        lastFoundSymbol = token_buf;
-        if (!isSymbolLeftOfAssignment) {
-          addSymbolRightOfAssignment(token_buf);
-        }
-        get_next_token();
-        get_next_token();
-        scanningParameters.push(true);
-        if (token !== ")") {
-          fcall.push(scan_stmt());
-          n++;
-          while (token === ",") {
-            get_next_token();
-            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("roots") !== -1) {
-              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
-              skipRootVariableToBeSolved = true;
-            }
-            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("sum") !== -1) {
-              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("sum_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
-              skipRootVariableToBeSolved = true;
-            }
-            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("product") !== -1) {
-              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("product_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
-              skipRootVariableToBeSolved = true;
-            }
-            if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("for") !== -1) {
-              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("for_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
-              skipRootVariableToBeSolved = true;
-            }
-            if (functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("defint") !== -1 && (n === 2 || n > 2 && (n - 2) % 3 === 0)) {
-              symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("defint_" + (functionInvokationsScanningStack.length - 1) + "_" + token_buf).test(x));
-              skipRootVariableToBeSolved = true;
-            }
-            fcall.push(scan_stmt());
-            skipRootVariableToBeSolved = false;
-            n++;
-          }
-          if (n === 2 && functionInvokationsScanningStack[functionInvokationsScanningStack.length - 1].indexOf("roots") !== -1) {
-            symbolsRightOfAssignment = symbolsRightOfAssignment.filter((x) => !new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_x").test(x));
-          }
-        }
-        scanningParameters.pop();
-        for (let i = 0; i <= symbolsRightOfAssignment.length; i++) {
-          if (symbolsRightOfAssignment[i] != null) {
-            if (functionName === "roots") {
-              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("roots_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
-            }
-            if (functionName === "defint") {
-              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("defint_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
-            }
-            if (functionName === "sum") {
-              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("sum_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
-            }
-            if (functionName === "product") {
-              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("product_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
-            }
-            if (functionName === "for") {
-              symbolsRightOfAssignment[i] = symbolsRightOfAssignment[i].replace(new RegExp("for_" + (functionInvokationsScanningStack.length - 1) + "_"), "");
-            }
-          }
-        }
-        if (token !== ")") {
-          scan_error(") expected");
-        }
-        get_next_token();
-        if (functionName === "roots" || functionName === "defint" || functionName === "sum" || functionName === "product" || functionName === "for") {
-          functionInvokationsScanningStack.pop();
-        }
-        if (functionName === symbol_1.symbol(defs_1.PATTERN).printname) {
-          defs_1.defs.patternHasBeenFound = true;
-        }
-        if (defs_1.DEBUG) {
-          console.log("-- scan_function_call_with_function_name end");
-        }
-        return list_1.makeList(...fcall);
-      }
-      function scan_function_call_without_function_name(lhs) {
-        if (defs_1.DEBUG) {
-          console.log("-- scan_function_call_without_function_name start");
-        }
-        const func = list_1.makeList(symbol_1.symbol(defs_1.EVAL), lhs);
-        const fcall = [func];
-        get_next_token();
-        scanningParameters.push(true);
-        if (token !== ")") {
-          fcall.push(scan_stmt());
-          while (token === ",") {
-            get_next_token();
-            fcall.push(scan_stmt());
-          }
-        }
-        scanningParameters.pop();
-        if (token !== ")") {
-          scan_error(") expected");
-        }
-        get_next_token();
-        if (defs_1.DEBUG) {
-          console.log(`-- scan_function_call_without_function_name end: ${fcall[fcall.length - 1]}`);
-        }
-        return list_1.makeList(...fcall);
-      }
-      function scan_subexpr() {
-        const n = 0;
-        if (token !== "(") {
-          scan_error("( expected");
-        }
-        token = get_next_token();
-        const result = scan_stmt();
-        if (token !== ")") {
-          scan_error(") expected");
-        }
-        get_next_token();
-        return result;
-      }
-      function scan_tensor() {
-        if (token !== "[") {
-          scan_error("[ expected");
-        }
-        get_next_token();
-        const elements = [scan_stmt()];
-        while (token === ",") {
-          token = get_next_token();
-          elements.push(scan_stmt());
-        }
-        const result = build_tensor(elements);
-        if (token !== "]") {
-          scan_error("] expected");
-        }
-        get_next_token();
-        return result;
-      }
-      function scan_error(errmsg) {
-        defs_1.defs.errorMessage = "";
-        while (input_str !== scan_str) {
-          if ((scanned[input_str] === "\n" || scanned[input_str] === "\r") && input_str + 1 === scan_str) {
-            break;
-          }
-          defs_1.defs.errorMessage += scanned[input_str++];
-        }
-        defs_1.defs.errorMessage += " ? ";
-        while (scanned[input_str] && scanned[input_str] !== "\n" && scanned[input_str] !== "\r") {
-          defs_1.defs.errorMessage += scanned[input_str++];
-        }
-        defs_1.defs.errorMessage += "\n";
-        run_1.stop(errmsg);
-      }
-      function build_tensor(elements) {
-        const p2 = alloc_1.alloc_tensor(elements.length);
-        p2.tensor.ndim = 1;
-        p2.tensor.dim[0] = elements.length;
-        for (let i = 0; i < elements.length; i++) {
-          p2.tensor.elem[i] = elements[i];
-        }
-        tensor_1.check_tensor_dimensions(p2);
-        return p2;
-      }
-      exports.build_tensor = build_tensor;
-      function get_next_token() {
-        newline_flag = 0;
-        while (true) {
-          get_token();
-          if (token !== T_NEWLINE) {
-            break;
-          }
-          newline_flag = 1;
-        }
-        if (defs_1.DEBUG) {
-          console.log(`get_next_token token: ${token}`);
-        }
-        return token;
-      }
-      function get_token() {
-        while (otherCFunctions_1.isspace(scanned[scan_str])) {
-          if (scanned[scan_str] === "\n" || scanned[scan_str] === "\r") {
-            token = T_NEWLINE;
-            scan_str++;
-            return;
-          }
-          scan_str++;
-        }
-        if (scanned[scan_str] === ";") {
-          token = T_NEWLINE;
-          scan_str++;
-          return;
-        }
-        token_str = scan_str;
-        if (scan_str === scanned.length) {
-          token = "";
-          return;
-        }
-        if (otherCFunctions_1.isdigit(scanned[scan_str]) || scanned[scan_str] === "." && otherCFunctions_1.isdigit(scanned[scan_str + 1])) {
-          while (otherCFunctions_1.isdigit(scanned[scan_str])) {
-            scan_str++;
-          }
-          if (scanned[scan_str] === ".") {
-            scan_str++;
-            while (otherCFunctions_1.isdigit(scanned[scan_str])) {
-              scan_str++;
-            }
-            if (scanned[scan_str] === "e" && (scanned[scan_str + 1] === "+" || scanned[scan_str + 1] === "-" || otherCFunctions_1.isdigit(scanned[scan_str + 1]))) {
-              scan_str += 2;
-              while (otherCFunctions_1.isdigit(scanned[scan_str])) {
-                scan_str++;
-              }
-            }
-            token = T_DOUBLE;
-          } else {
-            token = T_INTEGER;
-          }
-          update_token_buf(token_str, scan_str);
-          return;
-        }
-        if (otherCFunctions_1.isalpha(scanned[scan_str])) {
-          while (otherCFunctions_1.isalnumorunderscore(scanned[scan_str])) {
-            scan_str++;
-          }
-          let primes = scan_str;
-          while (scanned[primes] === "'") {
-            primes++;
-          }
-          if (primes > scan_str && scanned[primes] === "(") {
-            scan_str = primes;
-            token = T_PRIME;
-          } else if (scanned[scan_str] === "(") {
-            token = T_FUNCTION;
-          } else {
-            token = T_SYMBOL;
-          }
-          update_token_buf(token_str, scan_str);
-          return;
-        }
-        if (scanned[scan_str] === '"') {
-          scan_str++;
-          while (scanned[scan_str] !== '"') {
-            if (scan_str === scanned.length - 1) {
-              scan_str++;
-              scan_error("runaway string");
-              scan_str--;
-            }
-            scan_str++;
-          }
-          scan_str++;
-          token = T_STRING;
-          update_token_buf(token_str + 1, scan_str - 1);
-          return;
-        }
-        if (scanned[scan_str] === "#" || scanned[scan_str] === "-" && scanned[scan_str + 1] === "-") {
-          while (scanned[scan_str] && scanned[scan_str] !== "\n" && scanned[scan_str] !== "\r") {
-            scan_str++;
-          }
-          if (scanned[scan_str]) {
-            scan_str++;
-          }
-          token = T_NEWLINE;
-          return;
-        }
-        if (scanned[scan_str] === ":" && scanned[scan_str + 1] === "=") {
-          scan_str += 2;
-          token = T_QUOTASSIGN;
-          return;
-        }
-        if (scanned[scan_str] === "=" && scanned[scan_str + 1] === "=") {
-          scan_str += 2;
-          token = T_EQ;
-          return;
-        }
-        if (scanned[scan_str] === "!" && scanned[scan_str + 1] === "=") {
-          scan_str += 2;
-          token = T_NEQ;
-          return;
-        }
-        if (scanned[scan_str] === "<" && scanned[scan_str + 1] === "=") {
-          scan_str += 2;
-          token = T_LTEQ;
-          return;
-        }
-        if (scanned[scan_str] === ">" && scanned[scan_str + 1] === "=") {
-          scan_str += 2;
-          token = T_GTEQ;
-          return;
-        }
-        token = scanned[scan_str++];
-      }
-      function update_token_buf(a, b) {
-        token_buf = scanned.substring(a, b);
-      }
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/special.js
   var require_special = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/special.js"(exports) {
@@ -8485,6 +8598,7 @@
       var bignum_1 = require_bignum();
       var degree_1 = require_degree();
       var denominator_1 = require_denominator();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var factorpoly_1 = require_factorpoly();
       var factors_1 = require_factors();
@@ -8506,7 +8620,7 @@
         const F = eval_1.Eval(defs_1.cadr(p1));
         const p2 = eval_1.Eval(defs_1.caddr(p1));
         const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
-        return expand(F, X);
+        return decimals_1.withFractions((p) => expand(p, X), F);
       }
       function Eval_apart(p1) {
         return at_1.evalAtValue(p1, evalApart);
@@ -8516,7 +8630,7 @@
         const F = eval_1.Eval(defs_1.cadr(p1));
         const p2 = eval_1.Eval(defs_1.caddr(p1));
         const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
-        return apart(F, X);
+        return decimals_1.withFractions((p) => apart(p, X), F);
       }
       function apart(F, X) {
         return expand(F, X, true);
@@ -8749,12 +8863,8 @@
   var require_roots = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/roots.js"(exports) {
       "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.decimalsToFractions = exports.withDecimals = exports.normalizeEquation = exports.equationToExpr = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
+      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.normalizeEquation = exports.equationToExpr = void 0;
       var alloc_1 = require_alloc();
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -8768,6 +8878,7 @@
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
       var cos_1 = require_cos();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var factorpoly_1 = require_factorpoly();
@@ -8803,58 +8914,8 @@
         return [POLY1, X1];
       }
       exports.normalizeEquation = normalizeEquation;
-      function withDecimals(f) {
-        return (p1) => {
-          let found = false;
-          const exact = (p) => {
-            found = found || hasDouble(p);
-            return decimalsToFractions(p);
-          };
-          const relations = [defs_1.SETQ, defs_1.TESTEQ, defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE];
-          const sides = (p) => {
-            if (defs_1.istensor(p)) {
-              return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(sides)) : p;
-            }
-            if (defs_1.iscons(p) && relations.some((op) => defs_1.car(p) === symbol_1.symbol(op))) {
-              return list_1.makeList(defs_1.car(p), ...p.tail().map((q) => exact(eval_1.Eval(q))));
-            }
-            const value = eval_1.Eval(p);
-            return defs_1.issymbol(p) && value !== p ? sides(value) : exact(value);
-          };
-          const equation = sides(exact(defs_1.cadr(p1)));
-          if (!found) {
-            return f(p1);
-          }
-          return float_1.zzfloat(f(list_1.makeList(defs_1.car(p1), equation, ...p1.tail().slice(1))));
-        };
-      }
-      exports.withDecimals = withDecimals;
-      function hasDouble(p) {
-        return defs_1.isdouble(p) || defs_1.istensor(p) && p.elem.some(hasDouble) || defs_1.iscons(p) && [...p].some(hasDouble);
-      }
-      function decimalsToFractions(p) {
-        if (defs_1.isdouble(p)) {
-          return Number.isFinite(p.d) ? decimalToRational(p.d) : p;
-        }
-        if (defs_1.istensor(p)) {
-          return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(decimalsToFractions)) : p;
-        }
-        return defs_1.iscons(p) ? list_1.makeList(...[...p].map(decimalsToFractions)) : p;
-      }
-      exports.decimalsToFractions = decimalsToFractions;
-      function decimalToRational(d) {
-        const short = Number(d.toPrecision(14));
-        const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
-        const [mantissa, exponent] = clean.toExponential().split("e");
-        const [whole, digits = ""] = mantissa.split(".");
-        const shift = Number(exponent) - digits.length;
-        const a = big_integer_1.default(whole + digits).multiply(big_integer_1.default(10).pow(Math.max(shift, 0)));
-        const b = big_integer_1.default(10).pow(Math.max(-shift, 0));
-        const g = big_integer_1.default.gcd(a, b);
-        return bignum_1.rational(a.divide(g), b.divide(g));
-      }
       function Eval_roots(p1) {
-        return at_1.evalFree(p1, (p) => float_1.evalExactly(withDecimals(evalRoots), p));
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(decimals_1.withDecimals(evalRoots), p));
       }
       exports.Eval_roots = Eval_roots;
       function evalRoots(POLY) {
@@ -10675,6 +10736,7 @@
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var is_1 = require_is();
@@ -10684,7 +10746,6 @@
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var quantity_1 = require_quantity();
-      var roots_1 = require_roots();
       var simplify_1 = require_simplify();
       function Eval_test(p1) {
         const orig = p1;
@@ -10743,7 +10804,7 @@
         if (!hasDecimals(sides)) {
           return test(op, sides[0], sides[1]);
         }
-        const [lhs, rhs] = sides.map(roots_1.decimalsToFractions);
+        const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
         const result = defs_1.noFloats(test, op, lhs, rhs);
         if (!defs_1.iscons(result)) {
           return result;
@@ -10789,7 +10850,7 @@
           return { sign: 0, known: {} };
         }
         if (hasDecimals([arg1, arg2])) {
-          return defs_1.noFloats(compare, roots_1.decimalsToFractions(arg1), roots_1.decimalsToFractions(arg2));
+          return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));
         }
         const finite = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && logic_simplify_1.comparable(p) && assume_1.facts(p).real === true;
         if (infinite(arg1) !== infinite(arg2) && [arg1, arg2].every((p) => infinite(p) !== 0 || finite(p))) {
@@ -10832,6 +10893,7 @@
       var at_1 = require_at();
       var bignum_1 = require_bignum();
       var derivative_1 = require_derivative();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var expand_1 = require_expand();
       var factorial_1 = require_factorial();
@@ -10844,12 +10906,12 @@
       var test_1 = require_test();
       function Eval_laplace(p1) {
         misc_1.checkArgCount(p1, 1, 3);
-        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), laplace);
+        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), (...args) => decimals_1.withFractions(laplace, ...args));
       }
       exports.Eval_laplace = Eval_laplace;
       function Eval_invlaplace(p1) {
         misc_1.checkArgCount(p1, 1, 3);
-        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), invlaplace);
+        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), (...args) => decimals_1.withFractions(invlaplace, ...args));
       }
       exports.Eval_invlaplace = Eval_invlaplace;
       var call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));
@@ -11611,6 +11673,7 @@
       var add_1 = require_add();
       var bignum_1 = require_bignum();
       var det_1 = require_det();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var multiply_1 = require_multiply();
@@ -11628,9 +11691,10 @@
       }
       exports.Eval_matrixrank = Eval_matrixrank;
       function Eval_nullspace(p1) {
-        const M = matrixArg(p1, "nullspace");
-        const basis = nullBasis(M);
-        return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
+        return decimals_1.withFractions((M) => {
+          const basis = nullBasis(M);
+          return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
+        }, matrixArg(p1, "nullspace"));
       }
       exports.Eval_nullspace = Eval_nullspace;
       function nullBasis(M) {
@@ -11650,11 +11714,14 @@
       }
       exports.nullBasis = nullBasis;
       function Eval_eigenvalues(p1) {
-        return list(eigenvalues(squareArg(p1, "eigenvalues")));
+        return decimals_1.withFractions((M) => list(eigenvalues(M)), squareArg(p1, "eigenvalues"));
       }
       exports.Eval_eigenvalues = Eval_eigenvalues;
       function Eval_eigenvectors(p1) {
-        const M = squareArg(p1, "eigenvectors");
+        return decimals_1.withFractions(eigenvectors, squareArg(p1, "eigenvectors"));
+      }
+      exports.Eval_eigenvectors = Eval_eigenvectors;
+      function eigenvectors(M) {
         return matrix([].concat(...eigenvalues(M).map((lambda) => {
           const basis = nullBasis(shift(M, lambda));
           if (!basis.length) {
@@ -11663,7 +11730,6 @@
           return basis;
         })));
       }
-      exports.Eval_eigenvectors = Eval_eigenvectors;
       function eigenvalues(M) {
         const x = symbol_1.symbol(defs_1.SECRETX);
         const r = roots_1.roots(det_1.det(shift(M, x)), x);
@@ -11773,6 +11839,7 @@
       var bignum_1 = require_bignum();
       var conj_1 = require_conj();
       var det_1 = require_det();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var factorial_1 = require_factorial();
       var float_1 = require_float();
@@ -11839,7 +11906,10 @@
       exports.Eval_laplacian = Eval_laplacian;
       function Eval_lu(p1) {
         misc_1.checkArgCount(p1, 1);
-        const A = squareArg(p1, "lu");
+        return decimals_1.withFractions(lu, squareArg(p1, "lu"));
+      }
+      exports.Eval_lu = Eval_lu;
+      function lu(A) {
         const n = A.dim[0];
         const Um = rowsOf(A);
         const L = identity(n);
@@ -11864,10 +11934,12 @@
         }
         return stack([rref_1.matrix(L), rref_1.matrix(Um), rref_1.matrix(P)]);
       }
-      exports.Eval_lu = Eval_lu;
       function Eval_qr(p1) {
         misc_1.checkArgCount(p1, 1);
-        const A = squareArg(p1, "qr");
+        return decimals_1.withFractions(qr, squareArg(p1, "qr"));
+      }
+      exports.Eval_qr = Eval_qr;
+      function qr(A) {
         const n = A.dim[0];
         const rows = rowsOf(A);
         const column = (j) => rows.map((r) => r[j]);
@@ -11889,10 +11961,12 @@
         const R = rref_1.matrix(Q.map((q) => rows[0].map((_, j) => simplify_1.simplify(dot(q, column(j))))));
         return stack([Qm, R]);
       }
-      exports.Eval_qr = Eval_qr;
       function Eval_cholesky(p1) {
         misc_1.checkArgCount(p1, 1);
-        const A = squareArg(p1, "cholesky");
+        return decimals_1.withFractions(cholesky, squareArg(p1, "cholesky"));
+      }
+      exports.Eval_cholesky = Eval_cholesky;
+      function cholesky(A) {
         const n = A.dim[0];
         const a = rowsOf(A);
         const L = identity(n).map((r) => r.map(() => defs_1.Constants.zero));
@@ -11916,7 +11990,6 @@
         }
         return rref_1.matrix(L);
       }
-      exports.Eval_cholesky = Eval_cholesky;
       function matrixExponential(A) {
         if (A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
           run_1.stop("exp: square matrix expected");
@@ -13487,6 +13560,7 @@
       var log_1 = require_log();
       var bignum_1 = require_bignum();
       var derivative_1 = require_derivative();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var guess_1 = require_guess();
@@ -13689,8 +13763,11 @@
       function evalIntegral(p1) {
         misc_1.checkArgCount(p1, 1, Infinity);
         let n = 0;
+        let F = eval_1.Eval(defs_1.cadr(p1));
+        if (decimals_1.hasDouble(F)) {
+          return float_1.evalExactly(evalIntegral, list_1.makeList(defs_1.car(p1), F, ...p1.tail().slice(1)));
+        }
         p1 = defs_1.cdr(p1);
-        let F = eval_1.Eval(defs_1.car(p1));
         p1 = defs_1.cdr(p1);
         const p2 = eval_1.Eval(defs_1.car(p1));
         let N, X;
@@ -16819,6 +16896,7 @@
       var clock_1 = require_clock();
       var condense_1 = require_condense();
       var eval_1 = require_eval();
+      var decimals_1 = require_decimals();
       var float_1 = require_float();
       var inner_1 = require_inner();
       var is_1 = require_is();
@@ -16847,8 +16925,7 @@
       var factor_1 = require_factor();
       var numerator_1 = require_numerator();
       function Eval_simplify(p1) {
-        const arg = runUserDefinedSimplifications(defs_1.cadr(p1));
-        return simplify(eval_1.Eval(arg));
+        return decimals_1.withFractions((p) => simplify(eval_1.Eval(runUserDefinedSimplifications(p))), defs_1.cadr(p1));
       }
       exports.Eval_simplify = Eval_simplify;
       function runUserDefinedSimplifications(p) {
@@ -16911,6 +16988,10 @@
       }
       exports.simplifyForCodeGeneration = simplifyForCodeGeneration;
       function simplify(p1) {
+        return decimals_1.withFractions(simplifyExactly, p1);
+      }
+      exports.simplify = simplify;
+      function simplifyExactly(p1) {
         if (defs_1.defs.codeGen && defs_1.car(p1) === symbol_1.symbol(defs_1.FUNCTION)) {
           const fbody = defs_1.cadr(p1);
           const p3 = simplify(eval_1.Eval(fbody));
@@ -16965,7 +17046,6 @@
         p1 = simplify_rewrites_1.simplify_quotients(p1);
         return p1;
       }
-      exports.simplify = simplify;
       function rationalize_sqrt_denominator(p1) {
         const hasSymbol = (p) => defs_1.issymbol(p) || defs_1.iscons(p) && p.tail().some(hasSymbol);
         const numericSqrt = (p) => {
@@ -17620,6 +17700,7 @@
       var is_1 = require_is();
       var misc_1 = require_misc();
       var quotient_1 = require_quotient();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var gcd_1 = require_gcd();
       var multiply_1 = require_multiply();
@@ -17627,7 +17708,7 @@
         p1 = defs_1.cdr(p1);
         let result = eval_1.Eval(defs_1.car(p1));
         if (defs_1.iscons(p1)) {
-          result = p1.tail().reduce((a, b) => lcm(a, eval_1.Eval(b)), result);
+          result = p1.tail().reduce((a, b) => decimals_1.withFractions(lcm, a, eval_1.Eval(b)), result);
         }
         return result;
       }
@@ -18094,6 +18175,7 @@ FACTOR=${p8}`);
       var find_1 = require_find();
       var symbol_2 = require_symbol();
       var coeff_1 = require_coeff();
+      var decimals_1 = require_decimals();
       var guess_1 = require_guess();
       var quotient_1 = require_quotient();
       var list_1 = require_list();
@@ -18103,13 +18185,20 @@ FACTOR=${p8}`);
         p1 = defs_1.cdr(p1);
         let result = eval_1.Eval(defs_1.car(p1));
         if (defs_1.iscons(p1)) {
-          result = p1.tail().reduce((acc, p) => gcd(acc, eval_1.Eval(p)), result);
+          result = p1.tail().reduce((acc, p) => decimals_1.withFractions((a, b) => defs_1.doexpand(gcd_main, a, b), acc, eval_1.Eval(p)), result);
         }
         return result;
       }
       exports.Eval_gcd = Eval_gcd;
       function gcd(p1, p2) {
-        return defs_1.doexpand(gcd_main, p1, p2);
+        return decimals_1.withFractions((a, b) => {
+          const g = defs_1.doexpand(gcd_main, a, b);
+          if (a === p1 && b === p2) {
+            return g;
+          }
+          const factors = defs_1.ismultiply(g) ? g.tail() : [g];
+          return multiply_1.multiply_all(factors.filter((q) => !defs_1.isNumericAtom(q)));
+        }, p1, p2);
       }
       exports.gcd = gcd;
       function gcd_main(p1, p2) {
@@ -22139,6 +22228,7 @@ FACTOR=${p8}`);
       var assume_1 = require_assume();
       var at_1 = require_at();
       var derivative_1 = require_derivative();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var imag_1 = require_imag();
@@ -22171,7 +22261,7 @@ FACTOR=${p8}`);
         }
         const free = (rs) => at_1.boundToValue(rs.map((r) => r[0]));
         const bounds = ranges.map(([, a, b], i) => symbol_1.withFreeVariables(free(ranges.slice(i + 1)), () => [eval_1.Eval(a), eval_1.Eval(b)]));
-        return symbol_1.withFreeVariables(free(ranges), () => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), eval_1.Eval(defs_1.cadr(p1))));
+        return symbol_1.withFreeVariables(free(ranges), () => decimals_1.withFractions((G) => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), G), eval_1.Eval(defs_1.cadr(p1))));
       }
       function definite(F, X, A, B) {
         const factors = defs_1.ismultiply(F) ? F.tail() : [];
@@ -23514,6 +23604,7 @@ FACTOR=${p8}`);
       var add_1 = require_add();
       var at_1 = require_at();
       var derivative_1 = require_derivative();
+      var decimals_1 = require_decimals();
       var det_1 = require_det();
       var eval_1 = require_eval();
       var float_1 = require_float();
@@ -23536,7 +23627,7 @@ FACTOR=${p8}`);
       var guess_1 = require_guess();
       var tensor_1 = require_tensor();
       function Eval_solve(p1) {
-        return at_1.evalFree(p1, (p) => float_1.evalExactly(roots_1.withDecimals(solve), p));
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(decimals_1.withDecimals(solve), p));
       }
       exports.Eval_solve = Eval_solve;
       function solve(p1) {
@@ -23759,6 +23850,7 @@ FACTOR=${p8}`);
       var det_1 = require_det();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
+      var float_1 = require_float();
       var imag_1 = require_imag();
       var integral_1 = require_integral();
       var assume_1 = require_assume();
@@ -23780,7 +23872,7 @@ FACTOR=${p8}`);
         const Y = defs_1.caddr(p1);
         const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
         const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
-        return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => evalDsolve(p1)));
+        return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => float_1.evalExactly(evalDsolve, p1)));
       }
       exports.Eval_dsolve = Eval_dsolve;
       function evalDsolve(p1) {
@@ -24234,9 +24326,6 @@ FACTOR=${p8}`);
         if (odes.length !== n || !Ys.every((F) => defs_1.cadr(F) === t)) {
           run_1.stop("dsolve: a system takes as many equations as functions like x(t), y(t) of one variable");
         }
-        if (odes.some(is_1.isfloating)) {
-          run_1.stop("dsolve: a system needs exact coefficients, 1/2 instead of 0.5");
-        }
         const s = symbol_1.usr_symbol("$s");
         const ys = Ys.map((_, j) => symbol_1.usr_symbol("$y" + (j + 1)));
         const ds = Ys.map((_, j) => symbol_1.usr_symbol("$d" + (j + 1)));
@@ -24393,13 +24482,16 @@ FACTOR=${p8}`);
       var big_integer_1 = __importDefault(require_BigInteger());
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var decimals_1 = require_decimals();
       var eval_1 = require_eval();
+      var float_1 = require_float();
       var at_1 = require_at();
       var mpoly_1 = require_mpoly();
       var roots_1 = require_roots();
       var scan_1 = require_scan();
       function Eval_groebner(p1) {
-        return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? evalGroebner(p1) : at_1.evalFree(p1, evalGroebner);
+        const basis = (p) => float_1.evalExactly(decimals_1.withDecimals(evalGroebner), p);
+        return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? basis(p1) : at_1.evalFree(p1, basis);
       }
       exports.Eval_groebner = Eval_groebner;
       function evalGroebner(p1) {

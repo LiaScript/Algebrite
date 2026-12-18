@@ -25,6 +25,7 @@ import {
 } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
+import { decimalsToFractions } from './decimals';
 import { Eval } from './eval';
 import { zzfloat } from './float';
 import {
@@ -38,7 +39,6 @@ import { makeList } from './list';
 import { equal } from './misc';
 import { negate } from './multiply';
 import { isQuantity } from './quantity';
-import { decimalsToFractions } from './roots';
 import { simplify } from './simplify';
 
 // If the number of args is odd then the last arg is the default result.

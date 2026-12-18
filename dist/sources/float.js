@@ -7,6 +7,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const bigfloat_1 = require("./bigfloat");
 const bignum_1 = require("./bignum");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
@@ -50,15 +51,20 @@ function checkFloatHasWorkedOutCompletely(nodeToCheck) {
 }
 // Runs an exact algorithm (roots, integral tables, ...) with float evaluation
 // off and converts its result afterwards when it was asked for inside
-// float(): those algorithms cannot match or factor float coefficients.
+// float(): those algorithms cannot match or factor float coefficients. Decimal
+// numbers in the call are taken as fractions, see decimals.ts.
 function evalExactly(f, p1) {
-    const asFloats = defs_1.defs.evaluatingAsFloats;
-    const result = defs_1.noFloats(f, p1);
+    const decimal = decimals_1.hasDouble(p1);
+    const asFloats = defs_1.defs.evaluatingAsFloats || decimal;
+    const result = defs_1.noFloats(f, asFloats ? decimals_1.decimalsToFractions(p1) : p1);
     // an unevaluated call comes back as it is, also inside the result
     // (a*defint(...)): converting it would evaluate it again, without end
     const unevaluated = (p) => defs_1.iscons(p) && (defs_1.car(p) === defs_1.car(p1) || p.tail().some(unevaluated));
-    if (!asFloats || unevaluated(result)) {
+    if (!asFloats) {
         return result;
+    }
+    if (unevaluated(result)) {
+        return decimal ? decimals_1.fractionsToDecimals(result) : result;
     }
     return zzfloat(result);
 }
@@ -88,6 +94,10 @@ function yyfloat_(p1) {
             // without a value the exact call: floats in it help nobody
             const value = quadrature_1.numericDefint(p1);
             return value === undefined ? p1 : bignum_1.double(value);
+        }
+        // exp(x) keeps its e, Eval takes the value of exp(2.0)
+        if (defs_1.ispower(p1) && defs_1.cadr(p1) === symbol_1.symbol(defs_1.E)) {
+            return list_1.makeList(symbol_1.symbol(defs_1.POWER), symbol_1.symbol(defs_1.E), yyfloat_(defs_1.caddr(p1)));
         }
         return (_a = bigTrig(p1)) !== null && _a !== void 0 ? _a : list_1.makeList(...p1.map(yyfloat_));
     }

@@ -54,6 +54,7 @@ import { integer, nativeDouble, rational } from './bignum';
 import { clockform } from './clock';
 import { Condense, yycondense } from './condense';
 import { Eval } from './eval';
+import { withFractions } from './decimals';
 import { yyfloat } from './float';
 import { inner } from './inner';
 import {
@@ -102,8 +103,8 @@ import { factor } from "./factor";
 import { numerator } from "./numerator";
 
 export function Eval_simplify(p1: U) {
-  const arg = runUserDefinedSimplifications(cadr(p1));
-  return simplify(Eval(arg));
+  // fractions from the start: 0.1*x+0.2*x-0.3*x is 5.6e-17*x otherwise
+  return withFractions((p) => simplify(Eval(runUserDefinedSimplifications(p))), cadr(p1));
 }
 
 function runUserDefinedSimplifications(p: U): U {
@@ -208,6 +209,10 @@ export function simplifyForCodeGeneration(p: U): U {
 }
 
 export function simplify(p1: U): U {
+  return withFractions(simplifyExactly, p1);
+}
+
+function simplifyExactly(p1: U): U {
   // when we do code generation, we proceed to
   // fully evaluate and simplify the body of
   // a function, so we resolve all variables

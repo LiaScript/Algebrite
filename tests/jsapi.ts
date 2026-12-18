@@ -19,7 +19,7 @@ test('vector as JS array', (t) => {
 
 test('string and float elements', (t) => {
   t.is('a*d-b*c', Algebrite.det([['a', 'b'], ['c', 'd']]).toString());
-  t.is('[0.5,1+x]', Algebrite.simplify([0.5, 'x+1']).toString());
+  t.is('[0.5,1.0+x]', Algebrite.simplify([0.5, 'x+1']).toString());
 });
 
 test('string arguments still work', (t) => {

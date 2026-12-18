@@ -13,6 +13,7 @@ const is_1 = require("./is");
 const find_1 = require("../runtime/find");
 const symbol_2 = require("../runtime/symbol");
 const coeff_1 = require("./coeff");
+const decimals_1 = require("./decimals");
 const guess_1 = require("./guess");
 const quotient_1 = require("./quotient");
 const list_1 = require("./list");
@@ -26,13 +27,22 @@ function Eval_gcd(p1) {
     p1 = defs_1.cdr(p1);
     let result = eval_1.Eval(defs_1.car(p1));
     if (defs_1.iscons(p1)) {
-        result = p1.tail().reduce((acc, p) => gcd(acc, eval_1.Eval(p)), result);
+        result = p1.tail().reduce((acc, p) => decimals_1.withFractions((a, b) => defs_1.doexpand(gcd_main, a, b), acc, eval_1.Eval(p)), result);
     }
     return result;
 }
 exports.Eval_gcd = Eval_gcd;
+// Among floats (inside a float evaluation) a numeric factor means nothing, and
+// Condense would take one out again and again: the gcd of 0.5*x and x*y is x.
 function gcd(p1, p2) {
-    return defs_1.doexpand(gcd_main, p1, p2);
+    return decimals_1.withFractions((a, b) => {
+        const g = defs_1.doexpand(gcd_main, a, b);
+        if (a === p1 && b === p2) { // nothing converted
+            return g;
+        }
+        const factors = defs_1.ismultiply(g) ? g.tail() : [g];
+        return multiply_1.multiply_all(factors.filter((q) => !defs_1.isNumericAtom(q)));
+    }, p1, p2);
 }
 exports.gcd = gcd;
 function gcd_main(p1, p2) {

@@ -31,6 +31,7 @@ import { add, add_all, subtract } from './add';
 import { isNegative, isNonzero, isPositive } from './assume';
 import { boundToValue } from './at';
 import { derivative } from './derivative';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
@@ -89,7 +90,10 @@ function evalDefint(p1: U) {
     withFreeVariables(free(ranges.slice(i + 1)), () => [Eval(a), Eval(b)])
   );
   return withFreeVariables(free(ranges), () =>
-    ranges.reduce((F, [x], i) => definite(F, Eval(x), bounds[i][0], bounds[i][1]), Eval(cadr(p1)))
+    withFractions(
+      (G) => ranges.reduce((F, [x], i) => definite(F, Eval(x), bounds[i][0], bounds[i][1]), G),
+      Eval(cadr(p1))
+    )
   );
 }
 

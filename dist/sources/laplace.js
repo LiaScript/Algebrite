@@ -8,6 +8,7 @@ const add_1 = require("./add");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const expand_1 = require("./expand");
 const factorial_1 = require("./factorial");
@@ -22,12 +23,12 @@ const test_1 = require("./test");
 // Rules not covered return the call unevaluated, like unknown functions.
 function Eval_laplace(p1) {
     misc_1.checkArgCount(p1, 1, 3);
-    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), laplace);
+    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), (...args) => decimals_1.withFractions(laplace, ...args));
 }
 exports.Eval_laplace = Eval_laplace;
 function Eval_invlaplace(p1) {
     misc_1.checkArgCount(p1, 1, 3);
-    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), invlaplace);
+    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), (...args) => decimals_1.withFractions(invlaplace, ...args));
 }
 exports.Eval_invlaplace = Eval_invlaplace;
 const call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));

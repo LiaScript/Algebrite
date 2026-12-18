@@ -26,6 +26,7 @@ import { collectUserSymbols, is_usr_symbol, symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { evalFree } from './at';
 import { derivative } from './derivative';
+import { withDecimals } from './decimals';
 import { det } from './det';
 import { Eval } from './eval';
 import { evalExactly } from './float';
@@ -43,8 +44,7 @@ import {
   keepAssumedRoots,
   normalizeEquation,
   roots,
-  rootsList,
-  withDecimals
+  rootsList
 } from './roots';
 import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';

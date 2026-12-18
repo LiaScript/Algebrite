@@ -12,6 +12,7 @@ const bignum_1 = require("./bignum");
 const clock_1 = require("./clock");
 const condense_1 = require("./condense");
 const eval_1 = require("./eval");
+const decimals_1 = require("./decimals");
 const float_1 = require("./float");
 const inner_1 = require("./inner");
 const is_1 = require("./is");
@@ -40,8 +41,8 @@ const gcd_multivariate_1 = require("./gcd_multivariate");
 const factor_1 = require("./factor");
 const numerator_1 = require("./numerator");
 function Eval_simplify(p1) {
-    const arg = runUserDefinedSimplifications(defs_1.cadr(p1));
-    return simplify(eval_1.Eval(arg));
+    // fractions from the start: 0.1*x+0.2*x-0.3*x is 5.6e-17*x otherwise
+    return decimals_1.withFractions((p) => simplify(eval_1.Eval(runUserDefinedSimplifications(p))), defs_1.cadr(p1));
 }
 exports.Eval_simplify = Eval_simplify;
 function runUserDefinedSimplifications(p) {
@@ -123,6 +124,10 @@ function simplifyForCodeGeneration(p) {
 }
 exports.simplifyForCodeGeneration = simplifyForCodeGeneration;
 function simplify(p1) {
+    return decimals_1.withFractions(simplifyExactly, p1);
+}
+exports.simplify = simplify;
+function simplifyExactly(p1) {
     // when we do code generation, we proceed to
     // fully evaluate and simplify the body of
     // a function, so we resolve all variables
@@ -196,7 +201,6 @@ function simplify(p1) {
     p1 = simplify_rewrites_1.simplify_quotients(p1);
     return p1;
 }
-exports.simplify = simplify;
 // Multiply by the conjugate (sqrt(r) -> -sqrt(r)) until no square root of a
 // number is left in the denominator: 1/(1+2^(1/2)) = -1+2^(1/2). Each round
 // removes one root, 1/(1+2^(1/2)+3^(1/2)) takes two. Only for a sum without

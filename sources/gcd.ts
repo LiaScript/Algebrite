@@ -29,10 +29,11 @@ import {
 import { Find } from '../runtime/find';
 import { collectUserSymbols } from '../runtime/symbol';
 import { coeff } from './coeff';
+import { withFractions } from './decimals';
 import { guess } from './guess';
 import { divpoly } from './quotient';
 import { makeList } from './list';
-import { divide, multiply } from './multiply';
+import { divide, multiply, multiply_all } from './multiply';
 import { power } from './power';
 
 // Greatest common denominator
@@ -44,13 +45,26 @@ export function Eval_gcd(p1: U) {
   let result = Eval(car(p1));
 
   if (iscons(p1)) {
-    result = p1.tail().reduce((acc: U, p: U) => gcd(acc, Eval(p)), result);
+    result = p1.tail().reduce((acc: U, p: U) => withFractions((a, b) => doexpand(gcd_main, a, b), acc, Eval(p)), result);
   }
   return result;
 }
 
+// Among floats (inside a float evaluation) a numeric factor means nothing, and
+// Condense would take one out again and again: the gcd of 0.5*x and x*y is x.
 export function gcd(p1: U, p2: U): U {
-  return doexpand(gcd_main, p1, p2);
+  return withFractions(
+    (a, b) => {
+      const g = doexpand(gcd_main, a, b);
+      if (a === p1 && b === p2) { // nothing converted
+        return g;
+      }
+      const factors = ismultiply(g) ? g.tail() : [g];
+      return multiply_all(factors.filter((q) => !isNumericAtom(q)));
+    },
+    p1,
+    p2
+  );
 }
 
 function gcd_main(p1: U, p2: U): U {

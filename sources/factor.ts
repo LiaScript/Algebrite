@@ -3,12 +3,16 @@ import {
   cadr,
   cdddr,
   Constants,
+  defs,
   isadd,
   iscons,
   ismultiply,
+  isNumericAtom,
   ispower,
   MAXPRIMETAB,
   NIL,
+  noexpand,
+  noFloats,
   Num,
   primetab,
   U
@@ -17,7 +21,9 @@ import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { collectUserSymbols, symbol } from "../runtime/symbol";
 import { integer, nativeInt } from './bignum';
+import { decimalsToFractions, hasDouble } from './decimals';
 import { Eval } from './eval';
+import { zzfloat } from './float';
 import { factorpoly } from './factorpoly';
 import { guess } from './guess';
 import { isinteger, isposint } from './is';
@@ -28,6 +34,14 @@ import { factor_number } from './pollard';
 // factor a polynomial or integer
 export function Eval_factor(p1: U) {
   const top = Eval(cadr(p1));
+  if (isNumericAtom(top) || !(defs.evaluatingAsFloats || hasDouble(top))) {
+    return factorIn(p1, top);
+  }
+  // decimal numbers: the product of the factors must not be expanded again
+  return noexpand(zzfloat, noFloats(factorIn, p1, decimalsToFractions(top)));
+}
+
+function factorIn(p1: U, top: U): U {
   const p2 = Eval(caddr(p1));
   let variable = p2 === symbol(NIL) ? guess(top) : p2;
   if (p2 === symbol(NIL) && !Find(top, variable)) {

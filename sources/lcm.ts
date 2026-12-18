@@ -12,6 +12,7 @@ import { guess } from './guess';
 import { ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { equal } from './misc';
 import { divpoly } from './quotient';
+import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { gcd } from './gcd';
 import { divide, multiply } from './multiply';
@@ -21,7 +22,7 @@ export function Eval_lcm(p1: U) {
   p1 = cdr(p1);
   let result = Eval(car(p1));
   if (iscons(p1)) {
-    result = p1.tail().reduce((a: U, b: U) => lcm(a, Eval(b)), result);
+    result = p1.tail().reduce((a: U, b: U) => withFractions(lcm, a, Eval(b)), result);
   }
   return result;
 }

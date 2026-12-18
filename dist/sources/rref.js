@@ -11,6 +11,7 @@ const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
 const det_1 = require("./det");
+const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const multiply_1 = require("./multiply");
@@ -34,9 +35,10 @@ exports.Eval_matrixrank = Eval_matrixrank;
 // With no free column the only solution is the zero vector, returned as the
 // single row, since there is no empty-list value.
 function Eval_nullspace(p1) {
-    const M = matrixArg(p1, 'nullspace');
-    const basis = nullBasis(M);
-    return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
+    return decimals_1.withFractions((M) => {
+        const basis = nullBasis(M);
+        return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
+    }, matrixArg(p1, 'nullspace'));
 }
 exports.Eval_nullspace = Eval_nullspace;
 function nullBasis(M) {
@@ -59,13 +61,16 @@ exports.nullBasis = nullBasis;
 // whose characteristic polynomial roots() can factor. (eigenval is the
 // numerical one for symmetric matrices.)
 function Eval_eigenvalues(p1) {
-    return list(eigenvalues(squareArg(p1, 'eigenvalues')));
+    return decimals_1.withFractions((M) => list(eigenvalues(M)), squareArg(p1, 'eigenvalues'));
 }
 exports.Eval_eigenvalues = Eval_eigenvalues;
 // eigenvectors(M): the rows are a basis of each eigenspace, grouped in the
 // order of eigenvalues(M). Fewer than n rows: M is not diagonalizable.
 function Eval_eigenvectors(p1) {
-    const M = squareArg(p1, 'eigenvectors');
+    return decimals_1.withFractions(eigenvectors, squareArg(p1, 'eigenvectors'));
+}
+exports.Eval_eigenvectors = Eval_eigenvectors;
+function eigenvectors(M) {
     return matrix([].concat(...eigenvalues(M).map((lambda) => {
         const basis = nullBasis(shift(M, lambda));
         if (!basis.length) {
@@ -75,7 +80,6 @@ function Eval_eigenvectors(p1) {
         return basis;
     })));
 }
-exports.Eval_eigenvectors = Eval_eigenvectors;
 function eigenvalues(M) {
     const x = symbol_1.symbol(defs_1.SECRETX);
     const r = roots_1.roots(det_1.det(shift(M, x)), x);
