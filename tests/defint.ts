@@ -212,6 +212,22 @@ run_test([
   'defint(cos(x)/(sin(x)-1/2)^2,x,0,inf)',
   'Stop: defint: the integrand has a pole at x = 0.523599 inside the interval',
 
+  // poles far out: exp(x) = exp(60) at 60, exp(x/100) = exp(9) at 900; the
+  // integrand is about 1e-24 beside the first one, the scan used to end
+  // at 399. Before: a log of a negative number, -i*pi
+  'defint(exp(x)/((exp(x)-exp(60))*(exp(x)-exp(121/2))),x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 60 inside the interval',
+
+  'defint(exp(x)/(exp(x)-exp(200))^2,x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 200 inside the interval',
+
+  'defint(1/(exp(x/100)-exp(9)),x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 900 inside the interval',
+
+  // no pole: d/dx -1/(exp(x)+exp(60)) = exp(x)/(exp(x)+exp(60))^2
+  'defint(exp(x)/(exp(x)+exp(60))^2,x,0,inf)',
+  '1/(1+exp(60))',
+
   // no zero of the denominator: d/dx log(1+exp(-x)) = -1/(exp(x)+1), so
   // the integral is log(1+1) - log(1) = log(2)
   'defint(1/(exp(x)+1),x,0,inf)',

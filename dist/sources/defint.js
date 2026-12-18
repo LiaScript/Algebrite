@@ -353,7 +353,9 @@ function isRemovable(f, X, r) {
     if (values.every((v) => v.every(Number.isNaN))) {
         return undefined;
     }
-    return values.every(([far, near]) => Number.isFinite(far) && Number.isFinite(near) && near < 2 * far + 1e-9);
+    // relative only: beside the pole of exp(x)/((exp(x)-exp(60))*...) f is
+    // about 1e-24
+    return values.every(([far, near]) => Number.isFinite(far) && Number.isFinite(near) && near <= 2 * far);
 }
 function poleIn(p, X, inside) {
     if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
@@ -439,8 +441,9 @@ function zerosIn(g, X, inside) {
 // between two samples is bisected, a local minimum of abs(g) without one
 // (1-sin(x) at pi/2) is narrowed down; both count when g vanishes there, a
 // change of sign through a pole of g does not. An infinite interval is
-// sampled in s from 0 to 1 through x = lo+s/(1-s), hi-s/(1-s) or
-// tan(pi*(s-1/2)), dense near the finite end (exp(x)-2 on (0,inf)).
+// sampled in s from 0 to 1 through x = lo+u^2, hi-u^2 with u = s/(1-s), or
+// v*abs(v) with v = tan(pi*(s-1/2)): dense near the finite end (exp(x)-2 on
+// (0,inf)), samples up to about 1.6e5 (exp(x/100)-exp(9) at 900).
 // ponytail: fixed number of samples, two zeros between neighbouring samples
 // are missed when abs(g) has no local minimum among the samples there;
 // sample adaptively if that ever matters
@@ -449,12 +452,13 @@ function scanZeros(g, X, inside) {
         return;
     }
     const [lo, hi] = inside.scan;
+    const sq = (u) => u * Math.abs(u);
     const x = lo === -Infinity && hi === Infinity
-        ? (s) => Math.tan(Math.PI * (s - 0.5))
+        ? (s) => sq(Math.tan(Math.PI * (s - 0.5)))
         : hi === Infinity
-            ? (s) => lo + s / (1 - s)
+            ? (s) => lo + sq(s / (1 - s))
             : lo === -Infinity
-                ? (s) => hi - (1 - s) / s
+                ? (s) => hi - sq((1 - s) / s)
                 : (s) => lo + (hi - lo) * s;
     const at = (s) => numericAt(g, X, x(s));
     if (Number.isNaN(at(0.5)) && Number.isNaN(at(1 / Math.E))) {
@@ -484,6 +488,9 @@ function scanZeros(g, X, inside) {
     };
     for (let i = first + 1; i <= last; i++) {
         let r;
+        // the size of g around the candidate: a zero is small against it,
+        // relative because exp(x)-exp(60) is 1e13 at its rounded zero
+        let scale = Math.max(Math.abs(ys[i - 1]), Math.abs(ys[i]));
         if (ys[i] === 0) {
             r = xs[i];
         }
@@ -496,8 +503,11 @@ function scanZeros(g, X, inside) {
             Math.abs(ys[i]) <= Math.abs(ys[i + 1]) &&
             ys[i - 1] * ys[i + 1] > 0) {
             r = narrow(xs[i - 1], xs[i + 1], (p, q) => Math.abs(at(p)) < Math.abs(at(q)));
+            scale = Math.max(scale, Math.abs(ys[i + 1]));
         }
-        if (r !== undefined && Math.abs(at(r)) < 1e-9) {
+        // 1e-9 absolute as before, or 1e-9 of the neighbouring samples; a
+        // change of sign through a pole of g is large there
+        if (r !== undefined && Math.abs(at(r)) < 1e-9 * Math.max(1, scale)) {
             inside(x(r));
         }
     }

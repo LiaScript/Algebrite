@@ -21138,7 +21138,7 @@ FACTOR=${p8}`);
         if (values.every((v) => v.every(Number.isNaN))) {
           return void 0;
         }
-        return values.every(([far, near]) => Number.isFinite(far) && Number.isFinite(near) && near < 2 * far + 1e-9);
+        return values.every(([far, near]) => Number.isFinite(far) && Number.isFinite(near) && near <= 2 * far);
       }
       function poleIn(p, X, inside) {
         if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
@@ -21217,7 +21217,8 @@ FACTOR=${p8}`);
           return;
         }
         const [lo, hi] = inside.scan;
-        const x = lo === -Infinity && hi === Infinity ? (s) => Math.tan(Math.PI * (s - 0.5)) : hi === Infinity ? (s) => lo + s / (1 - s) : lo === -Infinity ? (s) => hi - (1 - s) / s : (s) => lo + (hi - lo) * s;
+        const sq = (u) => u * Math.abs(u);
+        const x = lo === -Infinity && hi === Infinity ? (s) => sq(Math.tan(Math.PI * (s - 0.5))) : hi === Infinity ? (s) => lo + sq(s / (1 - s)) : lo === -Infinity ? (s) => hi - sq((1 - s) / s) : (s) => lo + (hi - lo) * s;
         const at = (s) => numericAt(g, X, x(s));
         if (Number.isNaN(at(0.5)) && Number.isNaN(at(1 / Math.E))) {
           return;
@@ -21244,6 +21245,7 @@ FACTOR=${p8}`);
         };
         for (let i = first + 1; i <= last; i++) {
           let r;
+          let scale = Math.max(Math.abs(ys[i - 1]), Math.abs(ys[i]));
           if (ys[i] === 0) {
             r = xs[i];
           } else if (ys[i - 1] * ys[i] < 0) {
@@ -21251,8 +21253,9 @@ FACTOR=${p8}`);
             r = narrow(xs[i - 1], xs[i], (p) => Math.sign(at(p)) !== sign);
           } else if (i < last && Math.abs(ys[i]) < Math.abs(ys[i - 1]) && Math.abs(ys[i]) <= Math.abs(ys[i + 1]) && ys[i - 1] * ys[i + 1] > 0) {
             r = narrow(xs[i - 1], xs[i + 1], (p, q) => Math.abs(at(p)) < Math.abs(at(q)));
+            scale = Math.max(scale, Math.abs(ys[i + 1]));
           }
-          if (r !== void 0 && Math.abs(at(r)) < 1e-9) {
+          if (r !== void 0 && Math.abs(at(r)) < 1e-9 * Math.max(1, scale)) {
             inside(x(r));
           }
         }
