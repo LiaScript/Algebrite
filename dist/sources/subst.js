@@ -49,12 +49,14 @@ exports.subst = subst;
 // - d(f,x) at x = value is at(d(f,x),x,value), y'(value) for a function
 //   of x alone; substituting d(f,x) itself would differentiate with
 //   respect to the value. A free symbol just renames the variable.
+//   The same for an unevaluated antiderivative integral(f,x).
 // - at(f,x,v), sum/product(f,k,a,b), defint(f,x,a,b,...): only the value
 //   or the bounds are substituted, f and the variable stay.
 function substBound(expr, oldExpr, newExpr) {
     const head = defs_1.car(expr);
     const sub = (p) => subst(p, oldExpr, newExpr);
-    if (head === symbol_1.symbol(defs_1.DERIVATIVE) && misc_1.equal(defs_1.caddr(expr), oldExpr)) {
+    if ((head === symbol_1.symbol(defs_1.DERIVATIVE) || head === symbol_1.symbol(defs_1.INTEGRAL)) &&
+        misc_1.equal(defs_1.caddr(expr), oldExpr)) {
         return at_1.canRename(expr, newExpr) ? undefined : at_1.makeAt(expr, oldExpr, newExpr);
     }
     if ((head === symbol_1.symbol(defs_1.AT) || head === symbol_1.symbol(defs_1.SUM) || head === symbol_1.symbol(defs_1.PRODUCT)) &&

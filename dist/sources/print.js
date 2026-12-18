@@ -1417,6 +1417,13 @@ function print_factor(p, omitParens = false, pastFirstFactor = false) {
         accumulator += print_DEFINT_latex(p);
         return accumulator;
     }
+    else if (defs_1.car(p) === symbol_1.symbol(defs_1.INTEGRAL) && defs_1.defs.printMode === defs_1.PRINTMODE_LATEX) {
+        accumulator += print_str('\\int \\! ');
+        accumulator += print_expr(defs_1.cadr(p));
+        accumulator += print_str(' \\, \\mathrm{d} ');
+        accumulator += print_expr(defs_1.caddr(p));
+        return accumulator;
+    }
     else if (defs_1.isinnerordot(p)) {
         if (defs_1.defs.printMode === defs_1.PRINTMODE_LATEX) {
             accumulator += print_DOT_latex(p);

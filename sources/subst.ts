@@ -6,6 +6,7 @@ import {
   cdr,
   DEFINT,
   DERIVATIVE,
+  INTEGRAL,
   iscons,
   istensor,
   NIL,
@@ -65,12 +66,16 @@ export function subst(expr: U, oldExpr: U, newExpr: U): U {
 // - d(f,x) at x = value is at(d(f,x),x,value), y'(value) for a function
 //   of x alone; substituting d(f,x) itself would differentiate with
 //   respect to the value. A free symbol just renames the variable.
+//   The same for an unevaluated antiderivative integral(f,x).
 // - at(f,x,v), sum/product(f,k,a,b), defint(f,x,a,b,...): only the value
 //   or the bounds are substituted, f and the variable stay.
 function substBound(expr: Cons, oldExpr: U, newExpr: U): U | undefined {
   const head = car(expr);
   const sub = (p: U) => subst(p, oldExpr, newExpr);
-  if (head === symbol(DERIVATIVE) && equal(caddr(expr), oldExpr)) {
+  if (
+    (head === symbol(DERIVATIVE) || head === symbol(INTEGRAL)) &&
+    equal(caddr(expr), oldExpr)
+  ) {
     return canRename(expr, newExpr) ? undefined : makeAt(expr, oldExpr, newExpr);
   }
   if (

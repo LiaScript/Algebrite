@@ -21,11 +21,12 @@ import {
   POWER,
   SQRT,
   Sym,
+  SYMBOL_D,
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
-import { symbol } from '../runtime/symbol';
+import { get_binding, is_usr_symbol, symbol } from '../runtime/symbol';
 import { checkArgCount, equal } from '../sources/misc';
 import { abs } from './abs';
 import { add } from './add';
@@ -53,6 +54,7 @@ import { numerator } from './numerator';
 import { partition } from './partition';
 import { scan_meta } from './scan';
 import { simplify } from './simplify';
+import { softBuiltin } from './soft_builtins';
 import { transform } from './transform';
 import { mapQuantity } from './quantity';
 import {
@@ -615,6 +617,10 @@ export function integral(F: U, X: U, depth = 0): U {
     integ = integral_of_form(F, X);
   }
   if (Find(integ, symbol(INTEGRAL))) {
+    const open = depth === 0 ? integralOfUnknown(F, X, integ) : undefined;
+    if (open !== undefined) {
+      return open;
+    }
     // a rational function the table does not cover: integrate its partial
     // fractions term by term
     if (isrationalfunction(F, X)) {
@@ -625,6 +631,10 @@ export function integral(F: U, X: U, depth = 0): U {
     }
     const H = heuristicIntegral(F, X, depth);
     if (H === undefined) {
+      if (depth === 0 && hasUnknownFunction(F, X)) {
+        const [c, G] = ismultiply(F) ? partition(F, X) : [Constants.one, F];
+        return multiply(c, makeList(symbol(INTEGRAL), G, X));
+      }
       stop('integral: sorry, could not find a solution');
     }
     if (isFinalForm(H)) {
@@ -634,6 +644,37 @@ export function integral(F: U, X: U, depth = 0): U {
   }
   // polish then normalize
   return Eval(simplify(integ));
+}
+
+// f(x) with f neither a builtin nor defined, somewhere in F and dependent on
+// X: its integral stays integral(f(x),x). Only at the top (depth 0), since
+// for the heuristics such a part means that their way leads nowhere.
+export function hasUnknownFunction(F: U, X: U): boolean {
+  if (!iscons(F) || !Find(F, X)) {
+    return false;
+  }
+  const f = car(F);
+  return (
+    (issymbol(f) &&
+      is_usr_symbol(f) &&
+      get_binding(f) === f &&
+      f !== symbol(SYMBOL_D) &&
+      !softBuiltin(f.printname)) ||
+    F.tail().some((p) => hasUnknownFunction(p, X))
+  );
+}
+
+// a sum integrated term by term, with unevaluated integrals in it: the
+// product rule may do better, otherwise it is the answer
+function integralOfUnknown(F: U, X: U, integ: U): U | undefined {
+  if (!isadd(F) || !hasUnknownFunction(F, X)) {
+    return undefined;
+  }
+  try {
+    return productRule(F, X, 0) || integ;
+  } catch (e) {
+    return integ;
+  }
 }
 
 // f'*g+f*g' = (f*g)': a term with a factor d(B,X) proposes the product P

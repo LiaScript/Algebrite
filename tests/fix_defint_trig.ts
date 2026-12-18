@@ -595,7 +595,7 @@ run_test([
 
   // a factor beside it stays in the unevaluated integral
   'defint(a/(b+cos(x)),x,0,2*pi)',
-  'defint(a/(b+cos(x)),x,0,2*pi)',
+  'a*defint(1/(b+cos(x)),x,0,2*pi)',
 
   // an unevaluated piece inside a result: float() used to evaluate it
   // again without end

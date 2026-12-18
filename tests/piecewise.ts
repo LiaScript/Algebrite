@@ -766,8 +766,12 @@ run_test([
   'integral(piecewise(1,x<a,0),x)',
   'integral(piecewise(1,x<a,0),x)',
 
-  // the usual Stop for other integrands stays
+  // an unknown function without cases
   'integral(q(x),x)',
+  'integral(q(x),x)',
+
+  // the usual Stop for other integrands stays
+  'integral(x^x,x)',
   'Stop: integral: sorry, could not find a solution',
 ]);
 

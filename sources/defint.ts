@@ -33,8 +33,8 @@ import { derivative } from './derivative';
 import { Eval } from './eval';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
-import { integral } from './integral';
-import { ispolyfactoredorexpandedform, isZeroAtomOrTensor } from './is';
+import { hasUnknownFunction, integral } from './integral';
+import { isplusone, ispolyfactoredorexpandedform, isZeroAtomOrTensor } from './is';
 import { limit, zeroPowerExponent } from './limit';
 import { double, rational } from './bignum';
 import { makeList } from './list';
@@ -109,10 +109,11 @@ function definite(F: U, X: U, A: U, B: U): U {
     const rest = multiply_all(factors.filter((q) => Find(q, X)));
     // in float mode the rest has its factor 1.0 back: no progress
     if (!ismultiply(rest) || rest.tail().every((q) => Find(q, X))) {
+      const c = multiply_all(constants);
       const inner = definite(rest, X, A, B);
-      return car(inner) === symbol(DEFINT)
+      return isplusone(c) && car(inner) === symbol(DEFINT)
         ? makeList(symbol(DEFINT), F, X, A, B)
-        : multiply(multiply_all(constants), inner);
+        : multiply(c, inner);
     }
   }
   // piecewise: split at the break points when the bounds are numbers,
@@ -136,7 +137,7 @@ function definite(F: U, X: U, A: U, B: U): U {
   // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
   const split = splitAtKinks(F, X, A, B);
   if (split) {
-    return split.some((q) => car(q) === symbol(DEFINT)) ? unevaluated : split.reduce((s, q) => add(s, q));
+    return split.some((q) => Find(q, symbol(DEFINT))) ? unevaluated : split.reduce((s, q) => add(s, q));
   }
 
   const gamma = gammaIntegral(F, X, A, B);
@@ -156,6 +157,9 @@ function definite(F: U, X: U, A: U, B: U): U {
   // integrals.
   const integrand = F;
   F = antiderivative || integral(F, X); // contains the antiderivative of F
+  if (Find(F, symbol(INTEGRAL))) {
+    return defintOfUnknown(integrand, X, A, B) || unevaluated;
+  }
 
   // the primitive at the bounds, approached from inside the interval:
   // limit() substitutes where it can, and resolves +-inf and endpoint
@@ -237,6 +241,22 @@ function gammaIntegral(F: U, X: U, A: U, B: U): U | undefined {
     sum = add(sum, multiply(multiply(front[0], power(base, c)), value));
   }
   return sum;
+}
+
+// an integrand with an unknown function f(x) stays as it is, only the terms
+// of a sum without one are integrated
+function defintOfUnknown(F: U, X: U, A: U, B: U): U | undefined {
+  if (equal(A, B)) {
+    return Constants.zero;
+  }
+  const terms = isadd(F) ? F.tail() : [];
+  const known = terms.filter((t) => !hasUnknownFunction(t, X));
+  if (known.length === 0) {
+    return undefined;
+  }
+  const value = definite(add_all(known), X, A, B);
+  const unknown = terms.filter((t) => hasUnknownFunction(t, X));
+  return Find(value, symbol(INF)) ? undefined : add(value, definite(add_all(unknown), X, A, B));
 }
 
 function zeroPowerAt(F: U, X: U, P: U): boolean {

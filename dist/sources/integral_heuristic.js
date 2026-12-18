@@ -777,7 +777,12 @@ function findWhere(p, pred) {
 // powers, where the even powers of the other function become 1-u^2.
 function bySubstitution(F, X, depth) {
     const u = symbol_1.usr_symbol('integral_u');
+    const bound = boundVariables(F);
     for (const g of candidates(F, X)) {
+        // u = t*x in d(f(t*x),x) would hide that f depends on x
+        if (bound.some((v) => v !== X && find_1.Find(g, v))) {
+            continue;
+        }
         const dg = derivative_1.derivative(g, X);
         if (is_1.isZeroAtomOrTensor(dg)) {
             continue;
@@ -803,6 +808,16 @@ function bySubstitution(F, X, depth) {
         }
     }
     return undefined;
+}
+function boundVariables(p) {
+    if (!defs_1.iscons(p)) {
+        return [];
+    }
+    const inner = p.tail().reduce((acc, q) => acc.concat(boundVariables(q)), []);
+    if (defs_1.car(p) === symbol_1.symbol(defs_1.DEFINT)) {
+        return inner.concat(p.tail().filter((_, i) => i % 3 === 1));
+    }
+    return [defs_1.AT, defs_1.DERIVATIVE, defs_1.INTEGRAL, defs_1.PRODUCT, defs_1.SUM].some((n) => isFn(p, n)) ? inner.concat(defs_1.caddr(p)) : inner;
 }
 function candidates(F, X) {
     const acc = [];

@@ -6,6 +6,7 @@ import {
   car,
   cddr,
   DERIVATIVE,
+  INTEGRAL,
   iscons,
   issymbol,
   NIL,
@@ -37,7 +38,8 @@ export function Eval_at(p1: U): U {
 export function at(expr: U, x: U, value: U): U {
   // subst turns each derivative with respect to x into an at(); for expr
   // itself that must not be evaluated again, it would come back here
-  if (car(expr) === symbol(DERIVATIVE) && caddr(expr) === x) {
+  const open = car(expr) === symbol(DERIVATIVE) || car(expr) === symbol(INTEGRAL);
+  if (open && caddr(expr) === x) {
     return makeAt(expr, x, value);
   }
   return Eval(subst(expr, x, value));

@@ -578,7 +578,7 @@ run_test([
 
   // half of the pattern is not enough
   'integral(d(f(x),x)*g(x),x)',
-  'Stop: integral: sorry, could not find a solution',
+  'integral(d(f(x),x)*g(x),x)',
 ]);
 
 // what must stay as it is

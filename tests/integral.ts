@@ -899,9 +899,7 @@ run_test([
   'integral(sqrt(1+x^3),x)',
   'Stop: integral: sorry, could not find a solution',
 
-  // unknown functions and functions without table entries
-  'integral(f(x),x)',
-  'Stop: integral: sorry, could not find a solution',
+  // functions without table entries
 
   'integral(floor(x),x)',
   'Stop: integral: sorry, could not find a solution',

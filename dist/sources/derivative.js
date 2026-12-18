@@ -7,6 +7,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const besselj_1 = require("./besselj");
 const special_1 = require("./special");
 const bessely_1 = require("./bessely");
@@ -218,8 +219,16 @@ function d_scalar_scalar_1(p1, p2) {
         default:
         // pass through
     }
-    if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL) && defs_1.caddr(p1) === p2) {
-        return derivative_of_integral(p1);
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL)) {
+        return defs_1.caddr(p1) === p2
+            ? derivative_of_integral(p1)
+            : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), derivative(defs_1.cadr(p1), p2), defs_1.caddr(p1)));
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.AT) && defs_1.car(defs_1.cadr(p1)) === symbol_1.symbol(defs_1.INTEGRAL)) {
+        return dAntiderivativeAt(p1, p2);
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT) && misc_1.length(p1) === 5) {
+        return ddefint(p1, p2) || dfunction(p1, p2);
     }
     // branch by branch; differentiability at the break points is not decided
     if (piecewise_1.isPiecewise(p1)) {
@@ -408,6 +417,32 @@ function dbessel(f, n, x, p2) {
         return multiply_1.negate(multiply_1.multiply(deriv, f(x, defs_1.Constants.one)));
     }
     return multiply_1.multiply(deriv, add_1.subtract(f(x, add_1.subtract(n, defs_1.Constants.one)), multiply_1.multiply(multiply_1.divide(n, x), f(x, n))));
+}
+// Leibniz: d/dx int_a^b f(t,x) dt = f(b,x)*b' - f(a,x)*a' + int_a^b df/dx dt.
+// undefined when the last integral has no solution.
+function ddefint(p1, p2) {
+    const [f, t, a, b] = p1.tail();
+    const at = (bound) => {
+        const slope = derivative(bound, p2);
+        return is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(f, t, bound)), slope);
+    };
+    const df = t === p2 ? defs_1.Constants.zero : derivative(f, p2);
+    try {
+        const inner = is_1.isZeroAtomOrTensor(df) ? df : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DEFINT), df, t, a, b));
+        return add_1.add(add_1.subtract(at(b), at(a)), inner);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return undefined;
+    }
+}
+// at(integral(f,t),t,v), the antiderivative at t = v: f(v)*v' plus the
+// derivative of f with respect to a parameter
+function dAntiderivativeAt(p1, p2) {
+    const [F, t, v] = p1.tail();
+    const slope = derivative(v, p2);
+    const chain = is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(defs_1.cadr(F), t, v)), slope);
+    return t === p2 ? chain : add_1.add(chain, at_1.at(derivative(F, p2), t, v));
 }
 function derivative_of_integral(p1) {
     return defs_1.cadr(p1);

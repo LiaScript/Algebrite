@@ -1,4 +1,7 @@
 import {
+  AT,
+  Cons,
+  DEFINT,
   ABS,
   ARCCOS,
   ARCCOSH,
@@ -39,10 +42,11 @@ import {
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { checkArgCount, equal, exponential, length, lessp } from '../sources/misc';
 import { add, add_all, subtract } from './add';
+import { at } from './at';
 import { besselj } from './besselj';
 import { specialDerivative } from './special';
 import { bessely } from './bessely';
@@ -268,8 +272,16 @@ function d_scalar_scalar_1(p1: U, p2: Sym): U {
     // pass through
   }
 
-  if (car(p1) === symbol(INTEGRAL) && caddr(p1) === p2) {
-    return derivative_of_integral(p1);
+  if (car(p1) === symbol(INTEGRAL)) {
+    return caddr(p1) === p2
+      ? derivative_of_integral(p1)
+      : Eval(makeList(symbol(INTEGRAL), derivative(cadr(p1), p2), caddr(p1)));
+  }
+  if (car(p1) === symbol(AT) && car(cadr(p1)) === symbol(INTEGRAL)) {
+    return dAntiderivativeAt(p1, p2);
+  }
+  if (car(p1) === symbol(DEFINT) && length(p1) === 5) {
+    return ddefint(p1, p2) || dfunction(p1, p2);
   }
 
   // branch by branch; differentiability at the break points is not decided
@@ -548,6 +560,33 @@ function dbessel(f: (x: U, n: U) => U, n: U, x: U, p2: Sym): U {
     deriv,
     subtract(f(x, subtract(n, Constants.one)), multiply(divide(n, x), f(x, n)))
   );
+}
+
+// Leibniz: d/dx int_a^b f(t,x) dt = f(b,x)*b' - f(a,x)*a' + int_a^b df/dx dt.
+// undefined when the last integral has no solution.
+function ddefint(p1: U, p2: Sym): U | undefined {
+  const [f, t, a, b] = (p1 as Cons).tail();
+  const at = (bound: U) => {
+    const slope = derivative(bound, p2);
+    return isZeroAtomOrTensor(slope) ? slope : multiply(Eval(subst(f, t, bound)), slope);
+  };
+  const df = t === p2 ? Constants.zero : derivative(f, p2);
+  try {
+    const inner = isZeroAtomOrTensor(df) ? df : Eval(makeList(symbol(DEFINT), df, t, a, b));
+    return add(subtract(at(b), at(a)), inner);
+  } catch (e) {
+    check_esc_flag();
+    return undefined;
+  }
+}
+
+// at(integral(f,t),t,v), the antiderivative at t = v: f(v)*v' plus the
+// derivative of f with respect to a parameter
+function dAntiderivativeAt(p1: U, p2: Sym): U {
+  const [F, t, v] = (p1 as Cons).tail();
+  const slope = derivative(v, p2);
+  const chain = isZeroAtomOrTensor(slope) ? slope : multiply(Eval(subst(cadr(F), t, v)), slope);
+  return t === p2 ? chain : add(chain, at(derivative(F, p2), t, v));
 }
 
 function derivative_of_integral(p1: U): U {

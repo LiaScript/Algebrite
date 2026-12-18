@@ -4,6 +4,7 @@ import {
   ARCSIN,
   ARCTAN,
   ARCTANH,
+  AT,
   caddr,
   cadr,
   car,
@@ -12,6 +13,11 @@ import {
   E,
   ERF,
   COSH,
+  DEFINT,
+  DERIVATIVE,
+  INTEGRAL,
+  PRODUCT,
+  SUM,
   doexpand,
   noexpand,
   iscons,
@@ -948,7 +954,12 @@ function findWhere(p: U, pred: (q: U) => boolean): U | undefined {
 // powers, where the even powers of the other function become 1-u^2.
 function bySubstitution(F: U, X: U, depth: number): U | undefined {
   const u = usr_symbol('integral_u');
+  const bound = boundVariables(F);
   for (const g of candidates(F, X)) {
+    // u = t*x in d(f(t*x),x) would hide that f depends on x
+    if (bound.some((v) => v !== X && Find(g, v))) {
+      continue;
+    }
     const dg = derivative(g, X);
     if (isZeroAtomOrTensor(dg)) {
       continue;
@@ -973,6 +984,17 @@ function bySubstitution(F: U, X: U, depth: number): U | undefined {
     }
   }
   return undefined;
+}
+
+function boundVariables(p: U): U[] {
+  if (!iscons(p)) {
+    return [];
+  }
+  const inner = p.tail().reduce((acc: U[], q) => acc.concat(boundVariables(q)), []);
+  if (car(p) === symbol(DEFINT)) {
+    return inner.concat(p.tail().filter((_, i) => i % 3 === 1));
+  }
+  return [AT, DERIVATIVE, INTEGRAL, PRODUCT, SUM].some((n) => isFn(p, n)) ? inner.concat(caddr(p)) : inner;
 }
 
 function candidates(F: U, X: U): U[] {

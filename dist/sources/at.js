@@ -26,7 +26,8 @@ exports.Eval_at = Eval_at;
 function at(expr, x, value) {
     // subst turns each derivative with respect to x into an at(); for expr
     // itself that must not be evaluated again, it would come back here
-    if (defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) && defs_1.caddr(expr) === x) {
+    const open = defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) || defs_1.car(expr) === symbol_1.symbol(defs_1.INTEGRAL);
+    if (open && defs_1.caddr(expr) === x) {
         return makeAt(expr, x, value);
     }
     return eval_1.Eval(subst_1.subst(expr, x, value));

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.make_hashed_itab = exports.integral = exports.Eval_integral = void 0;
+exports.make_hashed_itab = exports.hasUnknownFunction = exports.integral = exports.Eval_integral = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -25,6 +25,7 @@ const numerator_1 = require("./numerator");
 const partition_1 = require("./partition");
 const scan_1 = require("./scan");
 const simplify_1 = require("./simplify");
+const soft_builtins_1 = require("./soft_builtins");
 const transform_1 = require("./transform");
 const quantity_1 = require("./quantity");
 const integral_heuristic_1 = require("./integral_heuristic");
@@ -563,6 +564,10 @@ function integral(F, X, depth = 0) {
         integ = integral_of_form(F, X);
     }
     if (find_1.Find(integ, symbol_1.symbol(defs_1.INTEGRAL))) {
+        const open = depth === 0 ? integralOfUnknown(F, X, integ) : undefined;
+        if (open !== undefined) {
+            return open;
+        }
         // a rational function the table does not cover: integrate its partial
         // fractions term by term
         if (isrationalfunction(F, X)) {
@@ -573,6 +578,10 @@ function integral(F, X, depth = 0) {
         }
         const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
         if (H === undefined) {
+            if (depth === 0 && hasUnknownFunction(F, X)) {
+                const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
+                return multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), G, X));
+            }
             run_1.stop('integral: sorry, could not find a solution');
         }
         if (integral_heuristic_1.isFinalForm(H)) {
@@ -584,6 +593,35 @@ function integral(F, X, depth = 0) {
     return eval_1.Eval(simplify_1.simplify(integ));
 }
 exports.integral = integral;
+// f(x) with f neither a builtin nor defined, somewhere in F and dependent on
+// X: its integral stays integral(f(x),x). Only at the top (depth 0), since
+// for the heuristics such a part means that their way leads nowhere.
+function hasUnknownFunction(F, X) {
+    if (!defs_1.iscons(F) || !find_1.Find(F, X)) {
+        return false;
+    }
+    const f = defs_1.car(F);
+    return ((defs_1.issymbol(f) &&
+        symbol_1.is_usr_symbol(f) &&
+        symbol_1.get_binding(f) === f &&
+        f !== symbol_1.symbol(defs_1.SYMBOL_D) &&
+        !soft_builtins_1.softBuiltin(f.printname)) ||
+        F.tail().some((p) => hasUnknownFunction(p, X)));
+}
+exports.hasUnknownFunction = hasUnknownFunction;
+// a sum integrated term by term, with unevaluated integrals in it: the
+// product rule may do better, otherwise it is the answer
+function integralOfUnknown(F, X, integ) {
+    if (!defs_1.isadd(F) || !hasUnknownFunction(F, X)) {
+        return undefined;
+    }
+    try {
+        return productRule(F, X, 0) || integ;
+    }
+    catch (e) {
+        return integ;
+    }
+}
 // f'*g+f*g' = (f*g)': a term with a factor d(B,X) proposes the product P
 // with B in its place; P is taken when F-P' has fewer terms than F
 function productRule(F, X, depth) {

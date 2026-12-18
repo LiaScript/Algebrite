@@ -25,6 +25,7 @@ import {
   COS,
   DEBUG,
   DEFINT,
+  INTEGRAL,
   defs,
   DERIVATIVE,
   DO,
@@ -1667,6 +1668,12 @@ function print_factor(
     return accumulator;
   } else if (car(p) === symbol(DEFINT) && defs.printMode === PRINTMODE_LATEX) {
     accumulator += print_DEFINT_latex(p);
+    return accumulator;
+  } else if (car(p) === symbol(INTEGRAL) && defs.printMode === PRINTMODE_LATEX) {
+    accumulator += print_str('\\int \\! ');
+    accumulator += print_expr(cadr(p));
+    accumulator += print_str(' \\, \\mathrm{d} ');
+    accumulator += print_expr(caddr(p));
     return accumulator;
   } else if (isinnerordot(p)) {
     if (defs.printMode === PRINTMODE_LATEX) {

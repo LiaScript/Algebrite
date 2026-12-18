@@ -79,10 +79,11 @@ function definite(F, X, A, B) {
         const rest = multiply_1.multiply_all(factors.filter((q) => find_1.Find(q, X)));
         // in float mode the rest has its factor 1.0 back: no progress
         if (!defs_1.ismultiply(rest) || rest.tail().every((q) => find_1.Find(q, X))) {
+            const c = multiply_1.multiply_all(constants);
             const inner = definite(rest, X, A, B);
-            return defs_1.car(inner) === symbol_1.symbol(defs_1.DEFINT)
+            return is_1.isplusone(c) && defs_1.car(inner) === symbol_1.symbol(defs_1.DEFINT)
                 ? list_1.makeList(symbol_1.symbol(defs_1.DEFINT), F, X, A, B)
-                : multiply_1.multiply(multiply_1.multiply_all(constants), inner);
+                : multiply_1.multiply(c, inner);
         }
     }
     // piecewise: split at the break points when the bounds are numbers,
@@ -105,7 +106,7 @@ function definite(F, X, A, B) {
     // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
     const split = splitAtKinks(F, X, A, B);
     if (split) {
-        return split.some((q) => defs_1.car(q) === symbol_1.symbol(defs_1.DEFINT)) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
+        return split.some((q) => find_1.Find(q, symbol_1.symbol(defs_1.DEFINT))) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
     }
     const gamma = gammaIntegral(F, X, A, B);
     if (gamma) {
@@ -122,6 +123,9 @@ function definite(F, X, A, B) {
     // integrals.
     const integrand = F;
     F = antiderivative || integral_1.integral(F, X); // contains the antiderivative of F
+    if (find_1.Find(F, symbol_1.symbol(defs_1.INTEGRAL))) {
+        return defintOfUnknown(integrand, X, A, B) || unevaluated;
+    }
     // the primitive at the bounds, approached from inside the interval:
     // limit() substitutes where it can, and resolves +-inf and endpoint
     // singularities (log(0), 1/0) with a one-sided limit
@@ -200,6 +204,21 @@ function gammaIntegral(F, X, A, B) {
         sum = add_1.add(sum, multiply_1.multiply(multiply_1.multiply(front[0], power_1.power(base, c)), value));
     }
     return sum;
+}
+// an integrand with an unknown function f(x) stays as it is, only the terms
+// of a sum without one are integrated
+function defintOfUnknown(F, X, A, B) {
+    if (misc_1.equal(A, B)) {
+        return defs_1.Constants.zero;
+    }
+    const terms = defs_1.isadd(F) ? F.tail() : [];
+    const known = terms.filter((t) => !integral_1.hasUnknownFunction(t, X));
+    if (known.length === 0) {
+        return undefined;
+    }
+    const value = definite(add_1.add_all(known), X, A, B);
+    const unknown = terms.filter((t) => integral_1.hasUnknownFunction(t, X));
+    return find_1.Find(value, symbol_1.symbol(defs_1.INF)) ? undefined : add_1.add(value, definite(add_1.add_all(unknown), X, A, B));
 }
 function zeroPowerAt(F, X, P) {
     try {
