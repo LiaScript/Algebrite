@@ -104,7 +104,7 @@ function evalDefint(p1: U) {
 }
 
 // the integral of F from A to B with respect to X
-function definite(F: U, X: U, A: U, B: U): U {
+export function definite(F: U, X: U, A: U, B: U): U {
   // constant factors stay outside: integral() gives a/(2+cos(x)) as a
   // complex log, whose branch cut neither limit() nor the jumps below see
   const factors = ismultiply(F) ? F.tail() : [];

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.initialValueSolution = exports.cubicBasis = exports.irreducibleCubic = exports.undeterminedCoefficients = void 0;
+exports.inverseOverCubic = exports.initialValueSolution = exports.cubicBasis = exports.irreducibleCubic = exports.undeterminedCoefficients = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -166,9 +166,14 @@ function complexPair(m, r) {
 // fractions give the constants; linear equations for them need minutes with
 // the radicals, and give numbers with 28 digits for two square roots.
 function initialValueSolution(P, r, w, x0, x) {
-    const cubic = irreducibleCubic(P, r);
     const a = coeff_1.coeff(defs_1.doexpand(eval_1.Eval, P), r);
     const N = w.map((_, i) => w.slice(0, w.length - i).reduce((sum, wj, j) => add_1.add(sum, multiply_1.multiply(a[i + j + 1], wj)), defs_1.Constants.zero));
+    return inverseOverCubic(N, P, r, x0, x);
+}
+exports.initialValueSolution = initialValueSolution;
+// the inverse laplace transform of N/P at x - x0, N as coefficients
+function inverseOverCubic(N, P, r, x0, x) {
+    const cubic = irreducibleCubic(P, r);
     const X = add_1.subtract(x, x0);
     const inverse = (Q, D) => {
         const y = is_1.isZeroAtomOrTensor(Q) ? Q : laplace_1.invlaplace(multiply_1.divide(Q, D), r, x);
@@ -196,4 +201,4 @@ function initialValueSolution(P, r, w, x0, x) {
     const pair = multiply_1.multiply(misc_1.exponential(multiply_1.multiply(decay, X)), add_1.add(multiply_1.multiply(integral_heuristic_1.evalAt(B, s), list_1.makeList(symbol_1.symbol(defs_1.COS), wx)), multiply_1.multiply(multiply_1.divide(integral_heuristic_1.evalAt(h, s), frequency), list_1.makeList(symbol_1.symbol(defs_1.SIN), wx))));
     return add_1.add(easy, defs_1.noexpand(eval_1.Eval, subst_1.subst(add_1.add(real, pair), s, roots[0])));
 }
-exports.initialValueSolution = initialValueSolution;
+exports.inverseOverCubic = inverseOverCubic;

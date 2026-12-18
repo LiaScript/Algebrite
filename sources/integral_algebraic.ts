@@ -631,6 +631,16 @@ function binomialMultiple(d: U[]): [number, U] | undefined {
   return undefined;
 }
 
+// partial fractions are nicer when every factor of D is of degree 3 or less or
+// a polynomial in X^2 of degree 4
+export function hasEasyFactors(D: U, X: U): boolean {
+  const isEasy = (g: U) => {
+    const c = Find(g, X) && ispolyexpandedform(g, X) ? coeff(g, X) : [];
+    return c.length < 5 || (c.length === 5 && [c[1], c[3]].every(isZeroAtomOrTensor));
+  };
+  return coeff(D, X).every(isrational) && factorsOf(factor(D, X)).every(isEasy);
+}
+
 // P/D with deg P < deg D > 3 and D a divisor of X^n-q, n <= MAX_DEGREE: X^8+1,
 // x^4+x^3+x^2+x+1. With rho = abs(q)^(1/n) the roots of X^n-q are
 // rho*exp(i*w), w = 2j*pi/n for q > 0 and (2j+1)*pi/n for q < 0. With
@@ -640,21 +650,50 @@ function binomialMultiple(d: U[]): [number, U] | undefined {
 // and a real root r = +-rho the term s*(r/rho)^(m+1)*log(abs(X-r)). P is
 // multiplied by (X^n-q)/D; the roots of this factor are left out.
 export function binomialDenominator(F: U, X: U): U | undefined {
+  const D = denominator(F);
+  if (!Find(D, X) || !ispolyexpandedform(D, X)) {
+    return undefined;
+  }
+  const d = coeff(D, X);
+  if (d.length < 5) {
+    return undefined;
+  }
+  if (hasEasyFactors(D, X)) {
+    return undefined;
+  }
+  const log = (p: U) => makeList(symbol(LOG), p);
+  const parts = binomialParts(F, X);
+  return (
+    parts &&
+    finished(
+      Eval(
+        parts.reduce((sum: U, { C, S, c, e, rho2 }) => {
+          if (!e) {
+            return add(sum, multiply(C, log(abs(subtract(X, c)))));
+          }
+          const quadratic = add(
+            subtract(power(X, integer(2)), multiply(multiply(integer(2), c), X)),
+            rho2
+          );
+          const atan = makeList(symbol(ARCTAN), divide(subtract(X, c), e));
+          return add(sum, subtract(multiply(C, log(quadratic)), multiply(multiply(integer(2), S), atan)));
+        }, Constants.zero)
+      )
+    )
+  );
+}
+
+type BinomialPart = { C: U; S: U; c: U; rho2: U; e?: U }; // rho2 = c^2+e^2
+
+// P/D as the sum of C/(X-c) for the real roots c of D and of
+// 2*(C*(X-c)-S*e)/((X-c)^2+e^2) for the pairs c+-i*e, see above
+export function binomialParts(F: U, X: U): BinomialPart[] | undefined {
   const [N, D] = [numerator(F), denominator(F)];
   if (!Find(D, X) || !ispolyexpandedform(D, X) || (Find(N, X) && !ispolyexpandedform(N, X))) {
     return undefined;
   }
   const d = coeff(D, X);
-  if (d.length < 5 || isZeroAtomOrTensor(d[0])) {
-    return undefined;
-  }
-  // partial fractions are nicer when every factor is of degree 3 or less or
-  // a polynomial in X^2 of degree 4
-  const isEasy = (g: U) => {
-    const c = Find(g, X) && ispolyexpandedform(g, X) ? coeff(g, X) : [];
-    return c.length < 5 || (c.length === 5 && [c[1], c[3]].every(isZeroAtomOrTensor));
-  };
-  if (d.every(isrational) && factorsOf(factor(D, X)).every(isEasy)) {
+  if (d.length < 4 || isZeroAtomOrTensor(d[0])) {
     return undefined;
   }
   const [n, q] = binomialMultiple(d) || [0, Constants.zero];
@@ -680,7 +719,6 @@ export function binomialDenominator(F: U, X: U): U | undefined {
     return undefined;
   }
   const rho = power(abs(q), fraction(1, n));
-  const log = (p: U) => makeList(symbol(LOG), p);
   // cos(k*pi/n) and sin(k*pi/n) through an angle up to pi/2
   const cos = (k: number): U => {
     k = k % (2 * n);
@@ -710,7 +748,7 @@ export function binomialDenominator(F: U, X: U): U | undefined {
     });
     return Math.hypot(re, im) > 1e-9 * scale;
   };
-  let sum: U = Constants.zero;
+  const parts: BinomialPart[] = [];
   for (let k = sign > 0 ? 0 : 1; k <= n; k += 2) {
     if (isExtra(k)) {
       continue;
@@ -724,21 +762,15 @@ export function binomialDenominator(F: U, X: U): U | undefined {
         Constants.zero
       )
     );
-    const [c, e] = [multiply(rho, cos(k)), multiply(rho, sin(k))];
-    let term: U;
-    if (k === 0 || k === n) {
-      term = multiply(C, log(abs(subtract(X, c))));
-    } else {
-      const quadratic = add(
-        subtract(power(X, integer(2)), multiply(multiply(integer(2), c), X)),
-        power(rho, integer(2))
-      );
-      const atan = makeList(symbol(ARCTAN), divide(subtract(X, c), e));
-      term = subtract(multiply(C, log(quadratic)), multiply(multiply(integer(2), S), atan));
-    }
-    sum = add(sum, divide(term, integer(sign * n)));
+    parts.push({
+      C: divide(C, integer(sign * n)),
+      S: divide(S, integer(sign * n)),
+      c: multiply(rho, cos(k)),
+      rho2: power(rho, integer(2)),
+      e: k === 0 || k === n ? undefined : multiply(rho, sin(k))
+    });
   }
-  return finished(Eval(sum));
+  return parts;
 }
 
 function toNumber(p: U): number {

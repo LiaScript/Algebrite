@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.binomialDenominator = exports.quadraticPower = exports.hyperbolicPower = exports.eulerSubstitution = exports.overRootOfQuadratic = exports.twoLinearRoots = exports.rationalizedRoots = exports.rootOfQuotient = exports.rootsAsAbs = exports.rootOfOnePlusCos = void 0;
+exports.binomialParts = exports.binomialDenominator = exports.hasEasyFactors = exports.quadraticPower = exports.hyperbolicPower = exports.eulerSubstitution = exports.overRootOfQuadratic = exports.twoLinearRoots = exports.rationalizedRoots = exports.rootOfQuotient = exports.rootsAsAbs = exports.rootOfOnePlusCos = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -537,6 +537,16 @@ function binomialMultiple(d) {
     }
     return undefined;
 }
+// partial fractions are nicer when every factor of D is of degree 3 or less or
+// a polynomial in X^2 of degree 4
+function hasEasyFactors(D, X) {
+    const isEasy = (g) => {
+        const c = find_1.Find(g, X) && is_1.ispolyexpandedform(g, X) ? coeff_1.coeff(g, X) : [];
+        return c.length < 5 || (c.length === 5 && [c[1], c[3]].every(is_1.isZeroAtomOrTensor));
+    };
+    return coeff_1.coeff(D, X).every(defs_1.isrational) && integral_heuristic_1.factorsOf(factor_1.factor(D, X)).every(isEasy);
+}
+exports.hasEasyFactors = hasEasyFactors;
 // P/D with deg P < deg D > 3 and D a divisor of X^n-q, n <= MAX_DEGREE: X^8+1,
 // x^4+x^3+x^2+x+1. With rho = abs(q)^(1/n) the roots of X^n-q are
 // rho*exp(i*w), w = 2j*pi/n for q > 0 and (2j+1)*pi/n for q < 0. With
@@ -546,21 +556,39 @@ function binomialMultiple(d) {
 // and a real root r = +-rho the term s*(r/rho)^(m+1)*log(abs(X-r)). P is
 // multiplied by (X^n-q)/D; the roots of this factor are left out.
 function binomialDenominator(F, X) {
+    const D = denominator_1.denominator(F);
+    if (!find_1.Find(D, X) || !is_1.ispolyexpandedform(D, X)) {
+        return undefined;
+    }
+    const d = coeff_1.coeff(D, X);
+    if (d.length < 5) {
+        return undefined;
+    }
+    if (hasEasyFactors(D, X)) {
+        return undefined;
+    }
+    const log = (p) => list_1.makeList(symbol_1.symbol(defs_1.LOG), p);
+    const parts = binomialParts(F, X);
+    return (parts &&
+        integral_heuristic_1.finished(eval_1.Eval(parts.reduce((sum, { C, S, c, e, rho2 }) => {
+            if (!e) {
+                return add_1.add(sum, multiply_1.multiply(C, log(abs_1.abs(add_1.subtract(X, c)))));
+            }
+            const quadratic = add_1.add(add_1.subtract(power_1.power(X, bignum_1.integer(2)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), c), X)), rho2);
+            const atan = list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(add_1.subtract(X, c), e));
+            return add_1.add(sum, add_1.subtract(multiply_1.multiply(C, log(quadratic)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), S), atan)));
+        }, defs_1.Constants.zero))));
+}
+exports.binomialDenominator = binomialDenominator;
+// P/D as the sum of C/(X-c) for the real roots c of D and of
+// 2*(C*(X-c)-S*e)/((X-c)^2+e^2) for the pairs c+-i*e, see above
+function binomialParts(F, X) {
     const [N, D] = [numerator_1.numerator(F), denominator_1.denominator(F)];
     if (!find_1.Find(D, X) || !is_1.ispolyexpandedform(D, X) || (find_1.Find(N, X) && !is_1.ispolyexpandedform(N, X))) {
         return undefined;
     }
     const d = coeff_1.coeff(D, X);
-    if (d.length < 5 || is_1.isZeroAtomOrTensor(d[0])) {
-        return undefined;
-    }
-    // partial fractions are nicer when every factor is of degree 3 or less or
-    // a polynomial in X^2 of degree 4
-    const isEasy = (g) => {
-        const c = find_1.Find(g, X) && is_1.ispolyexpandedform(g, X) ? coeff_1.coeff(g, X) : [];
-        return c.length < 5 || (c.length === 5 && [c[1], c[3]].every(is_1.isZeroAtomOrTensor));
-    };
-    if (d.every(defs_1.isrational) && integral_heuristic_1.factorsOf(factor_1.factor(D, X)).every(isEasy)) {
+    if (d.length < 4 || is_1.isZeroAtomOrTensor(d[0])) {
         return undefined;
     }
     const [n, q] = binomialMultiple(d) || [0, defs_1.Constants.zero];
@@ -585,7 +613,6 @@ function binomialDenominator(F, X) {
         return undefined;
     }
     const rho = power_1.power(abs_1.abs(q), fraction(1, n));
-    const log = (p) => list_1.makeList(symbol_1.symbol(defs_1.LOG), p);
     // cos(k*pi/n) and sin(k*pi/n) through an angle up to pi/2
     const cos = (k) => {
         k = k % (2 * n);
@@ -615,7 +642,7 @@ function binomialDenominator(F, X) {
         });
         return Math.hypot(re, im) > 1e-9 * scale;
     };
-    let sum = defs_1.Constants.zero;
+    const parts = [];
     for (let k = sign > 0 ? 0 : 1; k <= n; k += 2) {
         if (isExtra(k)) {
             continue;
@@ -623,21 +650,17 @@ function binomialDenominator(F, X) {
         const [C, S] = [cos, sin].map((f) => ps.reduce((acc, p, m) => is_1.isZeroAtomOrTensor(p)
             ? acc
             : add_1.add(acc, multiply_1.multiply(multiply_1.multiply(p, power_1.power(rho, bignum_1.integer(m + 1 - n))), f(k * (m + 1)))), defs_1.Constants.zero));
-        const [c, e] = [multiply_1.multiply(rho, cos(k)), multiply_1.multiply(rho, sin(k))];
-        let term;
-        if (k === 0 || k === n) {
-            term = multiply_1.multiply(C, log(abs_1.abs(add_1.subtract(X, c))));
-        }
-        else {
-            const quadratic = add_1.add(add_1.subtract(power_1.power(X, bignum_1.integer(2)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), c), X)), power_1.power(rho, bignum_1.integer(2)));
-            const atan = list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(add_1.subtract(X, c), e));
-            term = add_1.subtract(multiply_1.multiply(C, log(quadratic)), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), S), atan));
-        }
-        sum = add_1.add(sum, multiply_1.divide(term, bignum_1.integer(sign * n)));
+        parts.push({
+            C: multiply_1.divide(C, bignum_1.integer(sign * n)),
+            S: multiply_1.divide(S, bignum_1.integer(sign * n)),
+            c: multiply_1.multiply(rho, cos(k)),
+            rho2: power_1.power(rho, bignum_1.integer(2)),
+            e: k === 0 || k === n ? undefined : multiply_1.multiply(rho, sin(k))
+        });
     }
-    return integral_heuristic_1.finished(eval_1.Eval(sum));
+    return parts;
 }
-exports.binomialDenominator = binomialDenominator;
+exports.binomialParts = binomialParts;
 function toNumber(p) {
     const v = float_1.zzfloat(p);
     return defs_1.isdouble(v) ? v.d : NaN;

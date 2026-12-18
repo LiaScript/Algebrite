@@ -61,6 +61,9 @@ const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   erfc: real((u) => 1 - erf(u)),
   // Gamma(p) = Gamma(p+1)/p, the integrand of Gamma(p+1) is 0 at 0
   Gamma: real((p) => area((x) => x ** p * Math.exp(-x), 40, 4000) / p),
+  Si: real((u) => area((x) => Math.sin(x) / x, u, 2000)),
+  Ci: real((u) => 0.5772156649015329 + Math.log(u) + area((x) => (Math.cos(x) - 1) / x, u, 2000)),
+  Ei: real((u) => 0.5772156649015329 + Math.log(Math.abs(u)) + area((x) => Math.expm1(x) / x, u, 2000)),
   digamma: real((u) => (u === 1 ? -0.5772156649015329 : NaN)),
   besselj: ([n], [x]) => [area((u) => Math.cos(n * u - x * Math.sin(u)), Math.PI, 60) / Math.PI, 0],
 };
@@ -176,10 +179,7 @@ const valuesFor = (input: string, positive: boolean) =>
 // the call has a result: take it out then, the result is checked from there on.
 const UNSOLVED = [
   'laplace(abs(sin(t)),t,s)',
-  'invlaplace(1/(s^3-2),s,t)', 'invlaplace(1/(s^4+1),s,t)', 'invlaplace(1/(s^3+s+1),s,t)',
-  'invlaplace(1/(s^5+1),s,t)', 'invlaplace(1/(s^4+s+1),s,t)',
-  'invlaplace(log(1+1/s),s,t)', 'invlaplace(arctan(1/s),s,t)', 'invlaplace(1/sqrt(s^2+1),s,t)',
-  'invlaplace(log((s+1)/(s+2)),s,t)', 'invlaplace(exp(-1/s)/s,s,t)',
+  'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
   'fourier(exp(-x^2)*heaviside(x),x,w)',
   'fouriercoeff(sgn(sin(x)-1/2),x,0)', 'fouriercoeff(cosh(x),x,k)',
   'fourierseries(sgn(sin(x)-1/2),x,4)',
@@ -395,8 +395,15 @@ setup_test(() => {
     'exp(-s-1)/(s+1)', 'exp(-2*s)', '(exp(-s)+exp(-2*s))/(s^2+1)', 'exp(1-s)/(s-1)', 'exp(-s)*(1+exp(-s))/(s+1)',
     '1/sqrt(s)', 's^(-3/2)', '1/sqrt(s+1)', '1/(s*sqrt(s))', 'log(1+1/s)', 'arctan(1/s)', '1/sqrt(s^2+1)', 'log((s+1)/(s+2))', '1/(2*s+1)^(3/2)', 's^(-5/3)', '(s+1)/sqrt(s)^3',
     'exp(-1/s)/s', 's/(s+1)', 's^2/(s^2+1)',
+    's/(s^4+1)', 's^3/(s^4+1)', '(s^2-s+3)/(s^4+1)', '1/(s^4-2)', '1/(2*s^4+3)', '1/(s^3+2)', '(s^2+1)/(s^3-3)', '1/(s^3-3*s+1)', 's/(s^3+2*s+2)', '(2*s-1)/(2*s^3+s^2+1)',
+    '1/(s^4+3*s^2+1)', '(s^3+2*s^2-s+1)/(s^4+3*s^2+1)', '(s^3+2*s^2-s+1)/(s^4-s^2+3)', 's/(s^4-4*s^2+1)', '(s+1)/(2*s^4+s^2-5)', '1/(s^6+1)', 's^2/(s^5-1)', '1/(s^4-s^3+s^2-s+1)',
+    '1/((s-1)*(s^4+1))', 's/((s+1)^2*(s^3+s+1))', 'exp(-s)/(s^4+1)', '1/(s^4+1)+log(s+2)-log(s)',
+    'log(s)/s', 'log(2*s)/s^2', 'log(s+1)/(s+1)^3', 'log(s+1)/s', 'log(2*s+3)/(s-1)', 'log(1+1/s)/s', 'log(1+1/s^2)', 'log((s^2+4)/(s^2+1))', 's*log(1+1/s^2)', 'log(1+1/s^2)/s', 'exp(-2*s)*log(1+1/s)',
+    'arctan(2/(s+1))', 'pi/2-arctan(s)', 'arctan(s)', 'arctan(1/s)/s', 's*arctan(1/s)', '1/(s*sqrt(s+1))', '1/(sqrt(s)*(s-1))', 'sqrt(s)/(s-1)', '1/(s^2*sqrt(s+1))',
+    's/sqrt(s^2+1)', '3/sqrt(2*s^2+4*s+10)', 'exp(-2/s)/s', 'exp(-1/s)/s^2', 'exp(-1/(2*s))/s^3', 'exp(-sqrt(s))', 'exp(-2*sqrt(s))/s', 'exp(-sqrt(s))/sqrt(s)',
+    'exp(s^2/16)*erfc(s/4)', 'exp(s^2/4+s)*erfc(s/2+1)', 'exp(s^2/16)*erfc(s/4)/s',
   ].forEach((F) => invlaplace(F));
-  ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)'].forEach((F) => invlaplace(F, true));
+  ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)', '1/(s^4+a^4)', '1/((s^4+3*s^2+1)*(s+a))', 's/(s^4-a)', 's/(s^4+a^2*s^2+a^4)', 'log((s+a)/(s+b))', 'log(s+a)/s', 'arctan(a/s)', '1/sqrt(s^2+a^2)', 'exp(-a/s)/s', 'exp(-a*sqrt(s))/s', 'exp(-a*sqrt(s))/sqrt(s)', '1/(s*sqrt(s+a))'].forEach((F) => invlaplace(F, true));
 
   [
     '1', 'x', 'x^2', 'x^3-x', 'dirac(x)', 'dirac(x-1)', 'dirac(2*x+1)', 'x*dirac(x-1)', 'cos(x)*dirac(x-1)',

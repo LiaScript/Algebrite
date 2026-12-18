@@ -462,3 +462,69 @@ run_test([
   'invlaplace(solve(subst(Y,laplace(y(t),t,s),L),Y))',
   'exp(-t)*cos(2*t)+1/2*exp(-t)*sin(2*t)',
 ]);
+
+// ---- denominators without rational factors, roots, logs; integrals of all of
+// them are in tests/check_transforms.ts
+run_test([
+  'invlaplace(s/(s^4+1))',
+  '-1/2*exp(-1/2*2^(1/2)*t)*sin(1/2*2^(1/2)*t)+1/2*exp(1/2*2^(1/2)*t)*sin(1/2*2^(1/2)*t)',
+
+  'invlaplace(1/(s^4-2))',
+  '-exp(-2^(1/4)*t)/(4*2^(3/4))+exp(2^(1/4)*t)/(4*2^(3/4))-sin(2^(1/4)*t)/(2*2^(3/4))',
+
+  'invlaplace(log(s)/s)',
+  'digamma(1)-log(t)',
+
+  'invlaplace(log(1+1/s))',
+  '1/t-exp(-t)/t',
+
+  // each of them alone has no inverse
+  'invlaplace(log(s+1)-log(s))',
+  '1/t-exp(-t)/t',
+
+  'invlaplace(log(s))',
+  'invlaplace(log(s),s,t)',
+
+  'invlaplace(arctan(1/s))',
+  'sin(t)/t',
+
+  // the limit of arctan(s) is pi/2: an impulse
+  'invlaplace(arctan(s))',
+  '1/2*pi*dirac(t)-sin(t)/t',
+
+  'invlaplace(arctan(1/s)/s)',
+  'Si(t)',
+
+  'invlaplace(1/(s*sqrt(s+1)))',
+  'erf(t^(1/2))',
+
+  'invlaplace(1/sqrt(s^2+1))',
+  'besselj(0,t)',
+
+  // the impulse from besselj(0,0) = 1
+  'invlaplace(s/sqrt(s^2+1))',
+  '-besselj(1,t)+dirac(t)',
+
+  'invlaplace(exp(-1/s)/s)',
+  'besselj(0,2*t^(1/2))',
+
+  'invlaplace(exp(-sqrt(s))/s)',
+  'erfc(1/(2*t^(1/2)))',
+
+  // the sign of a decides
+  'invlaplace(exp(-a*sqrt(s))/s)',
+  'invlaplace(exp(-a*s^(1/2))/s,s,t)',
+
+  'invlaplace(1/(s^4+s+1))',
+  'invlaplace(1/(s^4+s+1),s,t)',
+
+  'invlaplace(F(s)/s)',
+  'invlaplace(F(s)/s,s,t)',
+
+  'assume(a,positive)',
+  '',
+  'invlaplace(exp(-a*sqrt(s))/s)',
+  'erfc(a/(2*t^(1/2)))',
+  'subst(1,a,invlaplace(1/(s^5+a^5)))-invlaplace(1/(s^5+1))',
+  '0',
+]);

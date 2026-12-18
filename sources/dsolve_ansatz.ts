@@ -203,11 +203,16 @@ function complexPair(m: U[], r: U): [U, U] {
 // fractions give the constants; linear equations for them need minutes with
 // the radicals, and give numbers with 28 digits for two square roots.
 export function initialValueSolution(P: U, r: U, w: U[], x0: U, x: U): U | null {
-  const cubic = irreducibleCubic(P, r);
   const a = coeff(doexpand(Eval, P), r);
   const N = w.map((_, i) =>
     w.slice(0, w.length - i).reduce((sum: U, wj, j) => add(sum, multiply(a[i + j + 1], wj)), Constants.zero)
   );
+  return inverseOverCubic(N, P, r, x0, x);
+}
+
+// the inverse laplace transform of N/P at x - x0, N as coefficients
+export function inverseOverCubic(N: U[], P: U, r: U, x0: U, x: U): U | null {
+  const cubic = irreducibleCubic(P, r);
   const X = subtract(x, x0);
   const inverse = (Q: U, D: U): U | null => {
     const y = isZeroAtomOrTensor(Q) ? Q : invlaplace(divide(Q, D), r, x);

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.invlaplace = exports.laplace = exports.linear = exports.Eval_invlaplace = exports.Eval_laplace = void 0;
+exports.overQuadratic = exports.invlaplace = exports.laplace = exports.linear = exports.Eval_invlaplace = exports.Eval_laplace = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -8,6 +8,8 @@ const add_1 = require("./add");
 const assume_1 = require("./assume");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
+const coeff_1 = require("./coeff");
+const denominator_1 = require("./denominator");
 const derivative_1 = require("./derivative");
 const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
@@ -16,12 +18,15 @@ const factorial_1 = require("./factorial");
 const gamma_1 = require("./gamma");
 const integral_1 = require("./integral");
 const integral_heuristic_1 = require("./integral_heuristic");
+const integral_algebraic_1 = require("./integral_algebraic");
 const is_1 = require("./is");
+const invlaplace_rules_1 = require("./invlaplace_rules");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
 const log_1 = require("./log");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
+const numerator_1 = require("./numerator");
 const power_1 = require("./power");
 const subst_1 = require("./subst");
 const test_1 = require("./test");
@@ -332,7 +337,12 @@ function invlaplace(F, s, t) {
         return multiply_1.multiply(F, call(defs_1.DIRAC, t));
     }
     if (defs_1.isadd(F)) {
-        return F.tail().reduce((acc, G) => add_1.add(acc, invlaplace(G, s, t)), defs_1.Constants.zero);
+        // log(s+1) and log(s) only have an inverse together
+        const results = F.tail().map((G) => invlaplace(G, s, t));
+        const isOpen = (f) => find_1.Find(f, symbol_1.symbol(defs_1.INVLAPLACE));
+        const open = F.tail().filter((_, k) => isOpen(results[k]));
+        const group = open.length > 1 ? invlaplace_rules_1.byRules(sum(open), s, t) : null;
+        return group ? add_1.add(sum(results.filter((f) => !isOpen(f))), group) : sum(results);
     }
     // exp(-t0 s + c) G(s) -> exp(c) heaviside(t - t0) g(t - t0), t0 >= 0;
     // an impulse in g is only delayed, dirac(t - t0) needs no heaviside
@@ -350,17 +360,27 @@ function invlaplace(F, s, t) {
         const terms = defs_1.isadd(shifted) ? shifted.tail() : [shifted];
         return multiply_1.multiply(misc_1.exponential(c), terms.reduce((acc, g) => add_1.add(acc, find_1.Find(g, symbol_1.symbol(defs_1.DIRAC)) ? g : multiply_1.multiply(step, g)), defs_1.Constants.zero));
     }
+    // 1/(s^5+1) as a whole: apart leaves four terms over the same quartic
+    const D = denominator_1.denominator(F);
+    const whole = is_1.ispolyexpandedform(D, s) && coeff_1.coeff(D, s).length > 5 && !integral_algebraic_1.hasEasyFactors(D, s);
+    const f = whole && invlaplace_rules_1.higherDegree(numerator_1.numerator(F), D, s, t);
+    if (f) {
+        return f;
+    }
     const parts = expand_1.apart(F, s);
     const terms = defs_1.isadd(parts) ? parts.tail() : [parts];
     return terms.reduce((acc, G) => add_1.add(acc, invterm(G, s, t)), defs_1.Constants.zero);
 }
 exports.invlaplace = invlaplace;
-// One partial fraction: c/(b1 s + b0)^n or (alpha s + beta)/(b2 s^2 + b1 s + b0).
 function invterm(G, s, t) {
     if (!find_1.Find(G, s)) {
         return invlaplace(G, s, t);
     }
-    const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.INVLAPLACE), G, s, t);
+    return partialFraction(G, s, t) || invlaplace_rules_1.byRules(G, s, t) || list_1.makeList(symbol_1.symbol(defs_1.INVLAPLACE), G, s, t);
+}
+// c/(b1 s + b0)^n, (alpha s + beta)/(b2 s^2 + b1 s + b0)^n or a denominator
+// without rational factors
+function partialFraction(G, s, t) {
     const fractional = fractionalPower(G, s, t);
     if (fractional) {
         return fractional;
@@ -371,7 +391,7 @@ function invterm(G, s, t) {
     const dens = factors(G).filter(isden);
     const N = product(factors(G).filter((g) => !isden(g)));
     if (dens.length !== 1) {
-        return unevaluated;
+        return null;
     }
     const base = defs_1.cadr(dens[0]);
     const n = -bignum_1.nativeInt(defs_1.caddr(dens[0]));
@@ -379,26 +399,30 @@ function invterm(G, s, t) {
     const d1 = derivative_1.derivative(base, s);
     const d2 = derivative_1.derivative(d1, s);
     const lin = linear(N, s);
-    if (lin === null || find_1.Find(d2, s)) {
-        return unevaluated;
+    if (find_1.Find(d2, s)) {
+        return n === 1 ? invlaplace_rules_1.higherDegree(N, base, s, t) : null;
+    }
+    if (lin === null) {
+        return null;
     }
     const [alpha, beta] = lin;
     if (is_1.isZeroAtomOrTensor(d2)) {
         // c/(s - a)^n -> c t^(n-1) exp(a t)/(n-1)!
         if (!is_1.isZeroAtomOrTensor(alpha)) {
-            return unevaluated;
+            return null;
         }
         const a = multiply_1.negate(multiply_1.divide(eval_1.Eval(subst_1.subst(base, s, zero)), d1));
         const c = multiply_1.divide(beta, power_1.power(d1, bignum_1.integer(n)));
         return multiply_1.divide(multiply_1.multiply(multiply_1.multiply(c, power_1.power(t, bignum_1.integer(n - 1))), misc_1.exponential(multiply_1.multiply(a, t))), factorial_1.factorial(bignum_1.integer(n - 1)));
     }
-    // (alpha s + beta)/(b2 s^2 + b1 s + b0)^n, and
+    return overQuadratic(alpha, beta, [eval_1.Eval(subst_1.subst(base, s, zero)), eval_1.Eval(subst_1.subst(d1, s, zero)), multiply_1.divide(d2, bignum_1.integer(2))], n, t);
+}
+// (alpha s + beta)/(b2 s^2 + b1 s + b0)^n
+function overQuadratic(alpha, beta, [b0, b1, b2], n, t) {
+    const zero = defs_1.Constants.zero;
     // s^2 + b1/b2 s + b0/b2 = (s - h)^2 + w2, so with u = s - h this is
     // (A u + B)/(u^2 + w2)^n, shifted by exp(h t)
-    const b2 = multiply_1.divide(d2, bignum_1.integer(2));
-    const b1 = eval_1.Eval(subst_1.subst(d1, s, zero));
-    const b0 = eval_1.Eval(subst_1.subst(base, s, zero));
-    const h = multiply_1.negate(multiply_1.divide(b1, d2));
+    const h = multiply_1.negate(multiply_1.divide(b1, multiply_1.multiply(bignum_1.integer(2), b2)));
     const w2 = add_1.subtract(multiply_1.divide(b0, b2), multiply_1.multiply(h, h));
     const bn = power_1.power(b2, bignum_1.integer(n));
     const A = multiply_1.divide(alpha, bn);
@@ -407,12 +431,13 @@ function invterm(G, s, t) {
     const sign = test_1.cmp_values(w2, zero);
     if (sign === 0) {
         // (s - h)^2n: apart gives linear factors, so only n = 1 gets here
-        return n === 1 ? multiply_1.multiply(eht, add_1.add(A, multiply_1.multiply(B, t))) : unevaluated;
+        return n === 1 ? multiply_1.multiply(eht, add_1.add(A, multiply_1.multiply(B, t))) : null;
     }
     const hyperbolic = sign === -1;
     const [p, q] = quadratic(n, hyperbolic ? multiply_1.negate(w2) : w2, hyperbolic, t);
     return multiply_1.multiply(eht, add_1.add(multiply_1.multiply(A, p), multiply_1.multiply(B, q)));
 }
+exports.overQuadratic = overQuadratic;
 // c (b s + d)^(-p) -> c b^(-p) t^(p-1) exp(-d/b t)/Gamma(p), p > 0 no integer
 function fractionalPower(G, s, t) {
     const dep = factors(G).filter((g) => find_1.Find(g, s));

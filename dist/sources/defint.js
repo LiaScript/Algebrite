@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isRemovable = exports.Eval_defint = void 0;
+exports.isRemovable = exports.definite = exports.Eval_defint = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -185,6 +185,7 @@ function definite(F, X, A, B) {
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
 }
+exports.definite = definite;
 // The terms g(x)*dirac(a*(x-x0)) of F as g(x0)/abs(a) for x0 between the
 // bounds, plus the integral of the others. null: an impulse on a bound, which
 // counts in full, by half or not at all, or at a pole of g. undefined: no impulse.
