@@ -38,7 +38,7 @@ function Eval_erf(p1) {
 exports.Eval_erf = Eval_erf;
 function yerf(p1) {
     if (defs_1.isdouble(p1)) {
-        return bignum_1.double(1.0 - erfc_1.erfc(p1.d));
+        return bignum_1.double(erfc_1.erf(p1.d));
     }
     if (is_1.isZeroAtomOrTensor(p1)) {
         return defs_1.Constants.zero;

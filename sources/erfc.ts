@@ -12,8 +12,6 @@ import { checkArgCount } from './misc';
 //
 //  erfc(x)
 //
-//  GW  Added erfc() from Numerical Recipes in C
-//
 //-----------------------------------------------------------------------------
 export function Eval_erfc(p1: U) {
   checkArgCount(p1, 1);
@@ -33,40 +31,35 @@ function yerfc(p1: U): U {
   return makeList(symbol(ERFC), p1);
 }
 
-// from Numerical Recipes in C
-export function erfc(x: number) {
-  if (x === 0) {
-    return 1.0;
+// erf(x) = 2 x exp(-x^2)/sqrt(pi) * sum (2 x^2)^k/(1*3*...*(2k+1)): only
+// positive terms, so full relative accuracy, also for tiny x
+export function erf(x: number): number {
+  if (Math.abs(x) > 2) {
+    return x > 0 ? 1 - erfc(x) : erfc(-x) - 1;
   }
-
-  const z = Math.abs(x);
-  const t = 1.0 / (1.0 + 0.5 * z);
-
-  const ans =
-    t *
-    Math.exp(
-      -z * z -
-      1.26551223 +
-      t *
-      (1.00002368 +
-        t *
-        (0.37409196 +
-          t *
-          (0.09678418 +
-            t *
-            (-0.18628806 +
-              t *
-              (0.27886807 +
-                t *
-                (-1.13520398 +
-                  t *
-                  (1.48851587 +
-                    t * (-0.82215223 + t * 0.17087277))))))))
-    );
-
-  if (x >= 0.0) {
-    return ans;
+  let term = x;
+  let sum = x;
+  for (let k = 1; Math.abs(term) > 1e-17 * Math.abs(sum); k++) {
+    term *= (2 * x * x) / (2 * k + 1);
+    sum += term;
   }
+  return (2 / Math.sqrt(Math.PI)) * Math.exp(-x * x) * sum;
+}
 
-  return 2.0 - ans;
+// above 1 the continued fraction exp(-x^2)/sqrt(pi)/(x+(1/2)/(x+1/(x+(3/2)/...)))
+// since 1-erf(x) has lost its digits there
+export function erfc(x: number): number {
+  if (!(x > 1)) {
+    return 1 - erf(x);
+  }
+  if (x > 28) {
+    return 0; // below the smallest double
+  }
+  let f = x;
+  for (let k = 200; k > 0; k--) {
+    f = x + k / 2 / f;
+  }
+  // x^2 = y^2+(x-y)*(x+y) with y^2 exact: the rounding error of x^2 counts in exp
+  const y = Math.round(x * 16) / 16;
+  return (Math.exp(-y * y) * Math.exp(-(x - y) * (x + y))) / (Math.sqrt(Math.PI) * f);
 }

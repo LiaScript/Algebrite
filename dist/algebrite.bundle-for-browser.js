@@ -24918,7 +24918,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/erfc.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.erfc = exports.Eval_erfc = void 0;
+      exports.erfc = exports.erf = exports.Eval_erfc = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var bignum_1 = require_bignum();
@@ -24941,17 +24941,32 @@ FACTOR=${p8}`);
         }
         return list_1.makeList(symbol_1.symbol(defs_1.ERFC), p1);
       }
+      function erf(x) {
+        if (Math.abs(x) > 2) {
+          return x > 0 ? 1 - erfc(x) : erfc(-x) - 1;
+        }
+        let term = x;
+        let sum = x;
+        for (let k = 1; Math.abs(term) > 1e-17 * Math.abs(sum); k++) {
+          term *= 2 * x * x / (2 * k + 1);
+          sum += term;
+        }
+        return 2 / Math.sqrt(Math.PI) * Math.exp(-x * x) * sum;
+      }
+      exports.erf = erf;
       function erfc(x) {
-        if (x === 0) {
-          return 1;
+        if (!(x > 1)) {
+          return 1 - erf(x);
         }
-        const z = Math.abs(x);
-        const t = 1 / (1 + 0.5 * z);
-        const ans = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
-        if (x >= 0) {
-          return ans;
+        if (x > 28) {
+          return 0;
         }
-        return 2 - ans;
+        let f = x;
+        for (let k = 200; k > 0; k--) {
+          f = x + k / 2 / f;
+        }
+        const y = Math.round(x * 16) / 16;
+        return Math.exp(-y * y) * Math.exp(-(x - y) * (x + y)) / (Math.sqrt(Math.PI) * f);
       }
       exports.erfc = erfc;
     }
@@ -24980,7 +24995,7 @@ FACTOR=${p8}`);
       exports.Eval_erf = Eval_erf;
       function yerf(p1) {
         if (defs_1.isdouble(p1)) {
-          return bignum_1.double(1 - erfc_1.erfc(p1.d));
+          return bignum_1.double(erfc_1.erf(p1.d));
         }
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.zero;

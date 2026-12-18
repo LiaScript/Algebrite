@@ -1,7 +1,7 @@
 import { cadr, Constants, defs, ERF, isdouble, U } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { double } from './bignum';
-import { erfc } from './erfc';
+import { erf } from './erfc';
 import { Eval } from './eval';
 import { zzfloat } from './float';
 import { isfloating, isnegativeterm, isZeroAtomOrTensor } from './is';
@@ -36,7 +36,7 @@ export function Eval_erf(p1: U) {
 
 function yerf(p1: U): U {
   if (isdouble(p1)) {
-    return double(1.0 - erfc(p1.d));
+    return double(erf(p1.d));
   }
 
   if (isZeroAtomOrTensor(p1)) {

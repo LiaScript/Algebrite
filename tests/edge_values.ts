@@ -95,13 +95,6 @@ const GAPS = [
   'float((-5/2)!)',
   'float(harmonic(1/2))',
   'float(harmonic(-5/2))',
-  // only 7 digits are right
-  'float(erf(1))',
-  'float(erf(-1))',
-  'float(erf(1/2))',
-  'float(erfc(1))',
-  'float(erfc(-1))',
-  'float(erfc(1/2))',
 ];
 
 const bad = /NaN|undefined|call stack|time limit|object/;
