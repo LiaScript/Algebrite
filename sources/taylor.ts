@@ -1,6 +1,7 @@
 import { car, cdr, Constants, NIL, TAYLOR, U } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
+import { evalAtValue, evalRest } from './at';
 import { integer, nativeInt } from './bignum';
 import { derivative } from './derivative';
 import { Eval } from './eval';
@@ -18,6 +19,10 @@ import { checkArgCount } from './misc';
 // taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
 export function Eval_taylor(p1: U) {
   checkArgCount(p1, 1, 4);
+  return evalAtValue(evalRest(p1), evalTaylor);
+}
+
+function evalTaylor(p1: U): U {
   // 1st arg
   p1 = cdr(p1);
   const F = Eval(car(p1));

@@ -4,6 +4,7 @@ exports.Eval_taylor = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
@@ -20,6 +21,10 @@ const misc_1 = require("./misc");
 // taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
 function Eval_taylor(p1) {
     misc_1.checkArgCount(p1, 1, 4);
+    return at_1.evalAtValue(at_1.evalRest(p1), evalTaylor);
+}
+exports.Eval_taylor = Eval_taylor;
+function evalTaylor(p1) {
     // 1st arg
     p1 = defs_1.cdr(p1);
     const F = eval_1.Eval(defs_1.car(p1));
@@ -37,7 +42,6 @@ function Eval_taylor(p1) {
     const A = p2 === symbol_1.symbol(defs_1.NIL) ? defs_1.Constants.zero : p2; // 0: default expansion point
     return taylor(F, X, N, A);
 }
-exports.Eval_taylor = Eval_taylor;
 function taylor(F, X, N, A) {
     const k = bignum_1.nativeInt(N);
     if (isNaN(k)) {

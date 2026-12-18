@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.coeff = exports.Eval_coeff = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
+const at_1 = require("./at");
 const is_1 = require("./is");
 const add_1 = require("./add");
 const eval_1 = require("./eval");
@@ -26,16 +27,15 @@ Returns the coefficient of x^n in polynomial p. The x argument can be omitted fo
 
 */
 function Eval_coeff(p1) {
-    let N = eval_1.Eval(defs_1.cadddr(p1));
-    let X = eval_1.Eval(defs_1.caddr(p1));
-    const P = eval_1.Eval(defs_1.cadr(p1));
-    if (N === symbol_1.symbol(defs_1.NIL)) {
-        // only 2 args?
-        N = X;
-        X = symbol_1.symbol(defs_1.SYMBOL_X);
-    }
+    // coeff(p,n) is coeff(p,x,n)
+    const two = defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL);
+    const variable = two ? symbol_1.symbol(defs_1.SYMBOL_X) : defs_1.caddr(p1);
+    const N = eval_1.Eval(two ? defs_1.caddr(p1) : defs_1.cadddr(p1));
     // divide p by x^n, keep the constant part
-    return filter_1.filter(multiply_1.divide(P, power_1.power(X, N)), X);
+    return symbol_1.withFreeVariables(at_1.boundToValue([variable]), () => {
+        const X = eval_1.Eval(variable);
+        return filter_1.filter(multiply_1.divide(eval_1.Eval(defs_1.cadr(p1)), power_1.power(X, N)), X);
+    });
 }
 exports.Eval_coeff = Eval_coeff;
 //-----------------------------------------------------------------------------

@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const bignum_1 = require("./bignum");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
@@ -18,6 +19,10 @@ const MAX_ITER = 100;
 // f may be an equation (lhs = rhs). Real roots only; see nroots for
 // all (complex) roots of a polynomial.
 function Eval_nsolve(p1) {
+    return at_1.evalFree(p1, nsolve);
+}
+exports.Eval_nsolve = Eval_nsolve;
+function nsolve(p1) {
     const f = roots_1.equationToExpr(defs_1.cadr(p1));
     const xArg = eval_1.Eval(defs_1.caddr(p1));
     const x = xArg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(f) : xArg;
@@ -48,7 +53,6 @@ function Eval_nsolve(p1) {
     const x0 = start === symbol_1.symbol(defs_1.NIL) ? 0 : toNumber(start);
     return checked(newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0));
 }
-exports.Eval_nsolve = Eval_nsolve;
 function toNumber(p) {
     const r = float_1.zzfloat(p);
     if (!defs_1.isdouble(r)) {

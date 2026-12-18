@@ -22,6 +22,7 @@ import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { collectUserSymbols, is_usr_symbol, symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
+import { evalFree } from './at';
 import { derivative } from './derivative';
 import { det } from './det';
 import { Eval } from './eval';
@@ -61,7 +62,7 @@ import { check_tensor_dimensions } from './tensor';
 // float(solve(...)) solves exactly and converts the solutions afterwards:
 // the polynomial routines cannot work with float coefficients
 export function Eval_solve(p1: U) {
-  return evalExactly(solve, p1);
+  return evalFree(p1, (p) => evalExactly(solve, p));
 }
 
 function solve(p1: U): U {

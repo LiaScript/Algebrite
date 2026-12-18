@@ -17,6 +17,7 @@ import { Find } from '../runtime/find';
 import { symbol } from "../runtime/symbol";
 import { equal } from '../sources/misc';
 import { add, subtract } from './add';
+import { evalAtValue } from './at';
 import { integer, nativeInt } from './bignum';
 import { degree } from './degree';
 import { denominator } from './denominator';
@@ -45,6 +46,10 @@ import { copy_tensor } from './tensor';
 //        2     x     x + 1
 //       x
 export function Eval_expand(p1: U) {
+  return evalAtValue(p1, evalExpand);
+}
+
+function evalExpand(p1: U): U {
   const F = Eval(cadr(p1));
   const p2 = Eval(caddr(p1));
   const X = p2 === symbol(NIL) ? guess(F) : p2;
@@ -55,6 +60,10 @@ export function Eval_expand(p1: U) {
 // keep their factored form, 1/(x-1)^2 rather than 1/(x^2-2*x+1), which is
 // the textbook convention. expand() keeps its expanded denominators.
 export function Eval_apart(p1: U) {
+  return evalAtValue(p1, evalApart);
+}
+
+function evalApart(p1: U): U {
   const F = Eval(cadr(p1));
   const p2 = Eval(caddr(p1));
   const X = p2 === symbol(NIL) ? guess(F) : p2;

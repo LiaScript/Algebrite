@@ -8280,6 +8280,7 @@
       var symbol_1 = require_symbol();
       var misc_1 = require_misc();
       var add_1 = require_add();
+      var at_1 = require_at();
       var bignum_1 = require_bignum();
       var degree_1 = require_degree();
       var denominator_1 = require_denominator();
@@ -8297,19 +8298,25 @@
       var quotient_1 = require_quotient();
       var tensor_1 = require_tensor();
       function Eval_expand(p1) {
+        return at_1.evalAtValue(p1, evalExpand);
+      }
+      exports.Eval_expand = Eval_expand;
+      function evalExpand(p1) {
         const F = eval_1.Eval(defs_1.cadr(p1));
         const p2 = eval_1.Eval(defs_1.caddr(p1));
         const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
         return expand(F, X);
       }
-      exports.Eval_expand = Eval_expand;
       function Eval_apart(p1) {
+        return at_1.evalAtValue(p1, evalApart);
+      }
+      exports.Eval_apart = Eval_apart;
+      function evalApart(p1) {
         const F = eval_1.Eval(defs_1.cadr(p1));
         const p2 = eval_1.Eval(defs_1.caddr(p1));
         const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
         return apart(F, X);
       }
-      exports.Eval_apart = Eval_apart;
       function apart(F, X) {
         return expand(F, X, true);
       }
@@ -8550,6 +8557,7 @@
       var symbol_1 = require_symbol();
       var misc_1 = require_misc();
       var abs_1 = require_abs();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var add_1 = require_add();
       var bignum_1 = require_bignum();
@@ -8591,7 +8599,7 @@
       }
       exports.normalizeEquation = normalizeEquation;
       function Eval_roots(p1) {
-        return float_1.evalExactly(evalRoots, p1);
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(evalRoots, p));
       }
       exports.Eval_roots = Eval_roots;
       function evalRoots(POLY) {
@@ -18255,6 +18263,7 @@ FACTOR=${p8}`);
       exports.coeff = exports.Eval_coeff = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
+      var at_1 = require_at();
       var is_1 = require_is();
       var add_1 = require_add();
       var eval_1 = require_eval();
@@ -18263,14 +18272,13 @@ FACTOR=${p8}`);
       var power_1 = require_power();
       var subst_1 = require_subst();
       function Eval_coeff(p1) {
-        let N = eval_1.Eval(defs_1.cadddr(p1));
-        let X = eval_1.Eval(defs_1.caddr(p1));
-        const P = eval_1.Eval(defs_1.cadr(p1));
-        if (N === symbol_1.symbol(defs_1.NIL)) {
-          N = X;
-          X = symbol_1.symbol(defs_1.SYMBOL_X);
-        }
-        return filter_1.filter(multiply_1.divide(P, power_1.power(X, N)), X);
+        const two = defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL);
+        const variable = two ? symbol_1.symbol(defs_1.SYMBOL_X) : defs_1.caddr(p1);
+        const N = eval_1.Eval(two ? defs_1.caddr(p1) : defs_1.cadddr(p1));
+        return symbol_1.withFreeVariables(at_1.boundToValue([variable]), () => {
+          const X = eval_1.Eval(variable);
+          return filter_1.filter(multiply_1.divide(eval_1.Eval(defs_1.cadr(p1)), power_1.power(X, N)), X);
+        });
       }
       exports.Eval_coeff = Eval_coeff;
       function coeff(p, x) {
@@ -22697,6 +22705,7 @@ FACTOR=${p8}`);
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var bignum_1 = require_bignum();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
@@ -22706,6 +22715,10 @@ FACTOR=${p8}`);
       var subst_1 = require_subst();
       var MAX_ITER = 100;
       function Eval_nsolve(p1) {
+        return at_1.evalFree(p1, nsolve);
+      }
+      exports.Eval_nsolve = Eval_nsolve;
+      function nsolve(p1) {
         const f = roots_1.equationToExpr(defs_1.cadr(p1));
         const xArg = eval_1.Eval(defs_1.caddr(p1));
         const x = xArg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(f) : xArg;
@@ -22734,7 +22747,6 @@ FACTOR=${p8}`);
         const x0 = start === symbol_1.symbol(defs_1.NIL) ? 0 : toNumber(start);
         return checked(newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0));
       }
-      exports.Eval_nsolve = Eval_nsolve;
       function toNumber(p) {
         const r = float_1.zzfloat(p);
         if (!defs_1.isdouble(r)) {
@@ -22857,6 +22869,7 @@ FACTOR=${p8}`);
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var derivative_1 = require_derivative();
       var det_1 = require_det();
       var eval_1 = require_eval();
@@ -22879,7 +22892,7 @@ FACTOR=${p8}`);
       var guess_1 = require_guess();
       var tensor_1 = require_tensor();
       function Eval_solve(p1) {
-        return float_1.evalExactly(solve, p1);
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(solve, p));
       }
       exports.Eval_solve = Eval_solve;
       function solve(p1) {
@@ -23938,6 +23951,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var misc_1 = require_misc();
       var add_1 = require_add();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
@@ -23976,6 +23990,10 @@ FACTOR=${p8}`);
         nroots_c[initNRoots] = new numericRootOfPolynomial();
       }
       function Eval_nroots(p1) {
+        return at_1.evalFree(p1, nroots);
+      }
+      exports.Eval_nroots = Eval_nroots;
+      function nroots(p1) {
         let p2 = eval_1.Eval(defs_1.caddr(p1));
         p1 = eval_1.Eval(defs_1.cadr(p1));
         p2 = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(p1) : p2;
@@ -24027,7 +24045,6 @@ FACTOR=${p8}`);
           return p1;
         }
       }
-      exports.Eval_nroots = Eval_nroots;
       function monic(n) {
         nroots_y.r = nroots_c[n - 1].r;
         nroots_y.i = nroots_c[n - 1].i;
@@ -25277,6 +25294,7 @@ FACTOR=${p8}`);
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var bignum_1 = require_bignum();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
@@ -25292,6 +25310,10 @@ FACTOR=${p8}`);
       var misc_1 = require_misc();
       function Eval_taylor(p1) {
         misc_1.checkArgCount(p1, 1, 4);
+        return at_1.evalAtValue(at_1.evalRest(p1), evalTaylor);
+      }
+      exports.Eval_taylor = Eval_taylor;
+      function evalTaylor(p1) {
         p1 = defs_1.cdr(p1);
         const F = eval_1.Eval(defs_1.car(p1));
         p1 = defs_1.cdr(p1);
@@ -25305,7 +25327,6 @@ FACTOR=${p8}`);
         const A = p2 === symbol_1.symbol(defs_1.NIL) ? defs_1.Constants.zero : p2;
         return taylor(F, X, N, A);
       }
-      exports.Eval_taylor = Eval_taylor;
       function taylor(F, X, N, A) {
         const k = bignum_1.nativeInt(N);
         if (isNaN(k)) {
@@ -28632,7 +28653,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/at.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
@@ -28653,12 +28674,33 @@ FACTOR=${p8}`);
       }
       exports.boundToValue = boundToValue;
       function evalAtValue(p1, evaluate) {
-        const arg = defs_1.caddr(p1);
-        const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
-        const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
-        return evalFreeThenAt(xs, () => evaluate(p1));
+        const arg = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : defs_1.caddr(p1);
+        return evalFreeThenAt(boundToValue(listed(arg)), () => evaluate(p1));
       }
       exports.evalAtValue = evalAtValue;
+      function evalFree(p1, evaluate) {
+        let arg = defs_1.caddr(p1);
+        if (arg === symbol_1.symbol(defs_1.NIL)) {
+          const f = defs_1.cadr(p1);
+          const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
+          if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
+            return evaluate(p1);
+          }
+          arg = guess_1.guess(f);
+        }
+        const xs = boundToValue(listed(arg));
+        const call = xs.length > 0 ? evalRest(p1) : p1;
+        return symbol_1.withFreeVariables(xs, () => evaluate(call));
+      }
+      exports.evalFree = evalFree;
+      function evalRest(p1) {
+        return defs_1.iscons(p1) ? list_1.makeList(defs_1.car(p1), ...p1.tail().map((p, i) => i < 2 ? p : eval_1.Eval(p))) : p1;
+      }
+      exports.evalRest = evalRest;
+      function listed(arg) {
+        const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
+        return defs_1.istensor(list) ? list.tensor.elem : [arg];
+      }
       function evalFreeThenAt(xs, evaluate) {
         if (xs.length === 0) {
           return evaluate();

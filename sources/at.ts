@@ -12,6 +12,11 @@ import {
   istensor,
   NIL,
   Sym,
+  SYMBOL_S,
+  SYMBOL_T,
+  SYMBOL_X,
+  SYMBOL_Y,
+  SYMBOL_Z,
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
@@ -51,13 +56,39 @@ export function boundToValue(ps: U[]): Sym[] {
 // shortcut: only the second argument, a later symbol with a number is the
 // order n of d(f,x,n)
 export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
-  const arg = caddr(p1);
-  // [x,y], also through X=[x,y]
+  const arg = caddr(p1) === symbol(NIL) ? guess(cadr(p1)) : caddr(p1);
+  return evalFreeThenAt(boundToValue(listed(arg)), () => evaluate(p1));
+}
+
+// solve(f,x,...) after x=2: x is free in f, the result does not depend on its
+// value. Without x the variable is guessed, after x=2 as y in solve(x+y=5).
+export function evalFree(p1: U, evaluate: (p: U) => U): U {
+  let arg = caddr(p1);
+  if (arg === symbol(NIL)) {
+    const f = cadr(p1);
+    const names = [SYMBOL_X, SYMBOL_Y, SYMBOL_Z, SYMBOL_T, SYMBOL_S].map(symbol);
+    if (names.some((s) => Find(f, s) && get_binding(s) === s)) {
+      return evaluate(p1);
+    }
+    arg = guess(f);
+  }
+  const xs = boundToValue(listed(arg));
+  const call = xs.length > 0 ? evalRest(p1) : p1;
+  return withFreeVariables(xs, () => evaluate(call));
+}
+
+// the arguments after f and x (start value, expansion point) evaluated: they
+// see the value of x
+export function evalRest(p1: U): U {
+  return iscons(p1)
+    ? makeList(car(p1), ...p1.tail().map((p, i) => (i < 2 ? p : Eval(p))))
+    : p1;
+}
+
+// [x,y], also through X=[x,y]
+function listed(arg: U): U[] {
   const list = issymbol(arg) ? get_binding(arg) : arg;
-  const xs = boundToValue(
-    istensor(list) ? list.tensor.elem : [arg === symbol(NIL) ? guess(cadr(p1)) : arg]
-  );
-  return evalFreeThenAt(xs, () => evaluate(p1));
+  return istensor(list) ? list.tensor.elem : [arg];
 }
 
 // evaluate() with the variables xs free, then their values in the result

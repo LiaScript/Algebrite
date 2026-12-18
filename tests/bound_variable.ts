@@ -275,3 +275,88 @@ run_test([
   'div([x^2,y])',
   'Stop: div: 3-vector expected',
 ]);
+
+// solve, roots, nroots, nsolve and coeff: the result does not depend on the
+// value; taylor, apart and expand give functions of x, so their value
+run_test([
+  'X=[x,y]',
+  '',
+
+  'x=2',
+  '',
+
+  'solve(x^2=9,x)',
+  '[-3,3]',
+
+  'solve(x^2=9)',
+  '[-3,3]',
+
+  'solve(x^2=y,x)',
+  '[-y^(1/2),y^(1/2)]',
+
+  // without a variable: x is known, y is what is left
+  'solve(x+y=5)',
+  '3',
+
+  'solve(x^2>4,x)',
+  'or(x<-2,x>2)',
+
+  'solve(exp(x)=3,x)',
+  'log(3)',
+
+  'solve([x+y=5,x-y=1],[x,y])',
+  '[3,2]',
+
+  'solve([x+y=5,x-y=1],X)',
+  '[3,2]',
+
+  'roots(x^2-9,x)',
+  '[-3,3]',
+
+  'roots(x^2-y)',
+  '4',
+
+  'nroots(x^2-2,x)',
+  '[-1.414214...,1.414214...]',
+
+  // the start is the value
+  'nsolve(x^2=5,x,x)',
+  '2.236068...',
+
+  'nsolve(x^2=5,x,[2,3])',
+  '2.236068...',
+
+  'coeff(x^2+3*x,x,1)',
+  '3',
+
+  'coeff(x^2+3*x,1)',
+  '3',
+
+  // (2+y)^3 = ... + 3*2^2*y + ...
+  'coeff((x+y)^3,y,1)',
+  '12',
+
+  // 1+x+x^2/2
+  'taylor(exp(x),x,2)',
+  '5',
+
+  // 1+3*(x-1)
+  'taylor(x^3,x,1,1)',
+  '4',
+
+  // around the value itself
+  'taylor(exp(x),x,2,x)',
+  'exp(2)',
+
+  'taylor(f(x),x,1)',
+  "2*f'(0)+f(0)",
+
+  'apart(1/(x^2-1),x)',
+  '1/3',
+
+  'expand((x+1)*(y+1),x)',
+  '3*y+3',
+
+  'x',
+  '2',
+]);

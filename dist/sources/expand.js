@@ -7,6 +7,7 @@ const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const degree_1 = require("./degree");
 const denominator_1 = require("./denominator");
@@ -34,22 +35,28 @@ const tensor_1 = require("./tensor");
 //        2     x     x + 1
 //       x
 function Eval_expand(p1) {
+    return at_1.evalAtValue(p1, evalExpand);
+}
+exports.Eval_expand = Eval_expand;
+function evalExpand(p1) {
     const F = eval_1.Eval(defs_1.cadr(p1));
     const p2 = eval_1.Eval(defs_1.caddr(p1));
     const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
     return expand(F, X);
 }
-exports.Eval_expand = Eval_expand;
 // apart(f, x) / partfrac(f, x): the same decomposition, but repeated factors
 // keep their factored form, 1/(x-1)^2 rather than 1/(x^2-2*x+1), which is
 // the textbook convention. expand() keeps its expanded denominators.
 function Eval_apart(p1) {
+    return at_1.evalAtValue(p1, evalApart);
+}
+exports.Eval_apart = Eval_apart;
+function evalApart(p1) {
     const F = eval_1.Eval(defs_1.cadr(p1));
     const p2 = eval_1.Eval(defs_1.caddr(p1));
     const X = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(F) : p2;
     return apart(F, X);
 }
-exports.Eval_apart = Eval_apart;
 function apart(F, X) {
     return expand(F, X, true);
 }

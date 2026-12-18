@@ -7,6 +7,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const coeff_1 = require("./coeff");
@@ -48,6 +49,10 @@ for (let initNRoots = 0; initNRoots < NROOTS_YMAX; initNRoots++) {
     nroots_c[initNRoots] = new numericRootOfPolynomial();
 }
 function Eval_nroots(p1) {
+    return at_1.evalFree(p1, nroots);
+}
+exports.Eval_nroots = Eval_nroots;
+function nroots(p1) {
     let p2 = eval_1.Eval(defs_1.caddr(p1));
     p1 = eval_1.Eval(defs_1.cadr(p1));
     p2 = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(p1) : p2;
@@ -105,7 +110,6 @@ function Eval_nroots(p1) {
         return p1;
     }
 }
-exports.Eval_nroots = Eval_nroots;
 // divide the polynomial by its leading coefficient
 function monic(n) {
     nroots_y.r = nroots_c[n - 1].r;

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -37,13 +37,40 @@ exports.boundToValue = boundToValue;
 // shortcut: only the second argument, a later symbol with a number is the
 // order n of d(f,x,n)
 function evalAtValue(p1, evaluate) {
-    const arg = defs_1.caddr(p1);
-    // [x,y], also through X=[x,y]
-    const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
-    const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
-    return evalFreeThenAt(xs, () => evaluate(p1));
+    const arg = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : defs_1.caddr(p1);
+    return evalFreeThenAt(boundToValue(listed(arg)), () => evaluate(p1));
 }
 exports.evalAtValue = evalAtValue;
+// solve(f,x,...) after x=2: x is free in f, the result does not depend on its
+// value. Without x the variable is guessed, after x=2 as y in solve(x+y=5).
+function evalFree(p1, evaluate) {
+    let arg = defs_1.caddr(p1);
+    if (arg === symbol_1.symbol(defs_1.NIL)) {
+        const f = defs_1.cadr(p1);
+        const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
+        if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
+            return evaluate(p1);
+        }
+        arg = guess_1.guess(f);
+    }
+    const xs = boundToValue(listed(arg));
+    const call = xs.length > 0 ? evalRest(p1) : p1;
+    return symbol_1.withFreeVariables(xs, () => evaluate(call));
+}
+exports.evalFree = evalFree;
+// the arguments after f and x (start value, expansion point) evaluated: they
+// see the value of x
+function evalRest(p1) {
+    return defs_1.iscons(p1)
+        ? list_1.makeList(defs_1.car(p1), ...p1.tail().map((p, i) => (i < 2 ? p : eval_1.Eval(p))))
+        : p1;
+}
+exports.evalRest = evalRest;
+// [x,y], also through X=[x,y]
+function listed(arg) {
+    const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
+    return defs_1.istensor(list) ? list.tensor.elem : [arg];
+}
 // evaluate() with the variables xs free, then their values in the result
 function evalFreeThenAt(xs, evaluate) {
     if (xs.length === 0) {

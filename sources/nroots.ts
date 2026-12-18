@@ -4,6 +4,7 @@ import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { cmp_expr } from '../sources/misc';
 import { add } from './add';
+import { evalFree } from './at';
 import { approxViolatesAssumptions } from './assume';
 import { double } from './bignum';
 import { coeff } from './coeff';
@@ -50,6 +51,10 @@ for (let initNRoots = 0; initNRoots < NROOTS_YMAX; initNRoots++) {
 }
 
 export function Eval_nroots(p1: U) {
+  return evalFree(p1, nroots);
+}
+
+function nroots(p1: U): U {
   let p2: U = Eval(caddr(p1));
   p1 = Eval(cadr(p1));
 

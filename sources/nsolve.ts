@@ -10,6 +10,7 @@ import {
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { double } from './bignum';
+import { evalFree } from './at';
 import { approxViolatesAssumptions } from './assume';
 import { derivative } from './derivative';
 import { Eval } from './eval';
@@ -25,6 +26,10 @@ const MAX_ITER = 100;
 // f may be an equation (lhs = rhs). Real roots only; see nroots for
 // all (complex) roots of a polynomial.
 export function Eval_nsolve(p1: U) {
+  return evalFree(p1, nsolve);
+}
+
+function nsolve(p1: U): U {
   const f = equationToExpr(cadr(p1));
   const xArg = Eval(caddr(p1));
   const x = xArg === symbol(NIL) ? guess(f) : xArg;

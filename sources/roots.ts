@@ -25,6 +25,7 @@ import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { cmp_expr, sort } from '../sources/misc';
 import { absValFloat } from './abs';
+import { evalFree } from './at';
 import { isNegative, isReal, violatesAssumptions } from './assume';
 import { add, add_all, subtract } from './add';
 import { integer, rational } from './bignum';
@@ -80,7 +81,7 @@ export function normalizeEquation(callExpr: U): [U, U] {
 }
 
 export function Eval_roots(p1: U) {
-  return evalExactly(evalRoots, p1);
+  return evalFree(p1, (p) => evalExactly(evalRoots, p));
 }
 
 function evalRoots(POLY: U) {

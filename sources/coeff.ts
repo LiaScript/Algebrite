@@ -8,7 +8,8 @@ import {
   SYMBOL_X,
   U
 } from '../runtime/defs';
-import { inChildScope, set_binding, symbol } from "../runtime/symbol";
+import { inChildScope, set_binding, symbol, withFreeVariables } from "../runtime/symbol";
+import { boundToValue } from './at';
 import { isZeroAtomOrTensor } from './is';
 import { subtract } from './add';
 import { Eval } from './eval';
@@ -33,18 +34,16 @@ Returns the coefficient of x^n in polynomial p. The x argument can be omitted fo
 
 */
 export function Eval_coeff(p1: U) {
-  let N = Eval(cadddr(p1));
-  let X = Eval(caddr(p1));
-  const P = Eval(cadr(p1));
-
-  if (N === symbol(NIL)) {
-    // only 2 args?
-    N = X;
-    X = symbol(SYMBOL_X);
-  }
+  // coeff(p,n) is coeff(p,x,n)
+  const two = cadddr(p1) === symbol(NIL);
+  const variable = two ? symbol(SYMBOL_X) : caddr(p1);
+  const N = Eval(two ? caddr(p1) : cadddr(p1));
 
   // divide p by x^n, keep the constant part
-  return filter(divide(P, power(X, N)), X);
+  return withFreeVariables(boundToValue([variable]), () => {
+    const X = Eval(variable);
+    return filter(divide(Eval(cadr(p1)), power(X, N)), X);
+  });
 }
 
 //-----------------------------------------------------------------------------

@@ -7,6 +7,7 @@ const run_1 = require("../runtime/run");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const derivative_1 = require("./derivative");
 const det_1 = require("./det");
 const eval_1 = require("./eval");
@@ -39,7 +40,7 @@ const tensor_1 = require("./tensor");
 // float(solve(...)) solves exactly and converts the solutions afterwards:
 // the polynomial routines cannot work with float coefficients
 function Eval_solve(p1) {
-    return float_1.evalExactly(solve, p1);
+    return at_1.evalFree(p1, (p) => float_1.evalExactly(solve, p));
 }
 exports.Eval_solve = Eval_solve;
 function solve(p1) {

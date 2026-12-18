@@ -8,6 +8,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const abs_1 = require("./abs");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
@@ -57,7 +58,7 @@ function normalizeEquation(callExpr) {
 }
 exports.normalizeEquation = normalizeEquation;
 function Eval_roots(p1) {
-    return float_1.evalExactly(evalRoots, p1);
+    return at_1.evalFree(p1, (p) => float_1.evalExactly(evalRoots, p));
 }
 exports.Eval_roots = Eval_roots;
 function evalRoots(POLY) {
