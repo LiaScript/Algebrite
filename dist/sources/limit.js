@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.limit = exports.Eval_limit = void 0;
+exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const assume_1 = require("./assume");
@@ -37,12 +37,31 @@ const INDETERMINATE = Symbol('indeterminate');
 // since Algebrite has no symbolic infinity/NaN value to check for instead.
 function tryEvalAt(expr, X, A) {
     try {
-        return evalWatchingPoles(subst_1.subst(expr, X, A));
+        const r = evalWatchingPoles(subst_1.subst(expr, X, A));
+        // 0^g with the sign of g unknown is 0, 1 or infinite
+        return zeroPowerExponent(r) ? INDETERMINATE : r;
     }
     catch (e) {
         return INDETERMINATE;
     }
 }
+// g of a 0^g left in p (its sign is not known, or it would be evaluated)
+function zeroPowerExponent(p) {
+    if (!defs_1.iscons(p)) {
+        return undefined;
+    }
+    if (defs_1.ispower(p) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
+        return defs_1.caddr(p);
+    }
+    for (const q of p.tail()) {
+        const g = zeroPowerExponent(q);
+        if (g) {
+            return g;
+        }
+    }
+    return undefined;
+}
+exports.zeroPowerExponent = zeroPowerExponent;
 // log and arctanh do not stop at their poles, they come back unevaluated as
 // log(0) or arctanh(1); substitution then looks like it succeeded.
 function hasPole(p) {
@@ -1263,6 +1282,14 @@ function limitAt(F, X, A, sides) {
     const viaLhopital = lhopital(F, X, valueOf, () => infiniteLimit(F, X, A, sides));
     if (viaLhopital !== undefined) {
         return viaLhopital;
+    }
+    let exponent;
+    try {
+        exponent = zeroPowerExponent(evalWatchingPoles(subst_1.subst(F, X, A)));
+    }
+    catch (e) { }
+    if (exponent) {
+        run_1.stop(`limit: the result depends on the sign of ${exponent}, use assume`);
     }
     run_1.stop("limit: could not resolve after repeated L'Hopital iterations");
 }

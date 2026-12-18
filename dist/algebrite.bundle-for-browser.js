@@ -10585,7 +10585,7 @@
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.limit = exports.Eval_limit = void 0;
+      exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var assume_1 = require_assume();
@@ -10617,11 +10617,28 @@
       var INDETERMINATE = Symbol("indeterminate");
       function tryEvalAt(expr, X, A) {
         try {
-          return evalWatchingPoles(subst_1.subst(expr, X, A));
+          const r = evalWatchingPoles(subst_1.subst(expr, X, A));
+          return zeroPowerExponent(r) ? INDETERMINATE : r;
         } catch (e) {
           return INDETERMINATE;
         }
       }
+      function zeroPowerExponent(p) {
+        if (!defs_1.iscons(p)) {
+          return void 0;
+        }
+        if (defs_1.ispower(p) && is_1.isZeroAtomOrTensor(defs_1.cadr(p))) {
+          return defs_1.caddr(p);
+        }
+        for (const q of p.tail()) {
+          const g = zeroPowerExponent(q);
+          if (g) {
+            return g;
+          }
+        }
+        return void 0;
+      }
+      exports.zeroPowerExponent = zeroPowerExponent;
       function hasPole(p) {
         if (!defs_1.iscons(p)) {
           return false;
@@ -11598,6 +11615,14 @@
         const viaLhopital = lhopital(F, X, valueOf, () => infiniteLimit(F, X, A, sides));
         if (viaLhopital !== void 0) {
           return viaLhopital;
+        }
+        let exponent;
+        try {
+          exponent = zeroPowerExponent(evalWatchingPoles(subst_1.subst(F, X, A)));
+        } catch (e) {
+        }
+        if (exponent) {
+          run_1.stop(`limit: the result depends on the sign of ${exponent}, use assume`);
         }
         run_1.stop("limit: could not resolve after repeated L'Hopital iterations");
       }
@@ -21006,6 +21031,9 @@ FACTOR=${p8}`);
         checkNoInteriorPole(F, X, A, B);
         const integrand = F;
         F = antiderivative || integral_1.integral(F, X);
+        if ([A, B].some((P) => zeroPowerAt(F, X, P))) {
+          return unevaluated;
+        }
         const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
         const sides = (side) => dir ? [side * dir] : [-1, 1];
         const arg1 = limit_1.limit(F, X, B, sides(-1));
@@ -21015,6 +21043,13 @@ FACTOR=${p8}`);
           return unevaluated;
         }
         return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+      }
+      function zeroPowerAt(F, X, P) {
+        try {
+          return limit_1.zeroPowerExponent(eval_1.Eval(subst_1.subst(F, X, P))) !== void 0;
+        } catch (e) {
+          return false;
+        }
       }
       function splitAtKinks(F, X, A, B) {
         const [a, b] = [toNumber(A), toNumber(B)];

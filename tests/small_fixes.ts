@@ -608,10 +608,14 @@ run_test([
 // 4. 0^n and defint(x^n,x,0,1) -----------------------------------------------
 // 0^p = 0 needs p > 0: 0^0 = 1 and 0^(-1) is a division by zero. The
 // integral of x^n over (0,1) is 1/(1+n) for n > -1 and diverges otherwise;
-// with nothing known about n the term 0^(1+n) stays.
+// with nothing known about n the integral stays unevaluated, and the limit
+// of x^n at 0 says what it needs.
 run_test([
   'defint(x^n,x,0,1)',
-  '1/(1+n)-0^(1+n)/(1+n)',
+  'defint(x^n,x,0,1)',
+
+  'limit(x^n,x,0,1)',
+  'Stop: limit: the result depends on the sign of n, use assume',
 
   '0^n',
   '0^n',
@@ -692,8 +696,9 @@ run_test([
   '0^k',
   '0^k',
 
+  // k < 0 decides nothing: k = -1/2 converges, k = -2 diverges
   'defint(x^k,x,0,1)',
-  '1/(1+k)-0^(1+k)/(1+k)',
+  'defint(x^k,x,0,1)',
 
   // numbers as before
   '0^2',

@@ -119,6 +119,10 @@ function definite(F, X, A, B) {
     // the primitive at the bounds, approached from inside the interval:
     // limit() substitutes where it can, and resolves +-inf and endpoint
     // singularities (log(0), 1/0) with a one-sided limit
+    // x^(n+1)/(n+1) at 0: converges only for n > -1, which is not known
+    if ([A, B].some((P) => zeroPowerAt(F, X, P))) {
+        return unevaluated;
+    }
     const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
     const sides = (side) => (dir ? [side * dir] : [-1, 1]);
     const arg1 = limit_1.limit(F, X, B, sides(-1));
@@ -136,6 +140,14 @@ function definite(F, X, A, B) {
         return unevaluated;
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+}
+function zeroPowerAt(F, X, P) {
+    try {
+        return limit_1.zeroPowerExponent(eval_1.Eval(subst_1.subst(F, X, P))) !== undefined;
+    }
+    catch (e) {
+        return false;
+    }
 }
 // The integrals over the pieces between the zeros of the abs/sgn arguments,
 // or undefined when there are none or they cannot be found.

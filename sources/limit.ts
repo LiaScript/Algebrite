@@ -107,10 +107,29 @@ const INDETERMINATE = Symbol('indeterminate');
 // since Algebrite has no symbolic infinity/NaN value to check for instead.
 function tryEvalAt(expr: U, X: U, A: U): U | typeof INDETERMINATE {
   try {
-    return evalWatchingPoles(subst(expr, X, A));
+    const r = evalWatchingPoles(subst(expr, X, A));
+    // 0^g with the sign of g unknown is 0, 1 or infinite
+    return zeroPowerExponent(r) ? INDETERMINATE : r;
   } catch (e) {
     return INDETERMINATE;
   }
+}
+
+// g of a 0^g left in p (its sign is not known, or it would be evaluated)
+export function zeroPowerExponent(p: U): U | undefined {
+  if (!iscons(p)) {
+    return undefined;
+  }
+  if (ispower(p) && isZeroAtomOrTensor(cadr(p))) {
+    return caddr(p);
+  }
+  for (const q of p.tail()) {
+    const g = zeroPowerExponent(q);
+    if (g) {
+      return g;
+    }
+  }
+  return undefined;
 }
 
 // log and arctanh do not stop at their poles, they come back unevaluated as
@@ -1396,5 +1415,12 @@ function limitAt(F: U, X: U, A: U, sides: number[]): U {
     return viaLhopital;
   }
 
+  let exponent: U | undefined;
+  try {
+    exponent = zeroPowerExponent(evalWatchingPoles(subst(F, X, A)));
+  } catch (e) {}
+  if (exponent) {
+    stop(`limit: the result depends on the sign of ${exponent}, use assume`);
+  }
   stop("limit: could not resolve after repeated L'Hopital iterations");
 }
