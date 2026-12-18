@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.variablesToFree = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
+const misc_1 = require("./misc");
 const symbol_1 = require("../runtime/symbol");
 const eval_1 = require("./eval");
 const guess_1 = require("./guess");
@@ -110,9 +111,11 @@ function evalTransform(p1, x, y, transform) {
         if (!defs_1.issymbol(target)) {
             const z = symbol_1.usr_symbol('$z'); // the parser can't produce it
             const F = transform(f, X, z);
-            if (!find_1.Find(F, defs_1.car(p1))) {
-                return eval_1.Eval(subst_1.subst(F, z, target));
-            }
+            // not transform(f, X, target): the rules differentiate with respect to
+            // it. An open call with another f ends here in the next round.
+            return defs_1.car(F) === defs_1.car(p1) && misc_1.equal(defs_1.cadr(F), f)
+                ? list_1.makeList(defs_1.car(p1), f, X, target)
+                : eval_1.Eval(subst_1.subst(F, z, target));
         }
         return transform(f, X, target);
     });

@@ -47,6 +47,7 @@ const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   sqrt: (z) => pow(z, [0.5, 0]),
   cosh: (z) => half(z, 1),
   sinh: (z) => half(z, -1),
+  tanh: (z) => mul(half(z, -1), inverse(half(z, 1))),
   cos: (z) => half(mul(I, z), 1),
   sin: (z) => mul([0, -1], half(mul(I, z), -1)),
   tan: real(Math.tan),
@@ -179,16 +180,7 @@ const UNSOLVED = [
   'invlaplace(1/(s^5+1),s,t)', 'invlaplace(1/(s^4+s+1),s,t)',
   'invlaplace(log(1+1/s),s,t)', 'invlaplace(arctan(1/s),s,t)', 'invlaplace(1/sqrt(s^2+1),s,t)',
   'invlaplace(log((s+1)/(s+2)),s,t)', 'invlaplace(exp(-1/s)/s,s,t)',
-  'fourier(exp(-x^2)*sin(x)^2,x,w)', 'fourier(exp(-abs(x))*cos(x)^2,x,w)', 'fourier(cos(x)^2,x,w)',
-  'fourier(sin(x)^3,x,w)', 'fourier((1-abs(x))*heaviside(1-abs(x)),x,w)', 'fourier(1/(x^2+1)^2,x,w)',
-  'fourier(x/(x^2+1)^2,x,w)', 'fourier(1/(x^2+1)^3,x,w)', 'fourier(x^2/(x^2+1)^2,x,w)', 'fourier(1/(x^4+1),x,w)',
-  'fourier(sin(x)^2/x,x,w)', 'fourier(sin(x)^2/x^2,x,w)', 'fourier(1/cosh(x),x,w)', 'fourier(1/cosh(x)^2,x,w)',
-  'fourier(exp(-x^2)*heaviside(x),x,w)', 'fourier(arctan(x),x,w)', 'fourier(tanh(x),x,w)',
-  'fourier(1/sqrt(abs(x)),x,w)', 'fourier(abs(x),x,w)', 'fourier(abs(x-1),x,w)', 'fourier(abs(x)+x,x,w)',
-  'fourier(1/(x^2+a^2)^2,x,w)', 'fourier(heaviside(a-abs(x)),x,w)',
-  'fourier((a-abs(x))*(heaviside(x+a)-heaviside(x-a)),x,w)',
-  'invfourier(1/((1+i*w)*(2+i*w)),w,x)', 'invfourier(1/(w^2+1)^2,w,x)', 'invfourier(w^2/(w^2+1)^2,w,x)',
-  'invfourier(1/(w^4+1),w,x)', 'invfourier(sin(w)^2/w^2,w,x)', 'invfourier(1/((a+i*w)*(b+i*w)),w,x)',
+  'fourier(exp(-x^2)*heaviside(x),x,w)',
   'fouriercoeff(sgn(sin(x)-1/2),x,0)', 'fouriercoeff(cosh(x),x,k)',
   'fourierseries(sgn(sin(x)-1/2),x,4)',
 ];
@@ -249,10 +241,14 @@ function checkFourier(t: any, f: string, F: string, values: Env[], pole: number,
       (x) => [0, Math.sqrt(2 * Math.PI) * (x ** 3 - 3 * x) * Math.exp((-x * x) / 2)],
     ],
   ];
+  // through x = u^3 where abs(x)^(-1/2) has no finite value
+  const rough = /sqrt\(abs|abs\(x\)\^\(/.test(f);
+  const over = (h: (x: number) => Complex) =>
+    rough ? integrate((u) => scale(3 * u * u, h(u ** 3)), -2.2, 2.2, 0.0005) : integrate(h, -10, 10, 0.005);
   values.forEach((v) =>
     (pole > 1 ? weighted : tests).forEach(([g, G], k) => {
-      const [left, a] = integrate((w) => scale(g(w), transform({ ...v, w })), -10, 10, 0.005);
-      const [right, b] = integrate((x) => mul(G(x), original({ ...v, x })), -10, 10, 0.005);
+      const [left, a] = over((w) => scale(g(w), transform({ ...v, w })));
+      const [right, b] = over((x) => mul(G(x), original({ ...v, x })));
       const error = size(add(left, scale(-1, right)));
       t.is(true, error <= 2e-3 * Math.min(a, b) + 1e-4, `test function ${k}, a=${v.a}: ${left} is not ${right} with ${result}`);
     })
@@ -414,16 +410,22 @@ setup_test(() => {
     '1/x', '1/(x-1)', '1/(2*x+1)', 'sin(x)/x', 'sin(2*x)/(3*x)', '(1-cos(x))/x', 'sin(x)^2/x', 'sin(x)^2/x^2', '(1-cos(x))/x^2', '1/(x*(x^2+1))', 'cos(x)/x',
     'sgn(x)', 'sgn(x-1)', 'heaviside(x)', 'heaviside(x-1)', 'heaviside(1-2*x)',
     '1/cosh(x)', '1/cosh(x)^2', 'exp(-x^2)*heaviside(x)', 'arctan(x)', 'tanh(x)', '1/(x+i)', '1/(x-2*i)^2', 'exp(-abs(x))*heaviside(x)', 'exp(-abs(x)+x/2)', 'exp(-abs(x-1)-abs(x+1))', '1/sqrt(abs(x))',
+    'sin(x)^2*cos(3*x)', 'exp(-abs(x)/2)*sin(2*x)^2*cos(a*x)', 'heaviside(x-1)*exp(-x)*sin(x)^3*cos(a*x)', 'exp(-abs(x-1))*cos(x+1)+heaviside(1-abs(x))', '(1-abs(x))*heaviside(1-abs(x))*x^2-2*heaviside(-x)*exp(2*x)', 'cos(x)^4', 'x*sin(x)^2', 'exp(-abs(x))*sin(2*x)^3', 'sin(x)^2*heaviside(x)*exp(-x)', 'cos(x)^2/(x^2+1)', 'sin(x)^3/x',
+    '1/cosh(2*x-1)', 'x/cosh(x)', 'x/sinh(x)', '1/sinh(x)', '1/cosh(1-x)^2', 'tanh(2*x+1)', 'arctan(x/2-1)', 'erf(x)', 'erf(1-2*x)', 'abs(x)^(-1/3)', 'cos(x)/cosh(x)',
+    '1/(x^2+2*x+5)^2', '1/(2*x^2+1)^3', 'x^3/(x^2+1)^3', 'cos(x)/(x^2+1)^2', '1/((x^2+1)^2*(x^2+4))', 'x/(x^4+1)', 'x^2/(x^4+1)', '1/(3*x^4+2*x^2+5)', '1/(x^4+3*x^2+1)', 'cos(x)*arctan(x)', 'cos(2*x)*tanh(x)', 'x^5/(x^2+1)^6', '1/(x^6+1)', '1/(x^3+1)', '1/(x^4+x^2+1)', '1/(x^4-1)', '(x+1)/(x^4+1)',
+    '1/((x+i)*(x-2*i))', '1/((1+i*x)*(x^2+1))', '1/((x+i)^2*(x-i))', '1/((x-1)*(x+i))', 'x/((x+i)*(x+2*i))',
+    'heaviside(2-abs(x))*x^2', '(2-abs(x))*heaviside(2-abs(x))', 'heaviside(1-abs(x-1))', 'heaviside(abs(x)-1)*exp(-abs(x))',
     // had coefficients up to 10^55, or took longer than the time limit
     'exp(-abs(x-2))*x^2*sin(3*x-1)', 'exp(-3/2*abs(x))*cos(a*x)*x-exp(-abs(x-1))', 'exp(-x^2)+exp(-abs(x))+sgn(x)',
     'heaviside(x-1)*exp(-x)*(1+x)*x+2*(heaviside(x)-heaviside(x-2))',
   ].forEach((f) => fourier(f));
-  ['x*sgn(x)', 'abs(x)', 'abs(x-1)', 'x*heaviside(x)', 'x^2*heaviside(x)', 'abs(x)+x'].forEach((f) => fourier(f, false, 3));
-  ['exp(-a*x^2)', 'exp(-a*x^2+b*x)', 'x*exp(-a*x^2)', 'exp(-a*abs(x))', 'exp(-a*abs(x-b))', '1/(x^2+a^2)', 'x/(x^2+a^2)', '1/(x^2+a^2)^2', '1/(a*x^2+b)', 'heaviside(x)*exp(-a*x)', 'heaviside(x)*exp(-a*x)*cos(b*x)', 'heaviside(a-abs(x))', 'heaviside(x+a)-heaviside(x-a)', 'sgn(a*x-b)', 'dirac(a*x-b)', 'cos(a*x)*exp(-b*x^2)', 'cos(a*x)/(x^2+b^2)', 'sin(a*x)/x', '(a-abs(x))*(heaviside(x+a)-heaviside(x-a))', '1/(x-a)'].forEach((f) => fourier(f, true));
+  ['x*sgn(x)', 'abs(x)', 'abs(x-1)', 'x*heaviside(x)', 'x^2*heaviside(x)', 'abs(x)+x', 'abs(2*x+3)', 'abs(x)-abs(x-1)', 'abs(x+1)-2*abs(x)+abs(x-1)', 'heaviside(abs(x)-1)', 'sgn(x)*sgn(x-1)', 'abs(x)*sgn(x-1)', 'x*heaviside(x-1)+heaviside(x)'].forEach((f) => fourier(f, false, 3));
+  ['exp(-a*x^2)', 'exp(-a*x^2+b*x)', 'x*exp(-a*x^2)', 'exp(-a*abs(x))', 'exp(-a*abs(x-b))', '1/(x^2+a^2)', 'x/(x^2+a^2)', '1/(x^2+a^2)^2', '1/(a*x^2+b)', 'heaviside(x)*exp(-a*x)', 'heaviside(x)*exp(-a*x)*cos(b*x)', 'heaviside(a-abs(x))', 'heaviside(x+a)-heaviside(x-a)', 'sgn(a*x-b)', 'dirac(a*x-b)', 'cos(a*x)*exp(-b*x^2)', 'cos(a*x)/(x^2+b^2)', 'sin(a*x)/x', 'sin(a*x)^2', '1/cosh(a*x)', 'tanh(a*x-b)', '1/(x^4+a^4)', '1/(a*x^2+b)^2', 'heaviside(b-abs(x-a))', 'heaviside(x+a)-2*heaviside(x)+heaviside(x-b)', '(a-abs(x))*(heaviside(x+a)-heaviside(x-a))', '1/(x-a)'].forEach((f) => fourier(f, true));
 
   [
     '1', 'dirac(w)', 'dirac(w-2)', 'dirac(w-1)+dirac(w+1)', 'w', 'w^2', 'exp(-w^2)', 'exp(-abs(w))', 'w*exp(-abs(w))', '1/(1+i*w)', '1/(1+i*w)^2', '1/(2-i*w)', '1/((1+i*w)*(2+i*w))', 'i*w/(1+i*w)', '1/(w^2+1)', 'w/(w^2+1)', '1/(w^2+1)^2', '1/(w^2+2*w+2)', 'w^2/(w^2+1)^2', '1/(w^4+1)',
     '2*sin(w)/w', 'sin(w)/w*exp(-i*w)', 'sin(w)^2/w^2', 'heaviside(w+1)-heaviside(w-1)', '(1-abs(w))*(heaviside(w+1)-heaviside(w-1))', 'exp(-i*w)/(1+i*w)', 'exp(-2*i*w)', 'cos(w)', 'sin(2*w)', 'cos(w)*exp(-w^2)', 'sgn(w)', '1/(i*w)', 'pi*dirac(w)+1/(i*w)', 'exp(-w^2+i*w)', '1/(1+i*w)+1/(1-i*w)', '(1+i*w)/((1+i*w)^2+4)', 'heaviside(w)*exp(-w)', '(exp(-i*w)-exp(-2*i*w))/(i*w)',
+    '1/((1+i*w)^2*(2+i*w))', 'i*w/((1+i*w)*(2+i*w))', '1/((1+i*w)*(1+w^2))', 'exp(-i*w)/((1+i*w)*(3+i*w))', '1/cosh(w)', 'cos(w)^2', 'sin(w)^2/w^2*exp(-i*w)', '1/((1+i*w)*(1+(1+i*w)^2))', '1/(i*w*(1+i*w))',
   ].forEach((F) => invfourier(F));
   ['1/(a+i*w)', 'exp(-a*w^2)', '1/(w^2+a^2)', 'exp(-a*abs(w))', '1/((a+i*w)*(b+i*w))', 'sin(a*w)/w', 'exp(-a*i*w)', 'b/((a+i*w)^2+b^2)'].forEach((F) => invfourier(F, true));
 

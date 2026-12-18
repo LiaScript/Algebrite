@@ -9,13 +9,16 @@ const add_1 = require("./add");
 const at_1 = require("./at");
 const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
+const coeff_1 = require("./coeff");
 const denominator_1 = require("./denominator");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const expand_1 = require("./expand");
 const factorial_1 = require("./factorial");
 const float_1 = require("./float");
+const gamma_1 = require("./gamma");
 const imag_1 = require("./imag");
+const integral_heuristic_1 = require("./integral_heuristic");
 const is_1 = require("./is");
 const laplace_1 = require("./laplace");
 const list_1 = require("./list");
@@ -25,6 +28,7 @@ const power_1 = require("./power");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
 const real_1 = require("./real");
+const roots_1 = require("./roots");
 const scan_1 = require("./scan");
 const simplify_1 = require("./simplify");
 const solve_transcendental_1 = require("./solve_transcendental");
@@ -67,18 +71,21 @@ function sign3(p) {
 }
 // ------------------------------------------------- pieces between the kinks
 // the arguments u of every abs(u) and sgn(u) that depends on x
-function kinks(p, x, found = []) {
+function kinks(p, x) {
+    return argumentsOf([defs_1.ABS, defs_1.SGN], p, x);
+}
+exports.kinks = kinks;
+function argumentsOf(names, p, x, found = []) {
     if (defs_1.iscons(p)) {
-        if ((isfn(p, defs_1.ABS) || isfn(p, defs_1.SGN)) && find_1.Find(defs_1.cadr(p), x) && !found.some((u) => misc_1.equal(u, defs_1.cadr(p)))) {
+        if (names.some((name) => isfn(p, name)) && find_1.Find(defs_1.cadr(p), x) && !found.some((u) => misc_1.equal(u, defs_1.cadr(p)))) {
             found.push(defs_1.cadr(p));
         }
         for (let q = p; defs_1.iscons(q); q = defs_1.cdr(q)) {
-            kinks(defs_1.car(q), x, found);
+            argumentsOf(names, defs_1.car(q), x, found);
         }
     }
     return found;
 }
-exports.kinks = kinks;
 // the calls floor(u), ceiling(u), round(u) that depend on x
 function steps(p, x, found = []) {
     if (defs_1.iscons(p)) {
@@ -149,6 +156,13 @@ function zeros(u, x, a, b) {
     if (lin) {
         return [multiply_1.negate(multiply_1.divide(lin[1], lin[0]))];
     }
+    // p*abs(v)+q with a linear v: v = q/p and v = -q/p, if -q/p > 0
+    const [v] = kinks(u, x);
+    const inAbs = v && laplace_1.linear(eval_1.Eval(subst_1.subst(u, list_1.makeList(symbol_1.symbol(defs_1.ABS), v), symbol_1.usr_symbol('$v'))), symbol_1.usr_symbol('$v'));
+    const [vlin, r] = inAbs && !inAbs.some((p) => find_1.Find(p, x)) ? [laplace_1.linear(v, x), multiply_1.divide(inAbs[1], inAbs[0])] : [null, null];
+    if (vlin && sign3(r)) {
+        return sign3(r) === 1 ? [] : [r, multiply_1.negate(r)].map((at) => multiply_1.divide(add_1.subtract(at, vlin[1]), vlin[0]));
+    }
     if (!isfn(u, defs_1.SIN) && !isfn(u, defs_1.COS)) {
         return hasTrig(u, x) ? null : realZeros(u, x);
     }
@@ -210,7 +224,8 @@ function hasTrig(p, x) {
 // f on [a,b] split at the kinks and jumps, with abs(u) and sgn(u) replaced by
 // the sign of u and floor(u), ... by their value on each piece. null when a position or a sign is unknown.
 function pieces(f, x, a, b) {
-    const us = kinks(f, x);
+    // sgn(1-abs(x)) before abs(x): putting the sign of x in changes it
+    const us = kinks(f, x).sort((u, v) => `${v}`.length - `${u}`.length);
     const ss = steps(f, x);
     const less = (p, q) => (isMinusInf(p) || isInf(q) ? 1 : sign3(add_1.subtract(q, p)));
     let points = [];
@@ -230,15 +245,15 @@ function pieces(f, x, a, b) {
         }
     }
     if (points.length > 1) {
-        // ponytail: several kinks are sorted by value, so they must be numbers
-        const values = points.map((p) => float_1.zzfloat(p));
-        if (!values.every(defs_1.isdouble)) {
+        let ordered = true;
+        points.sort((p, q) => {
+            const s = sign3(add_1.subtract(p, q));
+            ordered = ordered && s !== undefined;
+            return s || 0;
+        });
+        if (!ordered) {
             return null;
         }
-        points = points
-            .map((p, k) => [p, values[k].d])
-            .sort((u, v) => u[1] - v[1])
-            .map((u) => u[0]);
     }
     const bounds = [a, ...points, b];
     const result = [];
@@ -455,7 +470,7 @@ function fourierseries(f, x, N, P) {
 // --------------------------------------------------------------- transform
 function Eval_fourier(p1) {
     const transform = (f, x, w) => {
-        const F = fourier(f, x, w);
+        const F = joinSigns(fourier(f, x, w), w);
         // two shifted poles give exp(i w) - exp(-i w): a sine
         return failed(F) ? F : toTrig(F, w, true);
     };
@@ -474,14 +489,33 @@ function invfourier(F, w, x) {
         return list_1.makeList(symbol_1.usr_symbol(INVFOURIER), F, w, x);
     }
     let f = eval_1.Eval(subst_1.subst(G, y, multiply_1.negate(x)));
-    // sgn(-x-1) = -sgn(x+1)
-    for (const u of kinks(f, x)) {
+    // sgn(-x-1) = -sgn(x+1), cosh(-x) = cosh(x)
+    const odd = [defs_1.SGN, defs_1.SINH, defs_1.TANH];
+    for (const u of argumentsOf([...odd, defs_1.COSH], f, x)) {
         const lin = laplace_1.linear(u, x);
         if (lin && sign3(lin[0]) === -1) {
-            f = subst_1.subst(f, list_1.makeList(symbol_1.symbol(defs_1.SGN), u), multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.SGN), multiply_1.negate(u))));
+            for (const name of odd) {
+                f = subst_1.subst(f, list_1.makeList(symbol_1.symbol(name), u), multiply_1.negate(list_1.makeList(symbol_1.symbol(name), multiply_1.negate(u))));
+            }
+            f = subst_1.subst(f, list_1.makeList(symbol_1.symbol(defs_1.COSH), u), list_1.makeList(symbol_1.symbol(defs_1.COSH), multiply_1.negate(u)));
         }
     }
-    return multiply_1.divide(toTrig(eval_1.Eval(f), x, true), multiply_1.multiply(bignum_1.integer(2), pi()));
+    return multiply_1.divide(joinSigns(toTrig(eval_1.Eval(f), x, true), x), multiply_1.multiply(bignum_1.integer(2), pi()));
+}
+// abs(w)*sgn(w) = w, sgn(w)^2 = 1, and w^n*sgn(w) = w^(n-1)*abs(w) beside
+// another term with abs(w)
+function joinSigns(F, w) {
+    const [s, a] = [list_1.makeList(symbol_1.symbol(defs_1.SGN), w), list_1.makeList(symbol_1.symbol(defs_1.ABS), w)];
+    const withAbs = terms(F).some((t) => factors(t).some((g) => misc_1.equal(g, a)));
+    return sum(terms(F).map((t) => {
+        const n = factors(t).find((g) => defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && misc_1.equal(defs_1.cadr(g), s) && bignum_1.nativeInt(defs_1.caddr(g)) > 1);
+        if (n) {
+            t = multiply_1.multiply(multiply_1.divide(t, n), bignum_1.nativeInt(defs_1.caddr(n)) % 2 ? s : defs_1.Constants.one);
+        }
+        const has = (p) => factors(t).some((g) => (p === w ? withAbs && xPower(g, w) > 0 : misc_1.equal(g, p)));
+        const other = has(s) ? [a, w].find(has) : undefined;
+        return other ? multiply_1.multiply(multiply_1.divide(multiply_1.divide(t, s), other), other === a ? w : a) : t;
+    }));
 }
 // exp(i c x) as cos(c x) + i sin(c x): the pair of impulses of a cosine comes
 // back as two exponentials. realOnly: kept only when that makes the whole real.
@@ -522,6 +556,7 @@ function toTrig(p, x, realOnly) {
 }
 const failed = (F) => find_1.Find(F, symbol_1.usr_symbol(FOURIER));
 function fourier(f, x, w) {
+    f = sum(terms(f).map((t) => singleTrig(t, x)));
     // abs, sgn and heaviside: piece by piece, the terms of
     // heaviside(x)*exp(-x) = exp(-x)/2 + sgn(x)*exp(-x)/2 have no transform
     // of their own
@@ -531,16 +566,39 @@ function fourier(f, x, w) {
     }
     const results = terms(f).map((t) => term(t, x, w));
     const bad = terms(f).filter((_, k) => failed(results[k]));
-    if (bad.length > 1 && kinks(sum(bad), x).length) {
+    if (bad.length && kinks(sum(bad), x).length) {
         const good = sum(results.filter((r) => !failed(r)));
-        const group = piecewise(sum(bad), x, w);
-        return add_1.add(good, group || list_1.makeList(symbol_1.usr_symbol(FOURIER), sum(bad), x, w));
+        const group = (bad.length > 1 && piecewise(sum(bad), x, w)) || bySteps(sum(bad), x, w);
+        if (group || bad.length > 1) {
+            return add_1.add(good, group || list_1.makeList(symbol_1.usr_symbol(FOURIER), sum(bad), x, w));
+        }
     }
     return sum(results);
 }
 exports.fourier = fourier;
-// Terms with different kinks one group at a time, when every group has a
-// transform: exp(-abs(x))*x*cos(a*x)-exp(-abs(x-1)) cut at 0 and at 1 gives
+// sin(x)^2 as 1/2-1/2*cos(2*x); sin(x)*cos(x) has the modulation rule
+function singleTrig(t, x) {
+    const hasPower = factors(t).some((g) => defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && (isfn(defs_1.cadr(g), defs_1.SIN) || isfn(defs_1.cadr(g), defs_1.COS)) && find_1.Find(g, x));
+    const s = hasPower ? integral_heuristic_1.trigProductToSum(t, x) : undefined;
+    return s ? sum(s.terms.map((p) => multiply_1.multiply(p, product(s.others)))) : t;
+}
+// f = p_j between the kinks x_j and x_(j+1) is
+// (p_0+p_n)/2 + sum (p_j-p_(j-1))/2*sgn(x-x_j): abs(x) = x*sgn(x)
+function bySteps(f, x, w) {
+    const ps = pieces(f, x, minusInf(), symbol_1.symbol(defs_1.INF));
+    if (ps === null) {
+        return null;
+    }
+    let g = add_1.add(ps[0].f, ps[ps.length - 1].f);
+    for (let j = 1; j < ps.length; j++) {
+        const step = list_1.makeList(symbol_1.symbol(defs_1.SGN), add_1.subtract(x, ps[j].lo));
+        g = add_1.add(g, multiply_1.multiply(add_1.subtract(ps[j].f, ps[j - 1].f), step));
+    }
+    const F = sum(terms(multiply_1.divide(g, bignum_1.integer(2))).map((t) => term(t, x, w)));
+    return failed(F) ? null : F;
+}
+// Terms with different kinks one group at a time, what is left without a
+// transform together: exp(-abs(x))*x*cos(a*x)-exp(-abs(x-1)) cut at 0 and at 1 gives
 // long integrals over [0,1] and a huge common denominator.
 function termsByKinks(f, x, w) {
     const groups = new Map();
@@ -548,18 +606,34 @@ function termsByKinks(f, x, w) {
         const key = kinks(t, x).map(String).sort().join();
         groups.set(key, [...(groups.get(key) || []), t]);
     });
-    if (groups.size < 2) {
+    const ps = groups.size > 1 ? pieces(f, x, minusInf(), symbol_1.symbol(defs_1.INF)) : null;
+    const bounded = ps && [ps[0], ps[ps.length - 1]].every((p) => is_1.isZeroAtomOrTensor(p.f));
+    if (groups.size < 2 || bounded) {
         return null;
     }
-    const results = [];
-    for (const [key, ts] of groups) {
-        const r = key ? piecewise(sum(ts), x, w) : sum(ts.map((t) => term(t, x, w)));
-        if (r === null || failed(r)) {
-            return null;
+    const transform = (ts) => kinks(sum(ts), x).length
+        ? piecewise(sum(ts), x, w) || bySteps(sum(ts), x, w)
+        : sum(ts.map((t) => term(t, x, w)));
+    const open = []; // exp(2*x)-exp(2*x)*sgn(x)
+    const results = [...groups.values()].map((ts) => {
+        const F = transform(ts);
+        if (F && !failed(F)) {
+            return F;
         }
-        results.push(r);
+        const Fs = ts.map((t) => (ts.length > 1 && transform([t])) || null);
+        return sum(Fs.map((G, k) => {
+            if (G && !failed(G)) {
+                return G;
+            }
+            open.push(ts[k]);
+            return defs_1.Constants.zero;
+        }));
+    });
+    if (open.length === 0) {
+        return sum(results);
     }
-    return sum(results);
+    const rest = open.length < terms(f).length ? piecewise(sum(open), x, w) : null;
+    return rest && add_1.add(sum(results), rest);
 }
 // One term: constants are pulled out. The result of a rule may hold an
 // unevaluated fourier(...), as in i*d(fourier(f(x),x,w),w).
@@ -579,10 +653,63 @@ function term(t, x, w) {
     if (F === null || failed(F)) {
         F = productRule(dep, x, w) || F;
     }
+    if (F === null || failed(F)) {
+        F = overLinearFactors(dep, x, w) || F;
+    }
     if ((F === null || failed(F)) && kinks(g, x).length) {
         F = piecewise(g, x, w) || F;
     }
     return multiply_1.multiply(c, F || list_1.makeList(symbol_1.usr_symbol(FOURIER), g, x, w));
+}
+// c/((x-r1)^m (x-r2)^n ...), the r may be complex
+function overLinearFactors(dep, x, w) {
+    const poles = [];
+    let c = defs_1.Constants.one;
+    for (const g of dep) {
+        const n = defs_1.car(g) === symbol_1.symbol(defs_1.POWER) ? -bignum_1.nativeInt(defs_1.caddr(g)) : 0;
+        const rs = n > 0 ? rootsOfFactor(defs_1.cadr(g), x) : null;
+        if (rs === null) {
+            return null;
+        }
+        c = multiply_1.multiply(c, power_1.power(rs[0], bignum_1.integer(n)));
+        for (const r of rs.slice(1)) {
+            const same = poles.find(([q]) => is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(q, r))));
+            if (same) {
+                same[1] += n;
+            }
+            else {
+                poles.push([r, n]);
+            }
+        }
+    }
+    const F = overPoles(poles, x, w);
+    return F && multiply_1.divide(F, c);
+}
+// 1/(P1^m P2^n) = (1/(P1^m P2^(n-1)) - 1/(P1^(m-1) P2^n))/(r1-r2) for P = x-r
+function overPoles(poles, x, w) {
+    if (poles.length === 1) {
+        return reciprocal(add_1.subtract(x, poles[0][0]), poles[0][1], x, w);
+    }
+    const without = (k) => overPoles(poles.map(([r, n], j) => [r, j === k ? n - 1 : n]).filter(([, n]) => n > 0), x, w);
+    const [F1, F2] = [without(1), without(0)];
+    if (!F1 || !F2) {
+        return null;
+    }
+    const D = add_1.subtract(poles[0][0], poles[1][0]);
+    const overI = multiply_1.divide(D, i()); // i*b-i*a: 1/(b-a) without i
+    return find_1.Find(overI, i())
+        ? multiply_1.divide(add_1.subtract(F1, F2), D)
+        : multiply_1.divide(multiply_1.divide(add_1.subtract(F1, F2), i()), overI);
+}
+// [c, r] or [c, r1, r2] for c (x-r), c (x-r1) (x-r2)
+function rootsOfFactor(base, x) {
+    const lin = laplace_1.linear(base, x);
+    if (lin) {
+        return [lin[0], multiply_1.negate(multiply_1.divide(lin[1], lin[0]))];
+    }
+    const d2 = derivative_1.derivative(derivative_1.derivative(base, x), x);
+    const rs = find_1.Find(d2, x) ? [] : roots_1.rootsList(base, x);
+    return rs.length === 2 ? [multiply_1.divide(d2, bignum_1.integer(2)), ...rs] : null;
 }
 // apart when it splits g, else null
 function partialFractions(g, x) {
@@ -640,12 +767,40 @@ function productRule(dep, x, w) {
     if (p >= 0) {
         const n = xPower(dep[p], x);
         let G = fourier(others(p), x, w);
+        // exp(-abs(w))/w = 1/w-sgn(w)+...: the impulse in its derivative is lost
+        if (kinkAtPole(G, w)) {
+            return null;
+        }
         for (let k = 0; k < n; k++) {
-            G = multiply_1.multiply(i(), derivative_1.derivative(G, w));
+            G = multiply_1.multiply(i(), settleImpulses(derivative_1.derivative(G, w), w));
         }
         return G;
     }
     return null;
+}
+// a term with abs(u) or sgn(u) beside a factor 1/v^n that is infinite at u = 0
+function kinkAtPole(G, w) {
+    return terms(G).some((t) => {
+        const poles = factors(t).filter((g) => defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(g)) < 0 && find_1.Find(g, w) && laplace_1.linear(defs_1.cadr(g), w));
+        const rest = poles.reduce(multiply_1.divide, t);
+        return poles.some((g) => {
+            const [a, b] = laplace_1.linear(defs_1.cadr(g), w);
+            const at = multiply_1.negate(multiply_1.divide(b, a));
+            return kinks(rest, w).some((u) => is_1.isZeroAtomOrTensor(simplify_1.simplify(subst_1.subst(u, w, at))));
+        });
+    });
+}
+// h(w)*dirac(a*w+b) = h(-b/a)*dirac(a*w+b)
+function settleImpulses(F, w) {
+    return sum(terms(F).map((t) => {
+        const impulse = factors(t).find((g) => isfn(g, defs_1.DIRAC) && laplace_1.linear(defs_1.cadr(g), w));
+        const h = impulse && multiply_1.divide(t, impulse);
+        if (!impulse || !find_1.Find(h, w)) {
+            return t;
+        }
+        const [a, b] = laplace_1.linear(defs_1.cadr(impulse), w);
+        return multiply_1.multiply(eval_1.Eval(subst_1.subst(h, w, multiply_1.negate(multiply_1.divide(b, a)))), impulse);
+    }));
 }
 function single(g, x, w) {
     if (xPower(g, x) > 0 || frequency(g, x) || isfn(g, defs_1.SIN) || isfn(g, defs_1.COS)) {
@@ -668,6 +823,16 @@ function single(g, x, w) {
         const B = add_1.subtract(at0(d1), multiply_1.multiply(i(), w));
         return multiply_1.multiply(power_1.power(multiply_1.divide(pi(), A), bignum_1.rational(1, 2)), misc_1.exponential(add_1.add(at0(defs_1.caddr(g)), multiply_1.divide(multiply_1.multiply(B, B), multiply_1.multiply(bignum_1.integer(4), A)))));
     }
+    const inner = [defs_1.ARCTAN, defs_1.TANH, defs_1.ERF].some((name) => isfn(g, name)) && laplace_1.linear(defs_1.cadr(g), x);
+    if (inner && inner.every((p) => assume_1.isReal(p) === true)) {
+        // odd about its real zero: no impulse at w = 0, so G is the transform of g'
+        // over i w
+        const G = fourier(derivative_1.derivative(g, x), x, w);
+        return failed(G) ? null : multiply_1.divide(G, multiply_1.multiply(i(), w));
+    }
+    if (defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && [defs_1.COSH, defs_1.SINH, defs_1.ABS].some((name) => isfn(defs_1.cadr(g), name))) {
+        return powerOfFunction(defs_1.car(defs_1.cadr(g)), defs_1.cadr(defs_1.cadr(g)), defs_1.caddr(g), x, w);
+    }
     if (defs_1.car(g) === symbol_1.symbol(defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(g)) < 0) {
         return reciprocal(defs_1.cadr(g), -bignum_1.nativeInt(defs_1.caddr(g)), x, w);
     }
@@ -685,13 +850,44 @@ function single(g, x, w) {
     const s = sign3(a);
     return s ? multiply_1.multiply(multiply_1.multiply(bignum_1.integer(s), shift), multiply_1.divide(bignum_1.integer(2), multiply_1.multiply(i(), w))) : null;
 }
+// f(a x + c)^e: 1/cosh, 1/cosh^2, 1/sinh (principal value) and abs^e for
+// -1 < e < 0
+function powerOfFunction(f, arg, e, x, w) {
+    const lin = laplace_1.linear(arg, x);
+    if (!lin || !sign3(lin[0]) || assume_1.isReal(lin[1]) !== true) {
+        return null;
+    }
+    const [a, c] = lin;
+    const v = multiply_1.divide(w, a);
+    const u = multiply_1.divide(multiply_1.multiply(pi(), v), bignum_1.integer(2));
+    const n = bignum_1.nativeInt(e);
+    let F;
+    if (f === symbol_1.symbol(defs_1.COSH) && n === -1) {
+        F = multiply_1.divide(pi(), call(defs_1.COSH, u));
+    }
+    else if (f === symbol_1.symbol(defs_1.COSH) && n === -2) {
+        F = multiply_1.divide(multiply_1.multiply(pi(), v), call(defs_1.SINH, u));
+    }
+    else if (f === symbol_1.symbol(defs_1.SINH) && n === -1) {
+        F = multiply_1.negate(multiply_1.multiply(multiply_1.multiply(i(), pi()), call(defs_1.TANH, u)));
+    }
+    else if (f === symbol_1.symbol(defs_1.ABS) && sign3(e) === -1 && sign3(add_1.add(e, defs_1.Constants.one)) === 1) {
+        const p = add_1.add(e, defs_1.Constants.one);
+        const k = multiply_1.multiply(bignum_1.integer(-2), call(defs_1.SIN, multiply_1.divide(multiply_1.multiply(pi(), e), bignum_1.integer(2))));
+        F = multiply_1.divide(multiply_1.multiply(k, gamma_1.gamma(p)), power_1.power(call(defs_1.ABS, v), p));
+    }
+    else {
+        return null;
+    }
+    return multiply_1.divide(multiply_1.multiply(F, misc_1.exponential(multiply_1.multiply(multiply_1.multiply(i(), v), c))), call(defs_1.ABS, a));
+}
 // 1/base^n with a polynomial base
 function reciprocal(base, n, x, w) {
     const at0 = (p) => eval_1.Eval(subst_1.subst(p, x, defs_1.Constants.zero));
     const d1 = derivative_1.derivative(base, x);
     const d2 = derivative_1.derivative(d1, x);
     if (find_1.Find(d2, x)) {
-        return null;
+        return n === 1 ? biquadratic(base, x, w) : null;
     }
     if (is_1.isZeroAtomOrTensor(d2)) {
         // 1/(x - x0) -> -i pi sgn(w) exp(-i w x0) for a real x0 (principal
@@ -712,9 +908,21 @@ function reciprocal(base, n, x, w) {
     const b2 = multiply_1.divide(d2, bignum_1.integer(2));
     const h = multiply_1.negate(multiply_1.divide(at0(d1), d2));
     const r2 = add_1.subtract(multiply_1.divide(at0(base), b2), multiply_1.multiply(h, h));
-    if (n === 1 && assume_1.isPositive(r2) === true && assume_1.isReal(h) === true) {
-        const r = power_1.power(r2, bignum_1.rational(1, 2));
-        return multiply_1.multiply(multiply_1.divide(pi(), multiply_1.multiply(b2, r)), misc_1.exponential(add_1.subtract(multiply_1.negate(multiply_1.multiply(r, call(defs_1.ABS, w))), multiply_1.multiply(multiply_1.multiply(i(), w), h))));
+    if (assume_1.isPositive(r2) === true && assume_1.isReal(h) === true) {
+        const transform = (c) => {
+            const r = power_1.power(c, bignum_1.rational(1, 2));
+            return multiply_1.multiply(multiply_1.divide(pi(), multiply_1.multiply(power_1.power(b2, bignum_1.integer(n)), r)), misc_1.exponential(add_1.subtract(multiply_1.negate(multiply_1.multiply(r, call(defs_1.ABS, w))), multiply_1.multiply(multiply_1.multiply(i(), w), h))));
+        };
+        if (n === 1) {
+            return transform(r2);
+        }
+        // d/dc (u^2 + c)^(-k) = -k (u^2 + c)^(-k-1)
+        const c = symbol_1.usr_symbol('$c');
+        let F = transform(c);
+        for (let k = 1; k < n; k++) {
+            F = multiply_1.divide(derivative_1.derivative(F, c), bignum_1.integer(-k));
+        }
+        return eval_1.Eval(subst_1.subst(F, c, r2));
     }
     // any other quadratic b2 (x - r1)(x - r2), also with complex coefficients:
     // 1/((x - r1)(x - r2)) = (1/(x - r1) - 1/(x - r2))/(r1 - r2)
@@ -729,6 +937,38 @@ function reciprocal(base, n, x, w) {
     }
     const [F1, F2] = [pole(add_1.add(h, q), 1), pole(add_1.subtract(h, q), 1)];
     return F1 && F2 && multiply_1.divide(add_1.subtract(F1, F2), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), q), b2));
+}
+// 1/(c (x^4 + p x^2 + q2)): with d^2 = p^2 - 4 q2 > 0 as
+// (1/(x^2 + (p-d)/2) - 1/(x^2 + (p+d)/2))/(d c), else (x^4 + 1) with
+// q^2 = q2, s^2 = 2 q - p as ((x + s)/(x^2 + s x + q) - (x - s)/(x^2 - s x + q))/(2 q s c)
+function biquadratic(base, x, w) {
+    const [c0, c1, c2, c3, c] = coeff_1.coeff(base, x);
+    if (!c || find_1.Find(c, x) || coeff_1.coeff(base, x).length !== 5 || ![c1, c3].every(is_1.isZeroAtomOrTensor)) {
+        return null;
+    }
+    const [p, q2] = [multiply_1.divide(c2, c), multiply_1.divide(c0, c)];
+    const square = multiply_1.multiply(x, x);
+    const d2 = add_1.subtract(multiply_1.multiply(p, p), multiply_1.multiply(bignum_1.integer(4), q2));
+    if (assume_1.isPositive(d2) === true) {
+        const d = power_1.power(d2, bignum_1.rational(1, 2));
+        const [F1, F2] = [add_1.subtract(p, d), add_1.add(p, d)].map((r) => reciprocal(add_1.add(square, multiply_1.divide(r, bignum_1.integer(2))), 1, x, w));
+        return F1 && F2 && multiply_1.divide(add_1.subtract(F1, F2), multiply_1.multiply(d, c));
+    }
+    if (assume_1.isPositive(q2) !== true) {
+        return null;
+    }
+    const q = power_1.power(q2, bignum_1.rational(1, 2));
+    const s2 = add_1.subtract(multiply_1.multiply(bignum_1.integer(2), q), p);
+    if (assume_1.isPositive(s2) !== true) {
+        return null;
+    }
+    const s = power_1.power(s2, bignum_1.rational(1, 2));
+    const part = (t) => {
+        const F = reciprocal(add_1.add(add_1.add(square, multiply_1.multiply(t, x)), q), 1, x, w);
+        return F && add_1.add(multiply_1.multiply(i(), settleImpulses(derivative_1.derivative(F, w), w)), multiply_1.multiply(t, F));
+    };
+    const [F1, F2] = [part(s), part(multiply_1.negate(s))];
+    return F1 && F2 && multiply_1.divide(add_1.subtract(F1, F2), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), multiply_1.multiply(q, s)), c));
 }
 // exponential decay for t -> inf: every term has a factor exp(B t + C) with
 // Re B < 0 next to powers of t and sin/cos of real linear arguments
@@ -756,10 +996,9 @@ function piecewise(f, x, w) {
     const s = symbol_1.usr_symbol('$s');
     const iw = multiply_1.multiply(i(), w);
     let total = defs_1.Constants.zero;
-    // the infinite pieces as numerator/denominator: 1/(1+i w) + 1/(1-i w)
-    // only becomes 2/(1+w^2) over the common denominator
+    // the infinite pieces: 1/(1+i w) + 1/(1-i w) only becomes 2/(1+w^2) over the
+    // common denominator
     const tails = [];
-    let direct = defs_1.Constants.zero; // a single one keeps the form of the laplace table
     for (const p of ps) {
         if (is_1.isZeroAtomOrTensor(p.f)) {
             continue;
@@ -779,10 +1018,8 @@ function piecewise(f, x, w) {
             if (find_1.Find(L, symbol_1.symbol(defs_1.LAPLACE))) {
                 return null;
             }
-            const G = rationalize_1.rationalize(L);
             const at = (q) => eval_1.Eval(subst_1.subst(q, s, up ? iw : multiply_1.negate(iw)));
-            direct = multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(iw, from))), at(L));
-            tails.push([multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(iw, from))), at(numerator_1.numerator(G))), at(denominator_1.denominator(G))]);
+            tails.push({ L, at, shift: misc_1.exponential(multiply_1.negate(multiply_1.multiply(iw, from))) });
             continue;
         }
         const re = integrate(multiply_1.multiply(p.f, call(defs_1.COS, multiply_1.multiply(w, x))), x, p.lo, p.hi);
@@ -795,9 +1032,13 @@ function piecewise(f, x, w) {
         }
         total = add_1.add(total, im ? part : toTrig(part, w, false));
     }
-    if (tails.length === 2) {
-        const [[n1, d1], [n2, d2]] = tails;
+    // many terms with parameters: coefficients of hundreds of digits
+    if (tails.length === 2 && !tails.some(({ L }) => terms(L).length > 2 && guessSymbol(subst_1.subst(L, s, defs_1.Constants.one)))) {
+        const [[n1, d1], [n2, d2]] = tails.map(({ L, at, shift }) => {
+            const G = rationalize_1.rationalize(L);
+            return [multiply_1.multiply(shift, at(numerator_1.numerator(G))), at(denominator_1.denominator(G))];
+        });
         return add_1.add(total, simplify_1.simplify(multiply_1.divide(add_1.add(multiply_1.multiply(n1, d2), multiply_1.multiply(n2, d1)), multiply_1.multiply(d1, d2))));
     }
-    return add_1.add(total, direct);
+    return add_1.add(total, sum(tails.map(({ L, at, shift }) => multiply_1.multiply(shift, at(L)))));
 }

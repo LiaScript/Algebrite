@@ -21,6 +21,7 @@ import {
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
+import { equal } from './misc';
 import { get_binding, is_usr_symbol, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { Eval } from './eval';
 import { guess } from './guess';
@@ -136,9 +137,11 @@ export function evalTransform(p1: U, x: U, y: U, transform: (f: U, x: U, y: U) =
     if (!issymbol(target)) {
       const z = usr_symbol('$z'); // the parser can't produce it
       const F = transform(f, X, z);
-      if (!Find(F, car(p1))) {
-        return Eval(subst(F, z, target));
-      }
+      // not transform(f, X, target): the rules differentiate with respect to
+      // it. An open call with another f ends here in the next round.
+      return car(F) === car(p1) && equal(cadr(F), f)
+        ? makeList(car(p1), f, X, target)
+        : Eval(subst(F, z, target));
     }
     return transform(f, X, target);
   });

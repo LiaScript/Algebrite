@@ -835,9 +835,9 @@ run_test([
   'fourier(exp(-x^2)+heaviside(x)*exp(-x),x,w)',
   '1/(1+i*w)+pi^(1/2)*exp(-1/4*w^2)',
 
-  // not integrable, no distribution rule
+  // finite part: x*sgn(x), i times the derivative of 2/(i*w)
   'fourier(abs(x),x,w)',
-  'fourier(abs(x),x,w)',
+  '-2/(w^2)',
 
   'fourier(f(x-1),x,w)',
   'fourier(f(x-1),x,w)',
@@ -1012,6 +1012,81 @@ run_test([
   '1',
   'abs(float(subst(-0.7,w,F))-(1.891408878+0.690418136*i)) < 10^(-6)',
   '1',
+]);
+
+// ------------------- powers, several poles, triangles (tests/check_transforms.ts
+// has their integrals)
+run_test([
+  'fourier(cos(x)^2,x,w)',
+  'pi*dirac(w)+1/2*pi*dirac(2+w)+1/2*pi*dirac(2-w)',
+
+  // at w = 0 the area 1 of the triangle
+  'F=fourier((1-abs(x))*heaviside(1-abs(x)),x,w)',
+  '',
+  'F',
+  '2/(w^2)-2*cos(w)/(w^2)',
+  'limit(F,w,0)',
+  '1',
+
+  'fourier(1/(x^2+1)^2,x,w)',
+  '1/2*pi*exp(-abs(w))+1/2*pi*exp(-abs(w))*abs(w)',
+
+  'fourier(x/(x^2+1)^2,x,w)',
+  '-1/2*i*pi*w*exp(-abs(w))',
+
+  // at w = 0 the integral pi/sqrt(2)
+  'F=fourier(1/(x^4+1),x,w)',
+  '',
+  'subst(0,w,F)',
+  'pi/(2^(1/2))',
+
+  // irrational poles on the real axis, the principal value with exp(-x^2/2)
+  // by mpmath is -2.531692116; here F(1)
+  'abs(float(subst(1,w,fourier(1/(x^4-2),x,w)))+1.151190487)<10^(-8)',
+  '1',
+
+  'fourier(1/cosh(x),x,w)',
+  'pi/cosh(1/2*pi*w)',
+
+  'fourier(tanh(x),x,w)',
+  '-i*pi/sinh(1/2*pi*w)',
+
+  'fourier(arctan(x),x,w)',
+  '-i*pi*exp(-abs(w))/w',
+
+  // the impulse -2*pi*dirac(w) of x*arctan(x) = pi/2*abs(x)-1+... is not in the
+  // derivative of that: no rule, also with a shift
+  'fourier(x*arctan(x),x,w)',
+  'fourier(x*arctan(x),x,w)',
+
+  'fourier(x*arctan(x),x,w+1)',
+  'fourier(x*arctan(x),x,1+w)',
+
+  'fourier(x*cos(x)*arctan(x),x,w)',
+  '1/2*fourier(x*arctan(x),x,-1+w)+1/2*fourier(x*arctan(x),x,1+w)',
+
+  // the strip without a pole ends at pi/2
+  'fourier(1/cosh(x+2*i),x,w)',
+  'fourier(1/(cosh(x+2*i)),x,w)',
+
+  'invfourier(abs(w),w,x)',
+  '-1/(pi*x^2)',
+
+  'invfourier(fourier(abs(x),x,w),w,x)',
+  'x*sgn(x)',
+
+  'invfourier(fourier(tanh(x),x,w),w,x)',
+  'tanh(x)',
+
+  'invfourier(fourier(1/(x^2+1)^2,x,w),w,x)',
+  '1/(x^4+2*x^2+1)',
+
+  'assume(a,positive)',
+  '',
+  'fourier(heaviside(a-abs(x)),x,w)',
+  '2*sin(a*w)/w',
+  'fourier(1/(x^2+a^2)^2,x,w)',
+  'pi*exp(-a*abs(w))/(2*a^3)+pi*exp(-a*abs(w))*abs(w)/(2*a^2)',
 ]);
 
 // ------------------------------------------ neighbours keep their behaviour
