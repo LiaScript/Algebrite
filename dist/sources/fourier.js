@@ -6,6 +6,7 @@ const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const denominator_1 = require("./denominator");
@@ -269,25 +270,29 @@ function coefficients(f, x, k, a, b) {
     const bk = ak && coefficient(defs_1.SIN);
     return bk ? [ak, bk] : null;
 }
-function seriesArgs(p1) {
-    return [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), eval_1.Eval(defs_1.cadddr(p1)), eval_1.Eval(defs_1.caddddr(p1))];
+// f and x with x free, also after x=2; the rest sees the value of x
+function withSeriesArgs(p1, series) {
+    const [k, P] = [eval_1.Eval(defs_1.cadddr(p1)), eval_1.Eval(defs_1.caddddr(p1))];
+    return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => series(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), k, P));
 }
 const unevaluated = (name, ...xs) => list_1.makeList(symbol_1.usr_symbol(name), ...xs.filter((p) => p !== symbol_1.symbol(defs_1.NIL)));
 function Eval_fouriercoeff(p1) {
-    return float_1.evalExactly(evalFouriercoeff, p1);
+    return float_1.evalExactly((p) => withSeriesArgs(p, fouriercoeff), p1);
 }
 exports.Eval_fouriercoeff = Eval_fouriercoeff;
-function evalFouriercoeff(p1) {
-    const [f, x, k, P] = seriesArgs(p1);
+function fouriercoeff(f, x, k, P) {
     const c = coefficients(f, x, k, ...period(P));
     return c ? scan_1.build_tensor(c) : unevaluated('fouriercoeff', f, x, k, P);
 }
 function Eval_fourierseries(p1) {
-    return float_1.evalExactly(evalFourierseries, p1);
+    return float_1.evalExactly((p) => {
+        const series = withSeriesArgs(p, fourierseries);
+        // the sum is a function of x: Eval puts the value of x in
+        return defs_1.car(series) === defs_1.car(p) ? series : eval_1.Eval(series);
+    }, p1);
 }
 exports.Eval_fourierseries = Eval_fourierseries;
-function evalFourierseries(p1) {
-    const [f, x, N, P] = seriesArgs(p1);
+function fourierseries(f, x, N, P) {
     const [a, b] = period(P);
     const n = bignum_1.nativeInt(N);
     if (!defs_1.isNumericAtom(N)) {
@@ -311,26 +316,20 @@ function evalFourierseries(p1) {
     return series;
 }
 // --------------------------------------------------------------- transform
-function transformArgs(p1, x, y) {
-    const a = eval_1.Eval(defs_1.caddr(p1));
-    const b = eval_1.Eval(defs_1.cadddr(p1));
-    return [eval_1.Eval(defs_1.cadr(p1)), a === symbol_1.symbol(defs_1.NIL) ? x : a, b === symbol_1.symbol(defs_1.NIL) ? y : b];
-}
 function Eval_fourier(p1) {
-    return float_1.evalExactly((p) => {
-        const [f, x, w] = transformArgs(p, symbol_1.symbol(defs_1.SYMBOL_X), symbol_1.usr_symbol('w'));
+    const transform = (f, x, w) => {
         const F = fourier(f, x, w);
         // two shifted poles give exp(i w) - exp(-i w): a sine
         return failed(F) ? F : toTrig(F, w, true);
-    }, p1);
+    };
+    return float_1.evalExactly((p) => at_1.evalTransform(p, symbol_1.symbol(defs_1.SYMBOL_X), symbol_1.usr_symbol('w'), transform), p1);
 }
 exports.Eval_fourier = Eval_fourier;
 function Eval_invfourier(p1) {
-    return float_1.evalExactly(evalInvfourier, p1);
+    return float_1.evalExactly((p) => at_1.evalTransform(p, symbol_1.usr_symbol('w'), symbol_1.symbol(defs_1.SYMBOL_X), invfourier), p1);
 }
 exports.Eval_invfourier = Eval_invfourier;
-function evalInvfourier(p1) {
-    const [F, w, x] = transformArgs(p1, symbol_1.usr_symbol('w'), symbol_1.symbol(defs_1.SYMBOL_X));
+function invfourier(F, w, x) {
     // f(x) = 1/(2 pi) * (the transform of F, taken at -x)
     const y = symbol_1.usr_symbol('$y'); // the parser can't produce it
     const G = fourier(F, w, y);

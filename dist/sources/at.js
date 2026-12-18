@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -38,7 +38,9 @@ exports.boundToValue = boundToValue;
 // order n of d(f,x,n)
 function evalAtValue(p1, evaluate) {
     const arg = defs_1.caddr(p1);
-    const xs = boundToValue(defs_1.istensor(arg) ? arg.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
+    // [x,y], also through X=[x,y]
+    const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
+    const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
     if (xs.length === 0) {
         return evaluate(p1);
     }
@@ -46,6 +48,26 @@ function evalAtValue(p1, evaluate) {
     return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
 }
 exports.evalAtValue = evalAtValue;
+// laplace(f,t,s), fourier(f,x,w) and their inverses, with the default names x
+// and y: the variable is free in f, also after t=2. A target that is no symbol
+// (s=3) goes in at the end, the rules differentiate with respect to it.
+function evalTransform(p1, x, y, transform) {
+    const variable = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? x : defs_1.caddr(p1);
+    const target = eval_1.Eval(defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? y : defs_1.cadddr(p1));
+    return symbol_1.withFreeVariables(boundToValue([variable]), () => {
+        const f = eval_1.Eval(defs_1.cadr(p1));
+        const X = eval_1.Eval(variable);
+        if (!defs_1.issymbol(target)) {
+            const z = symbol_1.usr_symbol('$z'); // the parser can't produce it
+            const F = transform(f, X, z);
+            if (!find_1.Find(F, defs_1.car(p1))) {
+                return eval_1.Eval(subst_1.subst(F, z, target));
+            }
+        }
+        return transform(f, X, target);
+    });
+}
+exports.evalTransform = evalTransform;
 function at(expr, x, value) {
     // subst turns each derivative with respect to x into an at(); for expr
     // itself that must not be evaluated again, it would come back here

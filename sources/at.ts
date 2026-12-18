@@ -15,7 +15,7 @@ import {
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { is_usr_symbol, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
+import { get_binding, is_usr_symbol, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { Eval } from './eval';
 import { guess } from './guess';
 import { makeList } from './list';
@@ -52,8 +52,10 @@ export function boundToValue(ps: U[]): Sym[] {
 // order n of d(f,x,n)
 export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
   const arg = caddr(p1);
+  // [x,y], also through X=[x,y]
+  const list = issymbol(arg) ? get_binding(arg) : arg;
   const xs = boundToValue(
-    istensor(arg) ? arg.tensor.elem : [arg === symbol(NIL) ? guess(cadr(p1)) : arg]
+    istensor(list) ? list.tensor.elem : [arg === symbol(NIL) ? guess(cadr(p1)) : arg]
   );
   if (xs.length === 0) {
     return evaluate(p1);
@@ -62,6 +64,26 @@ export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
   return withFreeVariables(xs, () =>
     xs.reduce((p: U, x, i) => at(p, x, values[i]), evaluate(p1))
   );
+}
+
+// laplace(f,t,s), fourier(f,x,w) and their inverses, with the default names x
+// and y: the variable is free in f, also after t=2. A target that is no symbol
+// (s=3) goes in at the end, the rules differentiate with respect to it.
+export function evalTransform(p1: U, x: U, y: U, transform: (f: U, x: U, y: U) => U): U {
+  const variable = caddr(p1) === symbol(NIL) ? x : caddr(p1);
+  const target = Eval(cadddr(p1) === symbol(NIL) ? y : cadddr(p1));
+  return withFreeVariables(boundToValue([variable]), () => {
+    const f = Eval(cadr(p1));
+    const X = Eval(variable);
+    if (!issymbol(target)) {
+      const z = usr_symbol('$z'); // the parser can't produce it
+      const F = transform(f, X, z);
+      if (!Find(F, car(p1))) {
+        return Eval(subst(F, z, target));
+      }
+    }
+    return transform(f, X, target);
+  });
 }
 
 export function at(expr: U, x: U, value: U): U {

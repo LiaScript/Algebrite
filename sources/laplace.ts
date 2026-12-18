@@ -25,6 +25,7 @@ import {
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
+import { evalTransform } from './at';
 import { integer, nativeInt, rational } from './bignum';
 import { derivative } from './derivative';
 import { Eval } from './eval';
@@ -43,24 +44,12 @@ import { cmp_values } from './test';
 
 export function Eval_laplace(p1: U) {
   checkArgCount(p1, 1, 3);
-  const [f, t, s] = args(p1, SYMBOL_T, SYMBOL_S);
-  return laplace(f, t, s);
+  return evalTransform(p1, symbol(SYMBOL_T), symbol(SYMBOL_S), laplace);
 }
 
 export function Eval_invlaplace(p1: U) {
   checkArgCount(p1, 1, 3);
-  const [F, s, t] = args(p1, SYMBOL_S, SYMBOL_T);
-  return invlaplace(F, s, t);
-}
-
-function args(p1: U, x: string, y: string): [U, U, U] {
-  const a = Eval(caddr(p1));
-  const b = Eval(cadddr(p1));
-  return [
-    Eval(cadr(p1)),
-    a === symbol(NIL) ? symbol(x) : a,
-    b === symbol(NIL) ? symbol(y) : b,
-  ];
+  return evalTransform(p1, symbol(SYMBOL_S), symbol(SYMBOL_T), invlaplace);
 }
 
 const call = (name: string, ...xs: U[]): U => Eval(makeList(symbol(name), ...xs));

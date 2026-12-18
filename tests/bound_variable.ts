@@ -1,6 +1,6 @@
 import { run_test } from '../test-harness';
 
-// The variable of d, defint and limit already has a value (integral and at:
+// The variable of d, defint, limit, ... already has a value (integral and at:
 // integral_unknown.ts). d is the derivative at that value; a definite
 // integral and a limit do not depend on it.
 run_test([
@@ -114,4 +114,113 @@ run_test([
 
   'd(x^4,x,n)',
   '12*x^2',
+]);
+
+// laplacian, jacobian, gradient and hessian: like d
+run_test([
+  'X=[x,y]',
+  '',
+
+  'x=2',
+  '',
+
+  'laplacian(x^2*y,[x,y])',
+  '2*y',
+
+  // 6*x*y
+  'laplacian(x^3*y,[x,y])',
+  '12*y',
+
+  'laplacian(x^3*y,X)',
+  '12*y',
+
+  'laplacian(f(x),[x])',
+  "f''(2)",
+
+  // [2*x*y,x^2]
+  'gradient(x^2*y,[x,y])',
+  '[4*y,4]',
+
+  'jacobian([x^2,x*y],[x,y])',
+  '[[4,0],[y,2]]',
+
+  // [[6*x*y,3*x^2],[3*x^2,0]]
+  'hessian(x^3*y,[x,y])',
+  '[[12*y,12],[12,0]]',
+]);
+
+// transforms: the result does not depend on the value of the variable, but on
+// that of the target
+run_test([
+  't=2',
+  '',
+
+  'laplace(t^2,t,s)',
+  '2/(s^3)',
+
+  'laplace(t^2)',
+  '2/(s^3)',
+
+  'laplace(f(t),t,s)',
+  'laplace(f(t),t,s)',
+
+  'invlaplace(1/s^2,s,t)',
+  '2',
+
+  't=quote(t)',
+  '',
+
+  's=3',
+  '',
+
+  'laplace(t^2,t,s)',
+  '2/27',
+
+  // 2*s/(s^2+1)^2, through the derivative with respect to s
+  'laplace(t*sin(t),t,s)',
+  '3/50',
+
+  'laplace(f(t),t,s)',
+  'laplace(f(t),t,3)',
+
+  'invlaplace(1/s^2,s,t)',
+  't',
+
+  's',
+  '3',
+
+  'x=2',
+  '',
+
+  'fourier(exp(-x^2),x,w)',
+  'pi^(1/2)*exp(-1/4*w^2)',
+
+  'fourier(exp(-x^2))',
+  'pi^(1/2)*exp(-1/4*w^2)',
+
+  'fourier(g(x),x,w)',
+  'fourier(g(x),x,w)',
+
+  // -i*sqrt(pi)/2*w*exp(-w^2/4) at 3
+  'fourier(x*exp(-x^2),x,3)',
+  '-3/2*i*pi^(1/2)*exp(-9/4)',
+
+  'fouriercoeff(x,x,3)',
+  '[0,2/3]',
+
+  // 2*sin(x)-sin(2*x) at 2
+  'fourierseries(x,x,2)',
+  '2*sin(2)-sin(4)',
+
+  'fourierseries(g(x),x,3)',
+  'fourierseries(g(x),x,3)',
+
+  'x=quote(x)',
+  '',
+
+  'w=2',
+  '',
+
+  'invfourier(exp(-w^2),w,x)',
+  'exp(-1/4*x^2)/(2*pi^(1/2))',
 ]);

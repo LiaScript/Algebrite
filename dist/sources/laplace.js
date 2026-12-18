@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
@@ -21,25 +22,14 @@ const test_1 = require("./test");
 // Rules not covered return the call unevaluated, like unknown functions.
 function Eval_laplace(p1) {
     misc_1.checkArgCount(p1, 1, 3);
-    const [f, t, s] = args(p1, defs_1.SYMBOL_T, defs_1.SYMBOL_S);
-    return laplace(f, t, s);
+    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), laplace);
 }
 exports.Eval_laplace = Eval_laplace;
 function Eval_invlaplace(p1) {
     misc_1.checkArgCount(p1, 1, 3);
-    const [F, s, t] = args(p1, defs_1.SYMBOL_S, defs_1.SYMBOL_T);
-    return invlaplace(F, s, t);
+    return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), invlaplace);
 }
 exports.Eval_invlaplace = Eval_invlaplace;
-function args(p1, x, y) {
-    const a = eval_1.Eval(defs_1.caddr(p1));
-    const b = eval_1.Eval(defs_1.cadddr(p1));
-    return [
-        eval_1.Eval(defs_1.cadr(p1)),
-        a === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(x) : a,
-        b === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(y) : b,
-    ];
-}
 const call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));
 const factors = (p) => (defs_1.ismultiply(p) ? p.tail() : [p]);
 const product = (ps) => ps.reduce(multiply_1.multiply, defs_1.Constants.one);

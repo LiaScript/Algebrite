@@ -10324,6 +10324,7 @@
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var bignum_1 = require_bignum();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
@@ -10338,25 +10339,14 @@
       var test_1 = require_test();
       function Eval_laplace(p1) {
         misc_1.checkArgCount(p1, 1, 3);
-        const [f, t, s] = args(p1, defs_1.SYMBOL_T, defs_1.SYMBOL_S);
-        return laplace(f, t, s);
+        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_T), symbol_1.symbol(defs_1.SYMBOL_S), laplace);
       }
       exports.Eval_laplace = Eval_laplace;
       function Eval_invlaplace(p1) {
         misc_1.checkArgCount(p1, 1, 3);
-        const [F, s, t] = args(p1, defs_1.SYMBOL_S, defs_1.SYMBOL_T);
-        return invlaplace(F, s, t);
+        return at_1.evalTransform(p1, symbol_1.symbol(defs_1.SYMBOL_S), symbol_1.symbol(defs_1.SYMBOL_T), invlaplace);
       }
       exports.Eval_invlaplace = Eval_invlaplace;
-      function args(p1, x, y) {
-        const a = eval_1.Eval(defs_1.caddr(p1));
-        const b = eval_1.Eval(defs_1.cadddr(p1));
-        return [
-          eval_1.Eval(defs_1.cadr(p1)),
-          a === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(x) : a,
-          b === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(y) : b
-        ];
-      }
       var call = (name, ...xs) => eval_1.Eval(list_1.makeList(symbol_1.symbol(name), ...xs));
       var factors = (p) => defs_1.ismultiply(p) ? p.tail() : [p];
       var product = (ps) => ps.reduce(multiply_1.multiply, defs_1.Constants.one);
@@ -10561,6 +10551,7 @@
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var denominator_1 = require_denominator();
@@ -10777,25 +10768,27 @@
         const bk = ak && coefficient(defs_1.SIN);
         return bk ? [ak, bk] : null;
       }
-      function seriesArgs(p1) {
-        return [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), eval_1.Eval(defs_1.cadddr(p1)), eval_1.Eval(defs_1.caddddr(p1))];
+      function withSeriesArgs(p1, series) {
+        const [k, P] = [eval_1.Eval(defs_1.cadddr(p1)), eval_1.Eval(defs_1.caddddr(p1))];
+        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => series(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), k, P));
       }
       var unevaluated = (name, ...xs) => list_1.makeList(symbol_1.usr_symbol(name), ...xs.filter((p) => p !== symbol_1.symbol(defs_1.NIL)));
       function Eval_fouriercoeff(p1) {
-        return float_1.evalExactly(evalFouriercoeff, p1);
+        return float_1.evalExactly((p) => withSeriesArgs(p, fouriercoeff), p1);
       }
       exports.Eval_fouriercoeff = Eval_fouriercoeff;
-      function evalFouriercoeff(p1) {
-        const [f, x, k, P] = seriesArgs(p1);
+      function fouriercoeff(f, x, k, P) {
         const c = coefficients(f, x, k, ...period(P));
         return c ? scan_1.build_tensor(c) : unevaluated("fouriercoeff", f, x, k, P);
       }
       function Eval_fourierseries(p1) {
-        return float_1.evalExactly(evalFourierseries, p1);
+        return float_1.evalExactly((p) => {
+          const series = withSeriesArgs(p, fourierseries);
+          return defs_1.car(series) === defs_1.car(p) ? series : eval_1.Eval(series);
+        }, p1);
       }
       exports.Eval_fourierseries = Eval_fourierseries;
-      function evalFourierseries(p1) {
-        const [f, x, N, P] = seriesArgs(p1);
+      function fourierseries(f, x, N, P) {
         const [a, b] = period(P);
         const n = bignum_1.nativeInt(N);
         if (!defs_1.isNumericAtom(N)) {
@@ -10816,25 +10809,19 @@
         }
         return series;
       }
-      function transformArgs(p1, x, y) {
-        const a = eval_1.Eval(defs_1.caddr(p1));
-        const b = eval_1.Eval(defs_1.cadddr(p1));
-        return [eval_1.Eval(defs_1.cadr(p1)), a === symbol_1.symbol(defs_1.NIL) ? x : a, b === symbol_1.symbol(defs_1.NIL) ? y : b];
-      }
       function Eval_fourier(p1) {
-        return float_1.evalExactly((p) => {
-          const [f, x, w] = transformArgs(p, symbol_1.symbol(defs_1.SYMBOL_X), symbol_1.usr_symbol("w"));
+        const transform = (f, x, w) => {
           const F = fourier(f, x, w);
           return failed(F) ? F : toTrig(F, w, true);
-        }, p1);
+        };
+        return float_1.evalExactly((p) => at_1.evalTransform(p, symbol_1.symbol(defs_1.SYMBOL_X), symbol_1.usr_symbol("w"), transform), p1);
       }
       exports.Eval_fourier = Eval_fourier;
       function Eval_invfourier(p1) {
-        return float_1.evalExactly(evalInvfourier, p1);
+        return float_1.evalExactly((p) => at_1.evalTransform(p, symbol_1.usr_symbol("w"), symbol_1.symbol(defs_1.SYMBOL_X), invfourier), p1);
       }
       exports.Eval_invfourier = Eval_invfourier;
-      function evalInvfourier(p1) {
-        const [F, w, x] = transformArgs(p1, symbol_1.usr_symbol("w"), symbol_1.symbol(defs_1.SYMBOL_X));
+      function invfourier(F, w, x) {
         const y = symbol_1.usr_symbol("$y");
         const G = fourier(F, w, y);
         if (failed(G)) {
@@ -11271,6 +11258,7 @@
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var conj_1 = require_conj();
@@ -11319,20 +11307,24 @@
       var d = (f, x) => eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), f, x));
       function Eval_jacobian(p1) {
         misc_1.checkArgCount(p1, 2);
-        return d(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)));
+        return at_1.evalAtValue(p1, (p) => d(eval_1.Eval(defs_1.cadr(p)), eval_1.Eval(defs_1.caddr(p))));
       }
       exports.Eval_jacobian = Eval_jacobian;
       function Eval_hessian(p1) {
         misc_1.checkArgCount(p1, 2);
-        const vars = eval_1.Eval(defs_1.caddr(p1));
-        return d(d(eval_1.Eval(defs_1.cadr(p1)), vars), vars);
+        return at_1.evalAtValue(p1, (p) => {
+          const vars = eval_1.Eval(defs_1.caddr(p));
+          return d(d(eval_1.Eval(defs_1.cadr(p)), vars), vars);
+        });
       }
       exports.Eval_hessian = Eval_hessian;
       function Eval_laplacian(p1) {
         misc_1.checkArgCount(p1, 2);
-        const f = eval_1.Eval(defs_1.cadr(p1));
-        const vars = eval_1.Eval(defs_1.caddr(p1));
-        return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+        return at_1.evalAtValue(p1, (p) => {
+          const f = eval_1.Eval(defs_1.cadr(p));
+          const vars = eval_1.Eval(defs_1.caddr(p));
+          return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+        });
       }
       exports.Eval_laplacian = Eval_laplacian;
       function Eval_lu(p1) {
@@ -28641,7 +28633,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/at.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
@@ -28663,7 +28655,8 @@ FACTOR=${p8}`);
       exports.boundToValue = boundToValue;
       function evalAtValue(p1, evaluate) {
         const arg = defs_1.caddr(p1);
-        const xs = boundToValue(defs_1.istensor(arg) ? arg.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
+        const list = defs_1.issymbol(arg) ? symbol_1.get_binding(arg) : arg;
+        const xs = boundToValue(defs_1.istensor(list) ? list.tensor.elem : [arg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(defs_1.cadr(p1)) : arg]);
         if (xs.length === 0) {
           return evaluate(p1);
         }
@@ -28671,6 +28664,23 @@ FACTOR=${p8}`);
         return symbol_1.withFreeVariables(xs, () => xs.reduce((p, x, i) => at(p, x, values[i]), evaluate(p1)));
       }
       exports.evalAtValue = evalAtValue;
+      function evalTransform(p1, x, y, transform) {
+        const variable = defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? x : defs_1.caddr(p1);
+        const target = eval_1.Eval(defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? y : defs_1.cadddr(p1));
+        return symbol_1.withFreeVariables(boundToValue([variable]), () => {
+          const f = eval_1.Eval(defs_1.cadr(p1));
+          const X = eval_1.Eval(variable);
+          if (!defs_1.issymbol(target)) {
+            const z = symbol_1.usr_symbol("$z");
+            const F = transform(f, X, z);
+            if (!find_1.Find(F, defs_1.car(p1))) {
+              return eval_1.Eval(subst_1.subst(F, z, target));
+            }
+          }
+          return transform(f, X, target);
+        });
+      }
+      exports.evalTransform = evalTransform;
       function at(expr, x, value) {
         const open = defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) || defs_1.car(expr) === symbol_1.symbol(defs_1.INTEGRAL);
         if (open && defs_1.caddr(expr) === x) {

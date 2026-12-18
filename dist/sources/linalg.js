@@ -6,6 +6,7 @@ const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const conj_1 = require("./conj");
@@ -60,20 +61,24 @@ const d = (f, x) => eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DERIVATIV
 // vector; hessian(f, vars) is the jacobian of the gradient, laplacian its trace
 function Eval_jacobian(p1) {
     misc_1.checkArgCount(p1, 2);
-    return d(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)));
+    return at_1.evalAtValue(p1, (p) => d(eval_1.Eval(defs_1.cadr(p)), eval_1.Eval(defs_1.caddr(p))));
 }
 exports.Eval_jacobian = Eval_jacobian;
 function Eval_hessian(p1) {
     misc_1.checkArgCount(p1, 2);
-    const vars = eval_1.Eval(defs_1.caddr(p1));
-    return d(d(eval_1.Eval(defs_1.cadr(p1)), vars), vars);
+    return at_1.evalAtValue(p1, (p) => {
+        const vars = eval_1.Eval(defs_1.caddr(p));
+        return d(d(eval_1.Eval(defs_1.cadr(p)), vars), vars);
+    });
 }
 exports.Eval_hessian = Eval_hessian;
 function Eval_laplacian(p1) {
     misc_1.checkArgCount(p1, 2);
-    const f = eval_1.Eval(defs_1.cadr(p1));
-    const vars = eval_1.Eval(defs_1.caddr(p1));
-    return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+    return at_1.evalAtValue(p1, (p) => {
+        const f = eval_1.Eval(defs_1.cadr(p));
+        const vars = eval_1.Eval(defs_1.caddr(p));
+        return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+    });
 }
 exports.Eval_laplacian = Eval_laplacian;
 // lu(A) = [L, U, P] with P*A = L*U, L unit lower triangular. Rows are only

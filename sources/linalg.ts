@@ -13,6 +13,7 @@ import {
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
+import { evalAtValue } from './at';
 import { isPositive } from './assume';
 import { integer, rational } from './bignum';
 import { conjugate } from './conj';
@@ -78,20 +79,24 @@ const d = (f: U, x: U) => Eval(makeList(symbol(DERIVATIVE), f, x));
 // vector; hessian(f, vars) is the jacobian of the gradient, laplacian its trace
 export function Eval_jacobian(p1: U) {
   checkArgCount(p1, 2);
-  return d(Eval(cadr(p1)), Eval(caddr(p1)));
+  return evalAtValue(p1, (p) => d(Eval(cadr(p)), Eval(caddr(p))));
 }
 
 export function Eval_hessian(p1: U) {
   checkArgCount(p1, 2);
-  const vars = Eval(caddr(p1));
-  return d(d(Eval(cadr(p1)), vars), vars);
+  return evalAtValue(p1, (p) => {
+    const vars = Eval(caddr(p));
+    return d(d(Eval(cadr(p)), vars), vars);
+  });
 }
 
 export function Eval_laplacian(p1: U) {
   checkArgCount(p1, 2);
-  const f = Eval(cadr(p1));
-  const vars = Eval(caddr(p1));
-  return sum((istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+  return evalAtValue(p1, (p) => {
+    const f = Eval(cadr(p));
+    const vars = Eval(caddr(p));
+    return sum((istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+  });
 }
 
 // lu(A) = [L, U, P] with P*A = L*U, L unit lower triangular. Rows are only
