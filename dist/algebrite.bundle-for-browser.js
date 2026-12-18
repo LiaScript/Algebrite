@@ -24149,8 +24149,9 @@ FACTOR=${p8}`);
           if (is_1.isZeroAtomOrTensor(D)) {
             return result;
           }
-          if (left.length < divergent.length) {
-            const rest = infiniteSum(p1, left, x, a);
+          const merged = left.length < divergent.length ? left : mergeGeometric(divergent, x, a);
+          if (merged !== void 0) {
+            const rest = merged.length ? infiniteSum(p1, merged, x, a) : defs_1.Constants.zero;
             return rest === p1 ? p1 : add_1.add(result, rest);
           }
         }
@@ -24158,6 +24159,41 @@ FACTOR=${p8}`);
           run_1.stop("sum: the series diverges");
         }
         return result;
+      }
+      function mergeGeometric(terms, x, a) {
+        const same = (u, v) => {
+          const d = simplify_1.simplify(add_1.subtract(u, v));
+          return is_1.isZeroAtomOrTensor(d) || !assume_1.hasSymbol(d) && assume_1.constantSign(d) === 0;
+        };
+        const at = (t, v) => eval_1.Eval(subst_1.subst(t, x, v));
+        const groups = [];
+        const other = [];
+        let changed = false;
+        for (const t of terms) {
+          const r = simplify_1.simplify(multiply_1.divide(at(t, add_1.add(x, defs_1.Constants.one)), t));
+          if (find_1.Find(r, x)) {
+            other.push(t);
+            continue;
+          }
+          const c = at(t, a);
+          if (same(r, defs_1.Constants.one)) {
+            other.push(c);
+            changed = true;
+            continue;
+          }
+          const g = groups.find((h) => same(h.r, r));
+          if (g) {
+            g.c = add_1.add(g.c, c);
+            changed = true;
+          } else {
+            groups.push({ r, c });
+          }
+        }
+        if (!changed) {
+          return void 0;
+        }
+        const geometric = groups.filter((g) => !same(g.c, defs_1.Constants.zero)).map((g) => multiply_1.multiply(g.c, power_1.power(g.r, add_1.subtract(x, a))));
+        return [...geometric, ...other];
       }
       function rationalSeries(R, x, a) {
         const q = rationalize_1.rationalize(R);

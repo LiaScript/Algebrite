@@ -55,7 +55,7 @@ import { simplify } from './simplify';
 import { subst } from './subst';
 import { makeList } from './list';
 import { checkArgCount, equal, exponential, yyexpand } from './misc';
-import { isInteger, isPositive } from './assume';
+import { constantSign, hasSymbol, isInteger, isPositive } from './assume';
 import { binomial } from './binomial';
 import { limit } from './limit';
 import { rationalize } from './rationalize';
@@ -415,23 +415,69 @@ function infiniteSum(p1: U, terms: U[], x: U, a: U): U {
   );
   const divergent = parts.filter((p) => p.g === DIVERGES).map((p) => p.t);
   if (divergent.length > 1) {
-    // 2^x - 2^(x+1)/2: parts the evaluator did not combine may cancel.
-    // ponytail: parts that simplify keeps apart are taken to grow differently
-    // (x, 1/x, 2^x, x!), so their sum diverges as well
+    // 2^x - 2^(x+1)/2: parts the evaluator did not combine may cancel
     const D = simplify(divergent.reduce(add, Constants.zero));
     const left = isadd(D) ? D.tail() : [D];
     if (isZeroAtomOrTensor(D)) {
       return result;
     }
-    if (left.length < divergent.length) {
-      const rest = infiniteSum(p1, left, x, a);
+    const merged = left.length < divergent.length ? left : mergeGeometric(divergent, x, a);
+    if (merged !== undefined) {
+      const rest = merged.length ? infiniteSum(p1, merged, x, a) : Constants.zero;
       return rest === p1 ? p1 : add(result, rest);
     }
+    // what is left grows differently: geometric parts with different
+    // ratios (abs(r) >= 1), polynomials, hypergeometric terms
   }
   if (divergent.length > 0) {
     stop('sum: the series diverges');
   }
   return result;
+}
+
+// Divergent geometric parts c*r^x with the same ratio, which simplify does
+// not see (4^x and 2^(2*x), 2^x*3^x and 6^x), as one part (c1+c2)*r^x,
+// dropped when c1+c2 is 0; a ratio 1 makes a constant, for the rational
+// part ((2+sqrt(3))^x*(2-sqrt(3))^x - 1 + 1/x^2 is 1/x^2). Equal means
+// equal after simplify or, for constants, a certified difference of 0.
+// undefined when nothing merges.
+function mergeGeometric(terms: U[], x: U, a: U): U[] | undefined {
+  const same = (u: U, v: U) => {
+    const d = simplify(subtract(u, v));
+    return isZeroAtomOrTensor(d) || (!hasSymbol(d) && constantSign(d) === 0);
+  };
+  const at = (t: U, v: U) => Eval(subst(t, x, v));
+  const groups: { r: U; c: U }[] = [];
+  const other: U[] = [];
+  let changed = false;
+  for (const t of terms) {
+    const r = simplify(divide(at(t, add(x, Constants.one)), t));
+    if (Find(r, x)) {
+      other.push(t);
+      continue;
+    }
+    // t = t(a)*r^(x-a)
+    const c = at(t, a);
+    if (same(r, Constants.one)) {
+      other.push(c);
+      changed = true;
+      continue;
+    }
+    const g = groups.find((h) => same(h.r, r));
+    if (g) {
+      g.c = add(g.c, c);
+      changed = true;
+    } else {
+      groups.push({ r, c });
+    }
+  }
+  if (!changed) {
+    return undefined;
+  }
+  const geometric = groups
+    .filter((g) => !same(g.c, Constants.zero))
+    .map((g) => multiply(g.c, power(g.r, subtract(x, a))));
+  return [...geometric, ...other];
 }
 
 // A rational summand converges when the degree of its denominator exceeds

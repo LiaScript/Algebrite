@@ -327,23 +327,69 @@ function infiniteSum(p1, terms, x, a) {
     const result = parts.reduce((acc, p) => (p.g === DIVERGES ? acc : add_1.add(acc, p.g)), defs_1.Constants.zero);
     const divergent = parts.filter((p) => p.g === DIVERGES).map((p) => p.t);
     if (divergent.length > 1) {
-        // 2^x - 2^(x+1)/2: parts the evaluator did not combine may cancel.
-        // ponytail: parts that simplify keeps apart are taken to grow differently
-        // (x, 1/x, 2^x, x!), so their sum diverges as well
+        // 2^x - 2^(x+1)/2: parts the evaluator did not combine may cancel
         const D = simplify_1.simplify(divergent.reduce(add_1.add, defs_1.Constants.zero));
         const left = defs_1.isadd(D) ? D.tail() : [D];
         if (is_1.isZeroAtomOrTensor(D)) {
             return result;
         }
-        if (left.length < divergent.length) {
-            const rest = infiniteSum(p1, left, x, a);
+        const merged = left.length < divergent.length ? left : mergeGeometric(divergent, x, a);
+        if (merged !== undefined) {
+            const rest = merged.length ? infiniteSum(p1, merged, x, a) : defs_1.Constants.zero;
             return rest === p1 ? p1 : add_1.add(result, rest);
         }
+        // what is left grows differently: geometric parts with different
+        // ratios (abs(r) >= 1), polynomials, hypergeometric terms
     }
     if (divergent.length > 0) {
         run_1.stop('sum: the series diverges');
     }
     return result;
+}
+// Divergent geometric parts c*r^x with the same ratio, which simplify does
+// not see (4^x and 2^(2*x), 2^x*3^x and 6^x), as one part (c1+c2)*r^x,
+// dropped when c1+c2 is 0; a ratio 1 makes a constant, for the rational
+// part ((2+sqrt(3))^x*(2-sqrt(3))^x - 1 + 1/x^2 is 1/x^2). Equal means
+// equal after simplify or, for constants, a certified difference of 0.
+// undefined when nothing merges.
+function mergeGeometric(terms, x, a) {
+    const same = (u, v) => {
+        const d = simplify_1.simplify(add_1.subtract(u, v));
+        return is_1.isZeroAtomOrTensor(d) || (!assume_1.hasSymbol(d) && assume_1.constantSign(d) === 0);
+    };
+    const at = (t, v) => eval_1.Eval(subst_1.subst(t, x, v));
+    const groups = [];
+    const other = [];
+    let changed = false;
+    for (const t of terms) {
+        const r = simplify_1.simplify(multiply_1.divide(at(t, add_1.add(x, defs_1.Constants.one)), t));
+        if (find_1.Find(r, x)) {
+            other.push(t);
+            continue;
+        }
+        // t = t(a)*r^(x-a)
+        const c = at(t, a);
+        if (same(r, defs_1.Constants.one)) {
+            other.push(c);
+            changed = true;
+            continue;
+        }
+        const g = groups.find((h) => same(h.r, r));
+        if (g) {
+            g.c = add_1.add(g.c, c);
+            changed = true;
+        }
+        else {
+            groups.push({ r, c });
+        }
+    }
+    if (!changed) {
+        return undefined;
+    }
+    const geometric = groups
+        .filter((g) => !same(g.c, defs_1.Constants.zero))
+        .map((g) => multiply_1.multiply(g.c, power_1.power(g.r, add_1.subtract(x, a))));
+    return [...geometric, ...other];
 }
 // A rational summand converges when the degree of its denominator exceeds
 // the degree of the numerator by 2 or more, whatever its partial fractions

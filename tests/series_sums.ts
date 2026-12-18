@@ -243,4 +243,27 @@ run_test([
   // -1 + 1/2 is left out: -log(2) + 1/2
   'sum((-1)^k/k,k,3,inf)',
   '1/2-log(2)',
+
+  // divergent geometric parts with the same ratio cancel although simplify
+  // keeps them apart: the summand is 0 (4 = 2^2, 6 = 2*3,
+  // (1+sqrt(2))^2 = 3+2*sqrt(2))
+  'sum(4^k-2^(2*k),k,1,inf)',
+  '0',
+
+  'sum(2^k*3^k-6^k,k,1,inf)',
+  '0',
+
+  'sum((1+sqrt(2))^(2*k)-(3+2*sqrt(2))^k,k,1,inf)',
+  '0',
+
+  // (2+sqrt(3))*(2-sqrt(3)) = 1: the summand is 1/k^2, zeta(2) = pi^2/6
+  'sum((2+sqrt(3))^k*(2-sqrt(3))^k-1+1/k^2,k,1,inf)',
+  '1/6*pi^2',
+
+  // different ratios do not cancel
+  'sum(2^k-3^k,k,1,inf)',
+  'Stop: sum: the series diverges',
+
+  'sum(2^k*3^k-6^k+k,k,1,inf)',
+  'Stop: sum: the series diverges',
 ]);
