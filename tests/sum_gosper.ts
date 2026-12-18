@@ -341,9 +341,9 @@ run_test([
   'sum((-1)^k*k,k,1,inf)',
   'sum((-1)^k*k,k,1,inf)',
 
-  // abs(x) < 1 is not known
+  // where the series converges, as for sum(x^k,k,0,inf)
   'sum(k*x^k,k,1,inf)',
-  'sum(k*x^k,k,1,inf)',
+  'x/((x-1)^2)',
 ]);
 
 // binomial identities over the whole row
@@ -516,8 +516,9 @@ run_test([
   'sum((-1)^k/(2*k+1)^2,k,0,inf)',
   'sum((-1)^k/((2*k+1)^2),k,0,inf)',
 
+  // the term at k = -1 is (-1)/(-1) = 1
   'sum((-1)^k/(2*k+1),k,-1,inf)',
-  'sum((-1)^k/(2*k+1),k,-1,inf)',
+  '1+1/4*pi',
 
   'sum((-1)^k/(2*k+1),k,m,inf)',
   'sum((-1)^k/(2*k+1),k,m,inf)',

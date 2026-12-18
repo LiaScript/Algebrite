@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_arctanh = void 0;
+exports.arctanh = exports.Eval_arctanh = void 0;
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
@@ -45,3 +45,4 @@ function arctanh(x) {
     }
     return list_1.makeList(symbol_1.symbol(defs_1.ARCTANH), x);
 }
+exports.arctanh = arctanh;

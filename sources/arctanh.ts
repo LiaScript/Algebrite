@@ -34,7 +34,7 @@ export function Eval_arctanh(x: U) {
   return arctanh(requireDimensionless(Eval(cadr(x)), 'arctanh'));
 }
 
-function arctanh(x: U): U {
+export function arctanh(x: U): U {
   if (car(x) === symbol(TANH)) {
     return cadr(x);
   }

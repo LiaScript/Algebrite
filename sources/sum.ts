@@ -4,6 +4,7 @@ import {
   caddr,
   cadr,
   Constants,
+  FACTORIAL,
   INF,
   isadd,
   iscons,
@@ -14,11 +15,13 @@ import {
   isNumericAtom,
   isrational,
   issymbol,
+  noexpand,
   Num,
   PI,
   SECRETX,
   U
 } from '../runtime/defs';
+import { count } from '../runtime/count';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import {
@@ -37,12 +40,19 @@ import {
   equaln,
   isinteger,
   isnegativenumber,
+  isnegativeterm,
   isposint,
   ispolyexpandedform,
   ispolyfactoredorexpandedform,
   isZeroAtomOrTensor
 } from './is';
 import { apart } from './expand';
+import { arctan } from './arctan';
+import { arctanh } from './arctanh';
+import { cosine } from './cos';
+import { sine } from './sin';
+import { ycosh } from './cosh';
+import { ysinh } from './sinh';
 import { denominator } from './denominator';
 import { numerator } from './numerator';
 import { logarithm } from './log';
@@ -227,7 +237,9 @@ function lowerValue(z: U, t: U, x: U, a: U): U | null {
 
 // sum_{x=a}^{inf} t = lim z - z(a). With t(x+1)/t(x) -> rho, abs(rho) < 1,
 // t decays geometrically and so does z, a rational multiple of t; for
-// rho = 1 the limit of z is tried, a symbolic rho (x^k) is left alone.
+// rho = 1 the limit of z is tried. A symbolic rho (k*x^k) is taken as
+// abs(rho) < 1, as for the geometric series: the formula holds where the
+// series converges.
 function gosperSeries(t: U, x: U, a: U): Series {
   const z = antidifference(t, x, [a]);
   if (!z) {
@@ -243,11 +255,11 @@ function gosperSeries(t: U, x: U, a: U): Series {
     }
   };
   const rho = atInf(simplify(divide(next, t)));
-  const size = !rho
+  const size = !rho || Find(rho, x)
     ? NaN
     : Find(rho, symbol(INF))
     ? Infinity
-    : Math.abs(toNumber(rho));
+    : ratioSize(rho);
   if (size > 1) {
     return DIVERGES;
   }
@@ -294,29 +306,11 @@ function binomialRow(f: U, x: U, a: U, b: U): U | null {
     );
   }
 
-  // q = p(x)*r^x: r is the limit of q(x+1)/q(x)
-  const ratio = rationalize(
-    simplify(divide(Eval(subst(q, x, add(x, Constants.one))), q))
-  );
-  const parts = [numerator(ratio), denominator(ratio)].map(yyexpand);
-  if (parts.some((p) => Find(p, x) && !ispolyexpandedform(p, x))) {
+  const split = splitPower(q, x, (p) => !Find(p, x) || ispolyexpandedform(p, x));
+  if (!split) {
     return null;
   }
-  const [cn, cd] = parts.map((p) => coeff(p, x));
-  if (cn.length !== cd.length) {
-    return null;
-  }
-  const r = simplify(divide(cn[cn.length - 1], cd[cd.length - 1]));
-  // (1/2)^x is not combined with 2^x: r^x is also divided out as n^x/d^x
-  const p = [
-    power(r, x),
-    divide(power(numerator(r), x), power(denominator(r), x))
-  ]
-    .map((rx) => yyexpand(simplify(divide(q, rx))))
-    .find((p) => !Find(p, x) || ispolyexpandedform(p, x));
-  if (!p) {
-    return null;
-  }
+  const { p, r } = split;
   if (isZeroAtomOrTensor(simplify(add(r, Constants.one)))) {
     return !Find(p, x) && isPositive(b) && isInteger(b) ? negate(head()) : null;
   }
@@ -328,6 +322,47 @@ function binomialRow(f: U, x: U, a: U, b: U): U | null {
     g = multiply(y, derivative(g, y));
   }
   return subtract(simplify(Eval(subst(total, y, r))), head());
+}
+
+// q = p(x)*r^x for integers x, p must have the wanted shape. Read off the
+// factors, b^(c*x+d) = b^d*(b^c)^x, since simplify does not see that
+// (2*y)^(2*x) is 4^x*y^(2*x). r keeps its factors, (y-1)^2 has a square root.
+function splitPower(q: U, x: U, shape: (p: U) => boolean): { p: U; r: U } | null {
+  const strip = (u: U): { p: U; r: U } => {
+    const whole = { p: u, r: Constants.one };
+    if (!Find(u, x)) {
+      return whole;
+    }
+    if (ismultiply(u)) {
+      const parts = u.tail().map(strip);
+      return {
+        p: parts.map((f) => f.p).reduce(multiply, Constants.one),
+        r: noexpand(() => parts.map((f) => f.r).reduce(multiply, Constants.one))
+      };
+    }
+    if (isadd(u)) {
+      const parts = u.tail().map(strip);
+      return parts.every((f) => equal(f.r, parts[0].r))
+        ? { p: parts.map((f) => f.p).reduce(add, Constants.zero), r: parts[0].r }
+        : whole;
+    }
+    if (ispower(u)) {
+      const [b, e] = [cadr(u), caddr(u)];
+      if (!Find(e, x)) {
+        const f = strip(b);
+        return { p: power(f.p, e), r: noexpand(power, f.r, e) };
+      }
+      const exponent = yyexpand(e);
+      const c = !Find(b, x) && ispolyexpandedform(exponent, x) ? coeff(exponent, x) : [];
+      if (c.length === 2) {
+        return { p: power(b, c[0]), r: noexpand(power, b, c[1]) };
+      }
+    }
+    return whole;
+  };
+  const { p, r } = strip(q);
+  const expanded = yyexpand(simplify(p));
+  return shape(expanded) ? { p: expanded, r } : null;
 }
 
 // sum_{i=a}^{b} f(i) = F(b) - F(a-1), with F built from power sums.
@@ -395,7 +430,10 @@ function infiniteSum(p1: U, terms: U[], x: U, a: U): U {
     !Find(t, x) || ispolyexpandedform(t, x) || isRationalIn(t, x);
   const parts = terms
     .filter((t) => !isRational(t) && !isZeroAtomOrTensor(t))
-    .map((t) => ({ t, g: infiniteTerm(t, x, a) || gosperSeries(t, x, a) }));
+    .map((t) => ({
+      t,
+      g: infiniteTerm(t, x, a) || gosperSeries(t, x, a) || powerSeries(t, x, a)
+    }));
   const R = terms.filter(isRational).reduce(add, Constants.zero);
   if (!isZeroAtomOrTensor(R)) {
     parts.push(...rationalSeries(R, x, a));
@@ -403,10 +441,14 @@ function infiniteSum(p1: U, terms: U[], x: U, a: U): U {
   if (parts.some((p) => p.g === null)) {
     return p1;
   }
-  const result = parts.reduce(
+  const sum = parts.reduce(
     (acc: U, p) => (p.g === DIVERGES ? acc : add(acc, p.g)),
     Constants.zero
   );
+  // (k+1)*x^k is summed as k*x^k and x^k, with the same denominator
+  const result = hasSymbol(denominator(sum))
+    ? [simplify(sum), rationalize(simplify(sum))].reduce((u, v) => (count(v) < count(u) ? v : u), sum)
+    : sum;
   const divergent = parts.filter((p) => p.g === DIVERGES).map((p) => p.t);
   if (divergent.length > 1) {
     // 2^x - 2^(x+1)/2: parts the evaluator did not combine may cancel
@@ -504,6 +546,9 @@ function rationalSeries(R: U, x: U, a: U): { t: U; g: Series }[] {
 // more terms than this are not subtracted from a known series
 const MAX_SKIPPED = 1000;
 
+// shortcut: 50 symbolic terms x^j, more take seconds to simplify
+const maxSkipped = (r: U) => (hasSymbol(r) ? 50 : MAX_SKIPPED);
+
 function infiniteTerm(t: U, x: U, a: U): Series {
   const at = (v: U) => Eval(subst(t, x, v));
   const next = at(add(x, Constants.one));
@@ -520,7 +565,13 @@ function infiniteTerm(t: U, x: U, a: U): Series {
     return acc;
   };
 
-  const r = simplify(divide(next, t));
+  let r = simplify(divide(next, t));
+  if (hasFactorial(r)) {
+    // binomial(2*k,k): (k!)^2/((k+1)!)^2 is left by simplify
+    const shifted = makeList(symbol(FACTORIAL), add(x, Constants.one));
+    const product = multiply(add(x, Constants.one), makeList(symbol(FACTORIAL), x));
+    r = simplify(Eval(subst(r, shifted, product)));
+  }
   if (!Find(r, x)) {
     const f = zzfloat(r);
     if (isdouble(f) && Math.abs(f.d) >= 1) {
@@ -534,6 +585,14 @@ function infiniteTerm(t: U, x: U, a: U): Series {
   if (!Find(q, x)) {
     const head = skipped(0);
     return head && subtract(multiply(at(Constants.zero), exponential(q)), head);
+  }
+
+  // q = r*(x+c): the binomial series t(0)*(1-r)^(-c), binomial(n,k)*y^k
+  const b = ispolyexpandedform(yyexpand(q), x) ? coeff(yyexpand(q), x) : [];
+  if (b.length === 2 && !isZeroAtomOrTensor(b[0]) && ratioSize(b[1]) < 1) {
+    const head = skipped(0);
+    const sum = power(subtract(Constants.one, b[1]), simplify(negate(divide(b[0], b[1]))));
+    return head && subtract(multiply(at(Constants.zero), sum), head);
   }
 
   // (-1)^x*c/x^s = -c*eta(s), eta(1) = log(2), eta(s) = (1-2^(1-s))*zeta(s)
@@ -572,6 +631,174 @@ function infiniteTerm(t: U, x: U, a: U): Series {
     return head && !Find(c, x) ? subtract(multiply(c, zeta(s)), head) : null;
   }
   return null;
+}
+
+// abs(r) of the ratio of a power series, 0 for a symbolic one: the formula
+// holds where the series converges. NaN for a complex constant.
+function ratioSize(r: U): number {
+  return hasSymbol(r) ? 0 : Math.abs(toNumber(r));
+}
+
+// sum_{x=a}^{inf} p(x)*r^x with p rational in x or p polynomial over a factorial
+function powerSeries(t: U, x: U, a: U): Series {
+  const from = nativeInt(a);
+  if (isNaN(from)) {
+    return null;
+  }
+  const found: U[] = [];
+  const collect = (p: U) => {
+    if (iscons(p)) {
+      if (isfactorial(p) && Find(p, x) && !found.some((q) => equal(p, q))) {
+        found.push(p);
+      }
+      p.tail().forEach(collect);
+    }
+  };
+  collect(t);
+  return found.length === 0
+    ? rationalPowerSeries(t, x, from)
+    : found.length === 1
+    ? factorialSeries(t, found[0], x, from)
+    : null;
+}
+
+// r = s*y^2 with s = -1 for a term with a minus sign. y is any square root,
+// x for x^2: it goes into even functions only.
+function squareRoot(r: U): { y: U; negative: boolean } {
+  const negative = isnegativeterm(r);
+  const p = negative ? negate(r) : r;
+  const half = rational(1, 2);
+  const y = (ismultiply(p) ? p.tail() : [p])
+    .map((f) =>
+      ispower(f) && isNumericAtom(caddr(f))
+        ? power(cadr(f), multiply(caddr(f), half))
+        : power(f, half)
+    )
+    .reduce(multiply, Constants.one);
+  return { y, negative };
+}
+
+// Partial fractions c/(x+m) of p(x), with j = x+s:
+//   m = s:     r^(-s)*sum r^j/j,       sum_{j>=1} r^j/j = -log(1-r)
+//   m = s+1/2: r^(-s)*sum r^j/(j+1/2), sum_{j>=0} r^j/(j+1/2)
+//              = 2*arctanh(y)/y for r = y^2, 2*arctan(y)/y for r = -y^2
+function rationalPowerSeries(t: U, x: U, from: number): Series {
+  const split = splitPower(
+    t,
+    x,
+    (p) => [numerator(p), denominator(p)].every((q) => !Find(q, x) || ispolyfactoredorexpandedform(q, x))
+  );
+  if (!split) {
+    return null;
+  }
+  const { p, r } = split;
+  const size = ratioSize(r);
+  if (size > 1) {
+    return DIVERGES;
+  }
+  if (!(size <= 1) || equaln(r, 1)) {
+    return null;
+  }
+  const P = apart(p, x);
+  let result: U = Constants.zero;
+  let polynomial: U = Constants.zero;
+  for (const part of isadd(P) ? P.tail() : [P]) {
+    const d = denominator(part);
+    if (!Find(d, x)) {
+      polynomial = add(polynomial, part);
+      continue;
+    }
+    const k = coeff(yyexpand(d), x);
+    const twice =
+      k.length === 2 && !Find(numerator(part), x)
+        ? nativeInt(divide(multiply(integer(2), k[0]), k[1]))
+        : NaN;
+    if (isNaN(twice)) {
+      return null;
+    }
+    const s = Math.floor(twice / 2);
+    const odd = twice % 2 !== 0;
+    const first = odd ? 0 : 1;
+    const start = from + s;
+    if (Math.abs(start - first) > maxSkipped(r) || (!odd && start < 1)) {
+      return null;
+    }
+    let series: U;
+    if (odd) {
+      const { y, negative } = squareRoot(r);
+      series = divide(multiply(integer(2), negative ? arctan(y) : arctanh(y)), y);
+    } else {
+      series = negate(logarithm(yyexpand(subtract(Constants.one, r))));
+    }
+    const term = (j: number) =>
+      divide(power(r, integer(j)), odd ? rational(2 * j + 1, 2) : integer(j));
+    for (let j = first; j < start; j++) {
+      series = subtract(series, term(j));
+    }
+    for (let j = start; j < first; j++) {
+      series = add(series, term(j));
+    }
+    result = add(
+      result,
+      multiply(divide(numerator(part), k[1]), multiply(power(r, integer(-s)), series))
+    );
+  }
+  if (!isZeroAtomOrTensor(polynomial)) {
+    const q = multiply(polynomial, power(r, x));
+    const g = infiniteTerm(q, x, integer(from)) || gosperSeries(q, x, integer(from));
+    if (g === null || g === DIVERGES) {
+      return g;
+    }
+    result = add(result, g);
+  }
+  return hasSymbol(result) ? simplify(result) : result;
+}
+
+// sum p(x)*r^x/(q*x+s)! for q = 1, 2: with n = q*x+s and r = y^q the series
+//   S(y) = sum_{n>=0} y^(n-s)/n!  (for q = 2: over the n of the parity of s)
+// is y^(-s) times exp, cosh or sinh, for r = -y^2 cos or sin, and
+// theta = r*d/dr = y/q*d/dy multiplies each term by x. Terms below the lower
+// limit are subtracted.
+function factorialSeries(t: U, F: U, x: U, from: number): U | null {
+  const arg = yyexpand(cadr(F));
+  const k = ispolyexpandedform(arg, x) ? coeff(arg, x) : [];
+  const [s, q] = k.map(nativeInt);
+  if (k.length !== 2 || isNaN(s) || (q !== 1 && q !== 2)) {
+    return null;
+  }
+  const rest = simplify(multiply(t, F));
+  if (hasFactorial(rest)) {
+    return null;
+  }
+  const split = splitPower(rest, x, (p) => !Find(p, x) || ispolyexpandedform(p, x));
+  const first = -Math.floor(s / q); // 1/n! = 0 for n < 0
+  if (!split || Math.abs(from - first) > maxSkipped(split.r)) {
+    return null;
+  }
+  const { p, r } = split;
+  const { y, negative } = q === 1 ? { y: r, negative: false } : squareRoot(r);
+  const Y = symbol(SECRETX);
+  const even = s % 2 === 0;
+  const base =
+    q === 1
+      ? exponential(Y)
+      : negative
+      ? even ? cosine(Y) : sine(Y)
+      : even ? ycosh(Y) : ysinh(Y);
+  let g = multiply(power(Y, integer(-s)), base);
+  if (negative && first % 2 !== 0) {
+    g = negate(g);
+  }
+  let total: U = Constants.zero;
+  for (const c of coeff(p, x)) {
+    total = add(total, multiply(c, g));
+    g = divide(multiply(Y, derivative(g, Y)), integer(q));
+  }
+  let result = Eval(subst(total, Y, y));
+  for (let j = first; j < from; j++) {
+    result = subtract(result, Eval(subst(t, x, integer(j))));
+  }
+  return simplify(result);
 }
 
 // sum_{x=a}^{inf} (-1)^x/(c1*x+c0) with 2*c0/c1 an integer, shifted to the
