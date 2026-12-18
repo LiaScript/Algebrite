@@ -88,7 +88,7 @@ No decision about a symbol-free constant is read off a double: `sin(3^34)`, `exp
 
 ### Factoring
 
-`factor` of a polynomial with rational coefficients is complete: [sources/factor_zassenhaus.ts](sources/factor_zassenhaus.ts) (square-free parts, factorization mod p, Hensel lifting, recombination) runs first for integer coefficients; the older root and quadratic-factor searches in [sources/factorpoly.ts](sources/factorpoly.ts) remain for symbolic coefficients, and what they leave over goes through Kronecker's substitution in [sources/factor_multivariate.ts](sources/factor_multivariate.ts). `roots`, `apart`, `integral` and `invlaplace` all profit, so a change there shows up in their tests. Integers use trial division, then Pollard's rho in Brent's form ([sources/pollard.ts](sources/pollard.ts)).
+`factor` of a polynomial with rational coefficients is complete: [sources/factor_zassenhaus.ts](sources/factor_zassenhaus.ts) (square-free parts, factorization mod p, Hensel lifting, recombination) runs first for integer coefficients; a polynomial in several variables goes through Kronecker's substitution in [sources/factor_multivariate.ts](sources/factor_multivariate.ts) next (equal factors of the image chosen by their number); the older root and quadratic-factor searches in [sources/factorpoly.ts](sources/factorpoly.ts) remain for what Kronecker refuses (image degree above 1000, non-polynomial coefficients). `roots`, `apart`, `integral` and `invlaplace` all profit, so a change there shows up in their tests. Integers use trial division, then Pollard's rho in Brent's form ([sources/pollard.ts](sources/pollard.ts)).
 
 ### Series: convergence and poles
 

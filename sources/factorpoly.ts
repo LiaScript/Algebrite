@@ -128,6 +128,22 @@ function yyfactorpoly(p1: U, p2: U): U {
     return complete.reduce(multiply_noexpand, p7);
   }
 
+  // rational coefficients in several variables: Kronecker's substitution is
+  // complete as well, and the searches below are slow on such coefficients
+  // (seconds for four factors in three variables)
+  const kronecker = factorKronecker(p1, p2);
+  if (kronecker) {
+    // factors without the variable stay together, as content
+    const free = kronecker.filter((f) => !Find(f, p2));
+    return kronecker
+      .filter((f) => Find(f, p2))
+      .reduce(
+        multiply_noexpand,
+        multiply(content || Constants.one, free.reduce(multiply, Constants.one))
+      );
+  }
+  const irreducible = kronecker === null;
+
   // for univariate polynomials we could do factpoly_expo > 1
   let whichRootsAreWeFinding = 'real';
   let remainingPoly: U = null;
@@ -135,7 +151,7 @@ function yyfactorpoly(p1: U, p2: U): U {
   // the searches need the divisors of the first and the last coefficient:
   // beyond 2^31 they stop with "number too big to factor"
   const tooBig = (c: U) => isinteger(c) && !isFinite(nativeInt(c));
-  while (factpoly_expo > 0) {
+  while (!irreducible && factpoly_expo > 0) {
     var foundComplexRoot: boolean, foundRealRoot: boolean;
     if (
       !isZeroAtomOrTensor(polycoeff[0]) &&
@@ -349,7 +365,7 @@ function yyfactorpoly(p1: U, p2: U): U {
   // the complete algorithm gave up on the whole polynomial (too many
   // modular factors): with the small factors gone it may succeed
   const again =
-    factpoly_expo >= 2
+    !irreducible && factpoly_expo >= 2
       ? factorRemainder(p1, p2, coeff(p1, p2)) // p1 may have changed sign
       : undefined;
   if (again && again.length > 2) {
@@ -358,7 +374,7 @@ function yyfactorpoly(p1: U, p2: U): U {
 
   // several variables: the searches above miss x+y+z in x^2+2*x*y+y^2-z^2
   const multivariate =
-    factpoly_expo > 0 ? factorKronecker(p1, p2) : undefined;
+    !irreducible && factpoly_expo > 0 ? factorKronecker(p1, p2) : undefined;
   if (multivariate) {
     return multivariate.reduce(multiply_noexpand, p7);
   }

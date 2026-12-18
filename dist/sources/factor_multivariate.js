@@ -21,12 +21,17 @@ and it is one-to-one on everything whose degrees stay within d1, d2, ..., so
 the image of a factor of P is a product of irreducible factors of the image
 of P. Every such product is mapped back and tried by division.
 
-ponytail: exponential in the number of factors of the image, fine for the
-textbook polynomials this is meant for. Multivariate Hensel lifting (Wang's
-algorithm) is the upgrade path.
+Equal factors of the image (t from every factor without a constant term,
+t-1, t+1, ... from x-y) are chosen by their number, not one by one: the
+search tries prod (m_i + 1) products for factors of multiplicity m_i.
+
+ponytail: exponential in the number of distinct factors of the image, fine
+for the textbook polynomials this is meant for. Multivariate Hensel lifting
+(Wang's algorithm) is the upgrade path, also for images above
+MAX_IMAGE_DEGREE.
 */
-const MAX_IMAGE_DEGREE = 250;
-const MAX_IMAGE_FACTORS = 14;
+const MAX_IMAGE_DEGREE = 1000;
+const MAX_PRODUCTS = 1 << 16;
 const ord = mpoly_1.ORDERS.lex;
 // f/g if g divides f, with integer coefficients
 function mpDivExact(f, g) {
@@ -48,26 +53,9 @@ function mpDivExact(f, g) {
     }
     return q;
 }
-function* subsets(n, k) {
-    const idx = Array.from({ length: k }, (_, i) => i);
-    while (true) {
-        yield idx.slice();
-        let i = k - 1;
-        while (i >= 0 && idx[i] === n - k + i) {
-            i--;
-        }
-        if (i < 0) {
-            return;
-        }
-        idx[i]++;
-        for (let j = i + 1; j < k; j++) {
-            idx[j] = idx[j - 1] + 1;
-        }
-    }
-}
 // Factors of p, a polynomial in X and other symbols with rational
-// coefficients; undefined when p is something else, too big, or does not
-// split.
+// coefficients; undefined when p is something else or too big, null when
+// the complete search found that it does not split.
 function factorKronecker(p, X) {
     const vars = [];
     symbol_1.collectUserSymbols(p, vars);
@@ -111,14 +99,24 @@ function factorKronecker(p, X) {
     if (!factored) {
         return;
     }
-    let rest = [];
-    for (const [g, mult] of factored.factors) {
-        for (let k = 0; k < mult; k++) {
-            rest.push(g);
-        }
-    }
-    if (rest.length > MAX_IMAGE_FACTORS) {
+    // the distinct factors of the image and how many of each are left
+    const left = factored.factors.map(([g, m]) => ({ g, m }));
+    if (left.reduce((n, f) => n * (f.m + 1), 1) > MAX_PRODUCTS) {
         return;
+    }
+    // numbers c_i <= m_i with sum k, one for each distinct factor
+    function* choose(i, k) {
+        if (i === left.length) {
+            if (k === 0) {
+                yield [];
+            }
+            return;
+        }
+        for (let c = Math.min(k, left[i].m); c >= 0; c--) {
+            for (const cs of choose(i + 1, k - c)) {
+                yield [c, ...cs];
+            }
+        }
     }
     const back = (G) => {
         const terms = [];
@@ -136,22 +134,29 @@ function factorKronecker(p, X) {
         return h[0].c.a.isNegative() ? mpoly_1.mpMulTerm(h, defs_1.Constants.negOne, h[0].e.map(() => 0)) : h;
     };
     const found = [];
+    const total = () => left.reduce((n, f) => n + f.m, 0);
     let k = 1;
-    search: while (k < rest.length) {
-        for (const idx of subsets(rest.length, k)) {
-            const h = back(idx.reduce((G, i) => factor_zassenhaus_1.zMul(G, rest[i]), [big_integer_1.default.one]));
+    search: while (k < total()) {
+        for (const cs of choose(0, k)) {
+            let G = [big_integer_1.default.one];
+            cs.forEach((c, i) => {
+                for (let j = 0; j < c; j++) {
+                    G = factor_zassenhaus_1.zMul(G, left[i].g);
+                }
+            });
+            const h = back(G);
             const q = h.length > 1 ? mpDivExact(P, h) : undefined;
             if (q) {
                 found.push(h);
                 P = q;
-                rest = rest.filter((_, i) => idx.indexOf(i) < 0);
+                cs.forEach((c, i) => (left[i].m -= c));
                 continue search;
             }
         }
         k++;
     }
     if (!found.length && !out.length && content.a.equals(1) && content.b.equals(1)) {
-        return;
+        return null;
     }
     if (P.length === 1 && P[0].e.every((x) => x === 0)) {
         // what is left is the sign
@@ -160,6 +165,13 @@ function factorKronecker(p, X) {
     else {
         found.push(P);
     }
+    // leading coefficient in X positive, the sign goes into the content
+    found.forEach((h, i) => {
+        if (h[0].c.a.isNegative()) {
+            found[i] = mpoly_1.mpMulTerm(h, defs_1.Constants.negOne, h[0].e.map(() => 0));
+            content = qdiv_1.qdiv(content, defs_1.Constants.negOne);
+        }
+    });
     return [content, ...out, ...found.map((h) => mpoly_1.fromMPoly(h, vars))];
 }
 exports.factorKronecker = factorKronecker;

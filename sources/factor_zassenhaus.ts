@@ -219,29 +219,34 @@ function fMul(a: FPoly, b: FPoly, p: number): FPoly {
   if (!a.length || !b.length) {
     return [];
   }
+  // p <= 151: sums of p^2 stay exact far beyond any degree, reduce once
   const r: FPoly = new Array(a.length + b.length - 1).fill(0);
   for (let i = 0; i < a.length; i++) {
-    for (let j = 0; j < b.length; j++) {
-      r[i + j] = (r[i + j] + a[i] * b[j]) % p;
+    const ai = a[i];
+    if (ai) {
+      for (let j = 0; j < b.length; j++) {
+        r[i + j] += ai * b[j];
+      }
     }
   }
-  return fTrim(r);
+  return fTrim(r.map((c) => c % p));
 }
 
 function fDivmod(a: FPoly, b: FPoly, p: number): [FPoly, FPoly] {
   const r = a.slice();
   const q: FPoly = new Array(Math.max(0, a.length - b.length + 1)).fill(0);
   const inv = fInv(b[b.length - 1], p);
+  // entries are reduced only when they lead (see fMul)
   for (let k = q.length - 1; k >= 0; k--) {
-    const c = (r[k + b.length - 1] * inv) % p;
+    const c = ((((r[k + b.length - 1] % p) + p) % p) * inv) % p;
     q[k] = c;
     if (c) {
       for (let j = 0; j < b.length; j++) {
-        r[k + j] = (((r[k + j] - c * b[j]) % p) + p) % p;
+        r[k + j] -= c * b[j];
       }
     }
   }
-  return [fTrim(q), fTrim(r)];
+  return [fTrim(q), fTrim(r.map((c) => ((c % p) + p) % p))];
 }
 
 const fMonic = (a: FPoly, p: number): FPoly => {
@@ -288,14 +293,55 @@ function fPowMod(base: FPoly, e: Z, f: FPoly, p: number): FPoly {
 const fDeriv = (a: FPoly, p: number): FPoly =>
   fTrim(a.slice(1).map((c, i) => (c * (i + 1)) % p));
 
+// Frobenius matrix: Q[i] = x^(i*p) mod f, built by n*p shifts of O(n) each;
+// h^p mod f is then sum h_i Q[i], O(n^2) instead of log p products
+function frobenius(f: FPoly, p: number): FPoly[] {
+  const n = f.length - 1;
+  const inv = fInv(f[n], p);
+  const cur: number[] = new Array(n).fill(0);
+  cur[0] = 1;
+  const Q: FPoly[] = [cur.slice()];
+  for (let k = 1; Q.length < n; k++) {
+    if (!(k & 1023)) {
+      check_esc_flag();
+    }
+    // cur = x*cur mod f
+    const c = (cur[n - 1] * inv) % p;
+    for (let i = n - 1; i > 0; i--) {
+      cur[i] = (cur[i - 1] + (p - c) * f[i]) % p;
+    }
+    cur[0] = ((p - c) * f[0]) % p;
+    if (k % p === 0) {
+      Q.push(cur.slice());
+    }
+  }
+  return Q;
+}
+
+const fFrobenius = (h: FPoly, Q: FPoly[], p: number): FPoly => {
+  const r: number[] = new Array(Q.length).fill(0);
+  h.forEach((hi, i) => {
+    if (hi) {
+      const row = Q[i];
+      for (let j = 0; j < row.length; j++) {
+        r[j] += hi * row[j];
+      }
+    }
+  });
+  return fTrim(r.map((c) => c % p));
+};
+
 // distinct degrees: [[product of the irreducible factors of degree d, d], ...]
 function distinctDegree(f: FPoly, p: number): [FPoly, number][] {
   const out: [FPoly, number][] = [];
+  // h stays reduced mod a divisor of the original f, so Q of f keeps working
+  const Q = frobenius(f, p);
   let h: FPoly = [0, 1];
   let d = 0;
   while (f.length - 1 >= 2 * (d + 1)) {
     d++;
-    h = fPowMod(h, bigInt(p), f, p);
+    check_esc_flag();
+    h = fFrobenius(h, Q, p);
     const g = fGcd(fSub(h, [0, 1], p), f, p);
     if (g.length > 1) {
       out.push([g, d]);
@@ -364,7 +410,8 @@ function mDivmod(a: ZPoly, b: ZPoly, m: Z): [ZPoly, ZPoly] {
     q[k] = c;
     if (!c.isZero()) {
       for (let j = 0; j < b.length; j++) {
-        r[k + j] = r[k + j].subtract(c.multiply(b[j])).mod(m);
+        // reduced when it leads or at the end: saves n^2 big divisions
+        r[k + j] = r[k + j].subtract(c.multiply(b[j]));
       }
     }
   }
@@ -463,23 +510,31 @@ function recombine(F: ZPoly, lifted: ZPoly[], m: Z): ZPoly[] | undefined {
       if (++trials > MAX_TRIALS) {
         return undefined;
       }
+      // m only covers factors up to half the degree: test the other side
+      // when this one is bigger
+      const degree = idx.reduce((d, i) => d + zDeg(rest[i]), 0);
+      const flip = 2 * degree > zDeg(F);
+      const sel = flip
+        ? rest.map((_, i) => i).filter((i) => idx.indexOf(i) < 0)
+        : idx;
       // cheap test first: the constant term has to divide F(0)
       const c0 = symmetric(
-        [idx.reduce((c, i) => c.multiply(rest[i][0] || ZERO).mod(m), ONE)],
+        [sel.reduce((c, i) => c.multiply(rest[i][0] || ZERO).mod(m), ONE)],
         m
       );
       if (!c0.length || !F[0].mod(c0[0]).isZero()) {
         continue;
       }
       const G = symmetric(
-        idx.reduce((g: ZPoly, i) => mMod(zMul(g, rest[i]), m), [ONE]),
+        sel.reduce((g: ZPoly, i) => mMod(zMul(g, rest[i]), m), [ONE]),
         m
       );
       const Q = zDivExact(F, G);
       if (Q) {
-        out.push(G);
-        F = Q;
-        rest = rest.filter((_, i) => idx.indexOf(i) < 0);
+        // the factor of idx is irreducible: no smaller subset divided
+        out.push(flip ? Q : G);
+        F = flip ? G : Q;
+        rest = rest.filter((_, i) => sel.indexOf(i) < 0 !== flip);
         continue search;
       }
     }
@@ -533,9 +588,10 @@ function factorSquareFree(f: ZPoly): ZPoly[] | undefined {
     modular.push(...equalDegree(g, d, p, seed));
   }
 
-  // Mignotte: a coefficient of a factor is at most 2^n * |F|
+  // Mignotte: a coefficient of a factor of degree d is at most 2^d * |F|;
+  // recombine only needs the factors up to degree n/2, the rest by division
   const norm = F.reduce((s, c) => s.add(c.abs()), ZERO);
-  const bound = norm.multiply(bigInt(2).pow(n + 1));
+  const bound = norm.multiply(bigInt(2).pow((n >> 1) + 1));
   let steps = 0;
   let m = bigInt(p);
   while (m.compare(bound) <= 0) {

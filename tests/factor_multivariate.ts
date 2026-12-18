@@ -231,4 +231,13 @@ run_test([
   // with the variable named, only that one
   'factor((x+1)*(x+2)*(y+3)*(y+4),x)',
   '(x+1)*(x+2)*(y^2+7*y+12)',
+
+  // the factors as built: the Kronecker image has t^5, (t-1)^2, (t+1)^2,
+  // (t^2+1)^2 among 15 factors, chosen by their number
+  'factor(expand((x+y)*(x-y)*(x+2*y)*(x-2*y+1)*(x*y+1)*(x^2+y)*(y^2+x+1)))',
+  '(1+x-2*y)*(1+x+y^2)*(1+x*y)*(x+y)*(x-y)*(x+2*y)*(y+x^2)',
+
+  // used to take 4 s through the root search before Kronecker
+  'factor(expand((x^2+y*z+1)*(x*y-z^2+3)*(x+y+z-2)*(x^2*z-y+4)))',
+  '(-2+x+y+z)*(1+x^2+y*z)*(3-z^2+x*y)*(4-y+x^2*z)',
 ]);

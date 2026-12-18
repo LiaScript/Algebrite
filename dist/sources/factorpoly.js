@@ -87,6 +87,18 @@ function yyfactorpoly(p1, p2) {
     if (complete) {
         return complete.reduce(multiply_1.multiply_noexpand, p7);
     }
+    // rational coefficients in several variables: Kronecker's substitution is
+    // complete as well, and the searches below are slow on such coefficients
+    // (seconds for four factors in three variables)
+    const kronecker = factor_multivariate_1.factorKronecker(p1, p2);
+    if (kronecker) {
+        // factors without the variable stay together, as content
+        const free = kronecker.filter((f) => !find_1.Find(f, p2));
+        return kronecker
+            .filter((f) => find_1.Find(f, p2))
+            .reduce(multiply_1.multiply_noexpand, multiply_1.multiply(content || defs_1.Constants.one, free.reduce(multiply_1.multiply, defs_1.Constants.one)));
+    }
+    const irreducible = kronecker === null;
     // for univariate polynomials we could do factpoly_expo > 1
     let whichRootsAreWeFinding = 'real';
     let remainingPoly = null;
@@ -94,7 +106,7 @@ function yyfactorpoly(p1, p2) {
     // the searches need the divisors of the first and the last coefficient:
     // beyond 2^31 they stop with "number too big to factor"
     const tooBig = (c) => is_1.isinteger(c) && !isFinite(bignum_1.nativeInt(c));
-    while (factpoly_expo > 0) {
+    while (!irreducible && factpoly_expo > 0) {
         var foundComplexRoot, foundRealRoot;
         if (!is_1.isZeroAtomOrTensor(polycoeff[0]) &&
             (tooBig(polycoeff[0]) || tooBig(polycoeff[factpoly_expo]))) {
@@ -264,14 +276,14 @@ function yyfactorpoly(p1, p2) {
     }
     // the complete algorithm gave up on the whole polynomial (too many
     // modular factors): with the small factors gone it may succeed
-    const again = factpoly_expo >= 2
+    const again = !irreducible && factpoly_expo >= 2
         ? factorRemainder(p1, p2, coeff_1.coeff(p1, p2)) // p1 may have changed sign
         : undefined;
     if (again && again.length > 2) {
         return again.reduce(multiply_1.multiply_noexpand, p7);
     }
     // several variables: the searches above miss x+y+z in x^2+2*x*y+y^2-z^2
-    const multivariate = factpoly_expo > 0 ? factor_multivariate_1.factorKronecker(p1, p2) : undefined;
+    const multivariate = !irreducible && factpoly_expo > 0 ? factor_multivariate_1.factorKronecker(p1, p2) : undefined;
     if (multivariate) {
         return multivariate.reduce(multiply_1.multiply_noexpand, p7);
     }

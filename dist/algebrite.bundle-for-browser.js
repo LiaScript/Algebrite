@@ -3978,26 +3978,29 @@
         }
         const r = new Array(a.length + b.length - 1).fill(0);
         for (let i = 0; i < a.length; i++) {
-          for (let j = 0; j < b.length; j++) {
-            r[i + j] = (r[i + j] + a[i] * b[j]) % p;
+          const ai = a[i];
+          if (ai) {
+            for (let j = 0; j < b.length; j++) {
+              r[i + j] += ai * b[j];
+            }
           }
         }
-        return fTrim(r);
+        return fTrim(r.map((c) => c % p));
       }
       function fDivmod(a, b, p) {
         const r = a.slice();
         const q = new Array(Math.max(0, a.length - b.length + 1)).fill(0);
         const inv = fInv(b[b.length - 1], p);
         for (let k = q.length - 1; k >= 0; k--) {
-          const c = r[k + b.length - 1] * inv % p;
+          const c = (r[k + b.length - 1] % p + p) % p * inv % p;
           q[k] = c;
           if (c) {
             for (let j = 0; j < b.length; j++) {
-              r[k + j] = ((r[k + j] - c * b[j]) % p + p) % p;
+              r[k + j] -= c * b[j];
             }
           }
         }
-        return [fTrim(q), fTrim(r)];
+        return [fTrim(q), fTrim(r.map((c) => (c % p + p) % p))];
       }
       var fMonic = (a, p) => {
         const inv = a.length ? fInv(a[a.length - 1], p) : 1;
@@ -4036,13 +4039,48 @@
         return result;
       }
       var fDeriv = (a, p) => fTrim(a.slice(1).map((c, i) => c * (i + 1) % p));
+      function frobenius(f, p) {
+        const n = f.length - 1;
+        const inv = fInv(f[n], p);
+        const cur = new Array(n).fill(0);
+        cur[0] = 1;
+        const Q = [cur.slice()];
+        for (let k = 1; Q.length < n; k++) {
+          if (!(k & 1023)) {
+            run_1.check_esc_flag();
+          }
+          const c = cur[n - 1] * inv % p;
+          for (let i = n - 1; i > 0; i--) {
+            cur[i] = (cur[i - 1] + (p - c) * f[i]) % p;
+          }
+          cur[0] = (p - c) * f[0] % p;
+          if (k % p === 0) {
+            Q.push(cur.slice());
+          }
+        }
+        return Q;
+      }
+      var fFrobenius = (h, Q, p) => {
+        const r = new Array(Q.length).fill(0);
+        h.forEach((hi, i) => {
+          if (hi) {
+            const row = Q[i];
+            for (let j = 0; j < row.length; j++) {
+              r[j] += hi * row[j];
+            }
+          }
+        });
+        return fTrim(r.map((c) => c % p));
+      };
       function distinctDegree(f, p) {
         const out = [];
+        const Q = frobenius(f, p);
         let h = [0, 1];
         let d = 0;
         while (f.length - 1 >= 2 * (d + 1)) {
           d++;
-          h = fPowMod(h, big_integer_1.default(p), f, p);
+          run_1.check_esc_flag();
+          h = fFrobenius(h, Q, p);
           const g = fGcd(fSub(h, [0, 1], p), f, p);
           if (g.length > 1) {
             out.push([g, d]);
@@ -4099,7 +4137,7 @@
           q[k] = c;
           if (!c.isZero()) {
             for (let j = 0; j < b.length; j++) {
-              r[k + j] = r[k + j].subtract(c.multiply(b[j])).mod(m);
+              r[k + j] = r[k + j].subtract(c.multiply(b[j]));
             }
           }
         }
@@ -4174,16 +4212,19 @@
               if (++trials > MAX_TRIALS) {
                 return void 0;
               }
-              const c0 = symmetric([idx.reduce((c, i) => c.multiply(rest[i][0] || ZERO).mod(m), ONE)], m);
+              const degree = idx.reduce((d, i) => d + zDeg(rest[i]), 0);
+              const flip = 2 * degree > zDeg(F);
+              const sel = flip ? rest.map((_, i) => i).filter((i) => idx.indexOf(i) < 0) : idx;
+              const c0 = symmetric([sel.reduce((c, i) => c.multiply(rest[i][0] || ZERO).mod(m), ONE)], m);
               if (!c0.length || !F[0].mod(c0[0]).isZero()) {
                 continue;
               }
-              const G = symmetric(idx.reduce((g, i) => mMod(zMul(g, rest[i]), m), [ONE]), m);
+              const G = symmetric(sel.reduce((g, i) => mMod(zMul(g, rest[i]), m), [ONE]), m);
               const Q = zDivExact(F, G);
               if (Q) {
-                out.push(G);
-                F = Q;
-                rest = rest.filter((_, i) => idx.indexOf(i) < 0);
+                out.push(flip ? Q : G);
+                F = flip ? G : Q;
+                rest = rest.filter((_, i) => sel.indexOf(i) < 0 !== flip);
                 continue search;
               }
             }
@@ -4231,7 +4272,7 @@
           modular.push(...equalDegree(g, d, p, seed));
         }
         const norm = F.reduce((s, c) => s.add(c.abs()), ZERO);
-        const bound = norm.multiply(big_integer_1.default(2).pow(n + 1));
+        const bound = norm.multiply(big_integer_1.default(2).pow((n >> 1) + 1));
         let steps = 0;
         let m = big_integer_1.default(p);
         while (m.compare(bound) <= 0) {
@@ -4565,8 +4606,8 @@
       var power_1 = require_power();
       var bignum_1 = require_bignum();
       var qdiv_1 = require_qdiv();
-      var MAX_IMAGE_DEGREE = 250;
-      var MAX_IMAGE_FACTORS = 14;
+      var MAX_IMAGE_DEGREE = 1e3;
+      var MAX_PRODUCTS = 1 << 16;
       var ord = mpoly_1.ORDERS.lex;
       function mpDivExact(f, g) {
         const q = [];
@@ -4586,23 +4627,6 @@
           p = mpoly_1.mpSub(p, mpoly_1.mpMulTerm(g, c, e), ord);
         }
         return q;
-      }
-      function* subsets(n, k) {
-        const idx = Array.from({ length: k }, (_, i) => i);
-        while (true) {
-          yield idx.slice();
-          let i = k - 1;
-          while (i >= 0 && idx[i] === n - k + i) {
-            i--;
-          }
-          if (i < 0) {
-            return;
-          }
-          idx[i]++;
-          for (let j = i + 1; j < k; j++) {
-            idx[j] = idx[j - 1] + 1;
-          }
-        }
       }
       function factorKronecker(p, X) {
         const vars = [];
@@ -4644,14 +4668,22 @@
         if (!factored) {
           return;
         }
-        let rest = [];
-        for (const [g, mult] of factored.factors) {
-          for (let k2 = 0; k2 < mult; k2++) {
-            rest.push(g);
-          }
-        }
-        if (rest.length > MAX_IMAGE_FACTORS) {
+        const left = factored.factors.map(([g, m]) => ({ g, m }));
+        if (left.reduce((n, f) => n * (f.m + 1), 1) > MAX_PRODUCTS) {
           return;
+        }
+        function* choose(i, k2) {
+          if (i === left.length) {
+            if (k2 === 0) {
+              yield [];
+            }
+            return;
+          }
+          for (let c = Math.min(k2, left[i].m); c >= 0; c--) {
+            for (const cs of choose(i + 1, k2 - c)) {
+              yield [c, ...cs];
+            }
+          }
         }
         const back = (G) => {
           const terms = [];
@@ -4669,29 +4701,42 @@
           return h[0].c.a.isNegative() ? mpoly_1.mpMulTerm(h, defs_1.Constants.negOne, h[0].e.map(() => 0)) : h;
         };
         const found = [];
+        const total = () => left.reduce((n, f) => n + f.m, 0);
         let k = 1;
         search:
-          while (k < rest.length) {
-            for (const idx of subsets(rest.length, k)) {
-              const h = back(idx.reduce((G, i) => factor_zassenhaus_1.zMul(G, rest[i]), [big_integer_1.default.one]));
+          while (k < total()) {
+            for (const cs of choose(0, k)) {
+              let G = [big_integer_1.default.one];
+              cs.forEach((c, i) => {
+                for (let j = 0; j < c; j++) {
+                  G = factor_zassenhaus_1.zMul(G, left[i].g);
+                }
+              });
+              const h = back(G);
               const q = h.length > 1 ? mpDivExact(P, h) : void 0;
               if (q) {
                 found.push(h);
                 P = q;
-                rest = rest.filter((_, i) => idx.indexOf(i) < 0);
+                cs.forEach((c, i) => left[i].m -= c);
                 continue search;
               }
             }
             k++;
           }
         if (!found.length && !out.length && content.a.equals(1) && content.b.equals(1)) {
-          return;
+          return null;
         }
         if (P.length === 1 && P[0].e.every((x) => x === 0)) {
           content = qdiv_1.qdiv(content, qdiv_1.qdiv(defs_1.Constants.one, P[0].c));
         } else {
           found.push(P);
         }
+        found.forEach((h, i) => {
+          if (h[0].c.a.isNegative()) {
+            found[i] = mpoly_1.mpMulTerm(h, defs_1.Constants.negOne, h[0].e.map(() => 0));
+            content = qdiv_1.qdiv(content, defs_1.Constants.negOne);
+          }
+        });
         return [content, ...out, ...found.map((h) => mpoly_1.fromMPoly(h, vars))];
       }
       exports.factorKronecker = factorKronecker;
@@ -13383,11 +13428,17 @@
         if (complete) {
           return complete.reduce(multiply_1.multiply_noexpand, p7);
         }
+        const kronecker = factor_multivariate_1.factorKronecker(p1, p2);
+        if (kronecker) {
+          const free = kronecker.filter((f) => !find_1.Find(f, p2));
+          return kronecker.filter((f) => find_1.Find(f, p2)).reduce(multiply_1.multiply_noexpand, multiply_1.multiply(content || defs_1.Constants.one, free.reduce(multiply_1.multiply, defs_1.Constants.one)));
+        }
+        const irreducible = kronecker === null;
         let whichRootsAreWeFinding = "real";
         let remainingPoly = null;
         let quadratic;
         const tooBig = (c) => is_1.isinteger(c) && !isFinite(bignum_1.nativeInt(c));
-        while (factpoly_expo > 0) {
+        while (!irreducible && factpoly_expo > 0) {
           var foundComplexRoot, foundRealRoot;
           if (!is_1.isZeroAtomOrTensor(polycoeff[0]) && (tooBig(polycoeff[0]) || tooBig(polycoeff[factpoly_expo]))) {
             break;
@@ -13472,11 +13523,11 @@ FACTOR=${p8}`);
           p1 = multiply_1.negate(p1);
           p7 = multiply_1.negate_noexpand(p7);
         }
-        const again = factpoly_expo >= 2 ? factorRemainder(p1, p2, coeff_1.coeff(p1, p2)) : void 0;
+        const again = !irreducible && factpoly_expo >= 2 ? factorRemainder(p1, p2, coeff_1.coeff(p1, p2)) : void 0;
         if (again && again.length > 2) {
           return again.reduce(multiply_1.multiply_noexpand, p7);
         }
-        const multivariate = factpoly_expo > 0 ? factor_multivariate_1.factorKronecker(p1, p2) : void 0;
+        const multivariate = !irreducible && factpoly_expo > 0 ? factor_multivariate_1.factorKronecker(p1, p2) : void 0;
         if (multivariate) {
           return multivariate.reduce(multiply_1.multiply_noexpand, p7);
         }
