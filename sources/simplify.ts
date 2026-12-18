@@ -97,6 +97,7 @@ import { trigexpand } from './trigexpand';
 import { transpose } from './transpose';
 import { denominator } from "./denominator";
 import { areunivarpolysfactoredorexpandedform, gcd } from "./gcd";
+import { cancelMultivariate } from './gcd_multivariate';
 import { factor } from "./factor";
 import { numerator } from "./numerator";
 
@@ -499,7 +500,9 @@ function simplify_rational_expressions(p1: U): U {
     return p1;
   }
   if (!(polyVar = areunivarpolysfactoredorexpandedform(num, denom))) {
-    return p1;
+    // several variables: (a^2-b^2)/(a-b)
+    p2 = cancelMultivariate(num, denom);
+    return p2 && count(p2) < count(p1) ? p2 : p1;
   }
 
   theGCD = factor(gcd(num, denom), polyVar);

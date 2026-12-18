@@ -12900,6 +12900,310 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/gcd_multivariate.js
+  var require_gcd_multivariate = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/gcd_multivariate.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.cancelMultivariate = exports.gcdMultivariate = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var bignum_1 = require_bignum();
+      var mpoly_1 = require_mpoly();
+      var multiply_1 = require_multiply();
+      var qdiv_1 = require_qdiv();
+      var qmul_1 = require_qmul();
+      var ord = mpoly_1.ORDERS.lex;
+      var WORK_LIMIT = 5e4;
+      var MAX_EXPANDED = 10;
+      var POINTS = [
+        [3, 7, 11, 13, 17, 19, 23],
+        [-5, 2, 29, -3, 31, 37, 41]
+      ];
+      var work = 0;
+      function spend(n) {
+        work -= n;
+        if (work < 0) {
+          throw new Error("gcd: too big");
+        }
+      }
+      var degree = (p, k) => p.length ? p[0].e[k] : -1;
+      function mpMul(p, q) {
+        spend(p.length * q.length);
+        return mpoly_1.mpNormalize(q.reduce((acc, t) => acc.concat(mpoly_1.mpMulTerm(p, t.c, t.e)), []), ord);
+      }
+      function mpDivExact(f, g) {
+        const q = [];
+        let p = f;
+        while (p.length) {
+          run_1.check_esc_flag();
+          spend(g.length);
+          const t = p[0];
+          if (!mpoly_1.divides(g[0].e, t.e)) {
+            throw new Error("gcd: inexact division");
+          }
+          const c = qdiv_1.qdiv(t.c, g[0].c);
+          const e = t.e.map((x, i) => x - g[0].e[i]);
+          q.push({ e, c });
+          p = mpoly_1.mpSub(p, mpoly_1.mpMulTerm(g, c, e), ord);
+        }
+        return q;
+      }
+      function coefficients(p, k) {
+        const out = [];
+        let d = -1;
+        for (const t of p) {
+          if (t.e[k] !== d) {
+            d = t.e[k];
+            out.push([]);
+          }
+          out[out.length - 1].push({ e: t.e.map((x, i) => i === k ? 0 : x), c: t.c });
+        }
+        return out;
+      }
+      var isConstant = (p) => p.length === 1 && p[0].e.every((x) => x === 0);
+      function content(p, k) {
+        const cs = coefficients(p, k);
+        let g = cs[0];
+        for (const c of cs.slice(1)) {
+          if (isConstant(g)) {
+            break;
+          }
+          g = mpGcd(g, c, k + 1);
+        }
+        return g;
+      }
+      var primitivePart = (p, k) => mpoly_1.mpPrimitive(mpDivExact(p, content(p, k)));
+      function pseudoRemainder(a, b, k) {
+        const lb = coefficients(b, k)[0];
+        while (degree(a, k) >= degree(b, k)) {
+          run_1.check_esc_flag();
+          const shift = a[0].e.map((_, i) => i === k ? degree(a, k) - degree(b, k) : 0);
+          const la = coefficients(a, k)[0];
+          a = mpoly_1.mpSub(mpMul(a, lb), mpoly_1.mpMulTerm(mpMul(b, la), defs_1.Constants.one, shift), ord);
+          a = a.length ? mpoly_1.mpPrimitive(a) : a;
+        }
+        return a;
+      }
+      function image(p, k, point) {
+        const at = (t) => ({
+          e: t.e.map((x, i) => i === k ? x : 0),
+          c: t.e.reduce((c, x, i) => i > k ? qmul_1.qmul(c, new defs_1.Num(big_integer_1.default(point[i % point.length]).pow(x))) : c, t.c)
+        });
+        const q = mpoly_1.mpNormalize(p.map(at), ord);
+        return degree(q, k) === degree(p, k) ? q : void 0;
+      }
+      function coprimeImages(a, b, k) {
+        if (![...a, ...b].some((t) => t.e.some((x, i) => i > k && x > 0))) {
+          return false;
+        }
+        return POINTS.some((point) => {
+          const [ia, ib] = [image(a, k, point), image(b, k, point)];
+          return ia && ib && degree(mpGcd(ia, ib, k), k) === 0;
+        });
+      }
+      function mpGcd(f, g, k) {
+        if (!f.length || !g.length) {
+          return f.length ? f : g;
+        }
+        if (k === f[0].e.length || isConstant(f) || isConstant(g)) {
+          return [{ e: f[0].e.map(() => 0), c: defs_1.Constants.one }];
+        }
+        const c = mpGcd(content(f, k), content(g, k), k + 1);
+        let a = primitivePart(f, k);
+        let b = primitivePart(g, k);
+        if (degree(a, k) < degree(b, k)) {
+          [a, b] = [b, a];
+        }
+        if (coprimeImages(a, b, k)) {
+          return c;
+        }
+        while (b.length && degree(b, k) > 0) {
+          const r = pseudoRemainder(a, b, k);
+          a = b;
+          b = r.length ? primitivePart(r, k) : r;
+        }
+        return b.length ? c : mpMul(c, a);
+      }
+      function heuGcd(f, g, n) {
+        if (!f.length || !g.length) {
+          return f.length ? f : g;
+        }
+        const zeros = f[0].e.map(() => 0);
+        const c = igcd(intContent(f), intContent(g));
+        if (n === 0) {
+          return [{ e: zeros, c: new defs_1.Num(c) }];
+        }
+        [f, g] = [f, g].map((p) => p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(c)) })));
+        const norm = (p) => p.reduce((m, t) => big_integer_1.default.max(m, t.c.a.abs()), big_integer_1.default.zero);
+        const [fn, gn] = [norm(f), norm(g)];
+        const B = big_integer_1.default.min(fn, gn).multiply(2).add(29);
+        let xi = big_integer_1.default.max(big_integer_1.default.min(B, isqrt(B).multiply(99)), big_integer_1.default.min(fn.divide(f[0].c.a.abs()), gn.divide(g[0].c.a.abs())).multiply(2).add(2));
+        const k = n - 1;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          run_1.check_esc_flag();
+          const [ff, gg] = [evalAt(f, k, xi), evalAt(g, k, xi)];
+          const h = ff.length && gg.length ? heuGcd(ff, gg, k) : void 0;
+          if (h) {
+            const H = intPrimitive(interpolate(h, k, xi));
+            if (H.every((t) => t.e.every((x) => x === 0))) {
+              return [{ e: zeros, c: new defs_1.Num(c) }];
+            }
+            if (divides0(H, f) && divides0(H, g)) {
+              return H.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.multiply(c)) }));
+            }
+          }
+          xi = xi.multiply(isqrt(isqrt(xi))).multiply(73794).divide(27011);
+        }
+        return void 0;
+      }
+      function igcd(a, b) {
+        a = a.abs();
+        b = b.abs();
+        while (!b.isZero()) {
+          [a, b] = [b, a.mod(b)];
+        }
+        return a;
+      }
+      var intContent = (p) => p.reduce((g, t) => g.isUnit() ? g : igcd(g, t.c.a), big_integer_1.default.zero);
+      function intPrimitive(p) {
+        const c = intContent(p);
+        const s = p[0].c.a.isNegative() ? c.negate() : c;
+        return p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(s)) }));
+      }
+      function isqrt(n) {
+        if (n.lesser(2)) {
+          return n;
+        }
+        let x = n;
+        let y = x.add(1).divide(2);
+        while (y.lesser(x)) {
+          x = y;
+          y = x.add(n.divide(x)).divide(2);
+        }
+        return x;
+      }
+      function intNormalize(p) {
+        const out = [];
+        for (const t of [...p].sort((s, t2) => ord(t2.e, s.e))) {
+          const last = out[out.length - 1];
+          if (last && ord(last.e, t.e) === 0) {
+            out[out.length - 1] = { e: last.e, c: new defs_1.Num(last.c.a.add(t.c.a)) };
+          } else {
+            out.push(t);
+          }
+        }
+        return out.filter((t) => !t.c.a.isZero());
+      }
+      var evalAt = (p, k, xi) => intNormalize(p.map((t) => ({ e: t.e.map((x, i) => i === k ? 0 : x), c: new defs_1.Num(t.c.a.multiply(xi.pow(t.e[k]))) })));
+      function interpolate(h, k, xi) {
+        const out = [];
+        const half = xi.divide(2);
+        for (let i = 0; h.length; i++) {
+          run_1.check_esc_flag();
+          const next = [];
+          for (const t of h) {
+            let r = t.c.a.mod(xi);
+            if (r.isNegative()) {
+              r = r.add(xi);
+            }
+            if (r.greater(half)) {
+              r = r.subtract(xi);
+            }
+            if (!r.isZero()) {
+              out.push({ e: t.e.map((x, j) => j === k ? i : x), c: new defs_1.Num(r) });
+            }
+            const q = t.c.a.subtract(r).divide(xi);
+            if (!q.isZero()) {
+              next.push({ e: t.e, c: new defs_1.Num(q) });
+            }
+          }
+          h = next;
+        }
+        return intNormalize(out);
+      }
+      function divides0(d, p) {
+        if (d[0].e.some((x, i) => x > Math.max(...p.map((t) => t.e[i])))) {
+          return false;
+        }
+        try {
+          mpDivExact(p, d);
+          return true;
+        } catch (error) {
+          run_1.check_esc_flag();
+          return false;
+        }
+      }
+      function sortKey(v) {
+        const i = ["x", "y", "z", "t", "s"].indexOf(v.toString());
+        return i < 0 ? "1" + v : "0" + i;
+      }
+      function gcdMultivariate(p1, p2) {
+        const monomial = (p) => (defs_1.ismultiply(p) ? p.tail() : [p]).every((f) => !defs_1.iscons(f) || defs_1.ispower(f) && !defs_1.iscons(defs_1.cadr(f)));
+        if (!defs_1.isadd(p1) && !defs_1.isadd(p2) || ![p1, p2].every((p) => defs_1.isadd(p) || monomial(p))) {
+          return;
+        }
+        const vars = [];
+        symbol_1.collectUserSymbols(p1, vars);
+        symbol_1.collectUserSymbols(p2, vars);
+        if (vars.length < 2) {
+          return;
+        }
+        vars.sort((a, b) => sortKey(a) < sortKey(b) ? -1 : 1);
+        let P;
+        let G;
+        try {
+          P = [p1, p2].map((p) => mpoly_1.toMPoly(p, vars, ord));
+          G = primitiveGcd(P[0], P[1], vars.length);
+        } catch (error) {
+          run_1.check_esc_flag();
+          return;
+        }
+        const numeric = P.map((p) => p.map((t) => t.c).reduce(bignum_1.gcd_numbers));
+        return multiply_1.multiply(bignum_1.gcd_numbers(numeric[0], numeric[1]), mpoly_1.fromMPoly(G, vars));
+      }
+      exports.gcdMultivariate = gcdMultivariate;
+      function primitiveGcd(p, q, n) {
+        const [F0, F1] = [p, q].map(mpoly_1.mpPrimitive);
+        work = Infinity;
+        const H = heuGcd(F0, F1, n);
+        work = WORK_LIMIT;
+        const G = mpoly_1.mpPrimitive(H !== null && H !== void 0 ? H : mpGcd(F0, F1, 0));
+        return G[0].c.a.isNegative() ? mpoly_1.mpMulTerm(G, defs_1.Constants.negOne, G[0].e.map(() => 0)) : G;
+      }
+      function cancelMultivariate(num, denom) {
+        const hugePower = (p) => defs_1.iscons(p) && (defs_1.ispower(p) && defs_1.isadd(defs_1.cadr(p)) && !(bignum_1.nativeInt(defs_1.caddr(p)) <= MAX_EXPANDED) || p.tail().some(hugePower));
+        if (hugePower(num) || hugePower(denom)) {
+          return;
+        }
+        const vars = [];
+        symbol_1.collectUserSymbols(num, vars);
+        symbol_1.collectUserSymbols(denom, vars);
+        vars.sort((a, b) => sortKey(a) < sortKey(b) ? -1 : 1);
+        vars.push(symbol_1.symbol(defs_1.PI));
+        try {
+          const P = [num, denom].map((p) => mpoly_1.toMPoly(p, vars, ord));
+          const G = primitiveGcd(P[0], P[1], vars.length);
+          if (G[0].e.every((x) => x === 0)) {
+            return;
+          }
+          work = Infinity;
+          const [n, d] = P.map((p) => mpoly_1.fromMPoly(mpDivExact(p, G), vars));
+          return defs_1.isrational(d) ? multiply_1.divide(n, d) : defs_1.noexpand(multiply_1.divide, n, d);
+        } catch (error) {
+          run_1.check_esc_flag();
+          return;
+        }
+      }
+      exports.cancelMultivariate = cancelMultivariate;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/simplify.js
   var require_simplify = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/simplify.js"(exports) {
@@ -12941,6 +13245,7 @@
       var transpose_1 = require_transpose();
       var denominator_1 = require_denominator();
       var gcd_1 = require_gcd();
+      var gcd_multivariate_1 = require_gcd_multivariate();
       var factor_1 = require_factor();
       var numerator_1 = require_numerator();
       function Eval_simplify(p1) {
@@ -13221,7 +13526,8 @@
           return p1;
         }
         if (!(polyVar = gcd_1.areunivarpolysfactoredorexpandedform(num, denom))) {
-          return p1;
+          p2 = gcd_multivariate_1.cancelMultivariate(num, denom);
+          return p2 && count_1.count(p2) < count_1.count(p1) ? p2 : p1;
         }
         theGCD = factor_1.factor(gcd_1.gcd(num, denom), polyVar);
         if (is_1.isone(theGCD)) {
@@ -14169,283 +14475,6 @@ FACTOR=${p8}`);
         }
         return num.equals(1) && den.equals(1) ? void 0 : new defs_1.Num(num, den);
       }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/gcd_multivariate.js
-  var require_gcd_multivariate = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/gcd_multivariate.js"(exports) {
-      "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.gcdMultivariate = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var bignum_1 = require_bignum();
-      var mpoly_1 = require_mpoly();
-      var multiply_1 = require_multiply();
-      var qdiv_1 = require_qdiv();
-      var qmul_1 = require_qmul();
-      var ord = mpoly_1.ORDERS.lex;
-      var WORK_LIMIT = 5e4;
-      var POINTS = [
-        [3, 7, 11, 13, 17, 19, 23],
-        [-5, 2, 29, -3, 31, 37, 41]
-      ];
-      var work = 0;
-      function spend(n) {
-        work -= n;
-        if (work < 0) {
-          throw new Error("gcd: too big");
-        }
-      }
-      var degree = (p, k) => p.length ? p[0].e[k] : -1;
-      function mpMul(p, q) {
-        spend(p.length * q.length);
-        return mpoly_1.mpNormalize(q.reduce((acc, t) => acc.concat(mpoly_1.mpMulTerm(p, t.c, t.e)), []), ord);
-      }
-      function mpDivExact(f, g) {
-        const q = [];
-        let p = f;
-        while (p.length) {
-          run_1.check_esc_flag();
-          spend(g.length);
-          const t = p[0];
-          if (!mpoly_1.divides(g[0].e, t.e)) {
-            throw new Error("gcd: inexact division");
-          }
-          const c = qdiv_1.qdiv(t.c, g[0].c);
-          const e = t.e.map((x, i) => x - g[0].e[i]);
-          q.push({ e, c });
-          p = mpoly_1.mpSub(p, mpoly_1.mpMulTerm(g, c, e), ord);
-        }
-        return q;
-      }
-      function coefficients(p, k) {
-        const out = [];
-        let d = -1;
-        for (const t of p) {
-          if (t.e[k] !== d) {
-            d = t.e[k];
-            out.push([]);
-          }
-          out[out.length - 1].push({ e: t.e.map((x, i) => i === k ? 0 : x), c: t.c });
-        }
-        return out;
-      }
-      var isConstant = (p) => p.length === 1 && p[0].e.every((x) => x === 0);
-      function content(p, k) {
-        const cs = coefficients(p, k);
-        let g = cs[0];
-        for (const c of cs.slice(1)) {
-          if (isConstant(g)) {
-            break;
-          }
-          g = mpGcd(g, c, k + 1);
-        }
-        return g;
-      }
-      var primitivePart = (p, k) => mpoly_1.mpPrimitive(mpDivExact(p, content(p, k)));
-      function pseudoRemainder(a, b, k) {
-        const lb = coefficients(b, k)[0];
-        while (degree(a, k) >= degree(b, k)) {
-          run_1.check_esc_flag();
-          const shift = a[0].e.map((_, i) => i === k ? degree(a, k) - degree(b, k) : 0);
-          const la = coefficients(a, k)[0];
-          a = mpoly_1.mpSub(mpMul(a, lb), mpoly_1.mpMulTerm(mpMul(b, la), defs_1.Constants.one, shift), ord);
-          a = a.length ? mpoly_1.mpPrimitive(a) : a;
-        }
-        return a;
-      }
-      function image(p, k, point) {
-        const at = (t) => ({
-          e: t.e.map((x, i) => i === k ? x : 0),
-          c: t.e.reduce((c, x, i) => i > k ? qmul_1.qmul(c, new defs_1.Num(big_integer_1.default(point[i % point.length]).pow(x))) : c, t.c)
-        });
-        const q = mpoly_1.mpNormalize(p.map(at), ord);
-        return degree(q, k) === degree(p, k) ? q : void 0;
-      }
-      function coprimeImages(a, b, k) {
-        if (![...a, ...b].some((t) => t.e.some((x, i) => i > k && x > 0))) {
-          return false;
-        }
-        return POINTS.some((point) => {
-          const [ia, ib] = [image(a, k, point), image(b, k, point)];
-          return ia && ib && degree(mpGcd(ia, ib, k), k) === 0;
-        });
-      }
-      function mpGcd(f, g, k) {
-        if (!f.length || !g.length) {
-          return f.length ? f : g;
-        }
-        if (k === f[0].e.length || isConstant(f) || isConstant(g)) {
-          return [{ e: f[0].e.map(() => 0), c: defs_1.Constants.one }];
-        }
-        const c = mpGcd(content(f, k), content(g, k), k + 1);
-        let a = primitivePart(f, k);
-        let b = primitivePart(g, k);
-        if (degree(a, k) < degree(b, k)) {
-          [a, b] = [b, a];
-        }
-        if (coprimeImages(a, b, k)) {
-          return c;
-        }
-        while (b.length && degree(b, k) > 0) {
-          const r = pseudoRemainder(a, b, k);
-          a = b;
-          b = r.length ? primitivePart(r, k) : r;
-        }
-        return b.length ? c : mpMul(c, a);
-      }
-      function heuGcd(f, g, n) {
-        if (!f.length || !g.length) {
-          return f.length ? f : g;
-        }
-        const zeros = f[0].e.map(() => 0);
-        const c = igcd(intContent(f), intContent(g));
-        if (n === 0) {
-          return [{ e: zeros, c: new defs_1.Num(c) }];
-        }
-        [f, g] = [f, g].map((p) => p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(c)) })));
-        const norm = (p) => p.reduce((m, t) => big_integer_1.default.max(m, t.c.a.abs()), big_integer_1.default.zero);
-        const [fn, gn] = [norm(f), norm(g)];
-        const B = big_integer_1.default.min(fn, gn).multiply(2).add(29);
-        let xi = big_integer_1.default.max(big_integer_1.default.min(B, isqrt(B).multiply(99)), big_integer_1.default.min(fn.divide(f[0].c.a.abs()), gn.divide(g[0].c.a.abs())).multiply(2).add(2));
-        const k = n - 1;
-        for (let attempt = 0; attempt < 6; attempt++) {
-          run_1.check_esc_flag();
-          const [ff, gg] = [evalAt(f, k, xi), evalAt(g, k, xi)];
-          const h = ff.length && gg.length ? heuGcd(ff, gg, k) : void 0;
-          if (h) {
-            const H = intPrimitive(interpolate(h, k, xi));
-            if (H.every((t) => t.e.every((x) => x === 0))) {
-              return [{ e: zeros, c: new defs_1.Num(c) }];
-            }
-            if (divides0(H, f) && divides0(H, g)) {
-              return H.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.multiply(c)) }));
-            }
-          }
-          xi = xi.multiply(isqrt(isqrt(xi))).multiply(73794).divide(27011);
-        }
-        return void 0;
-      }
-      function igcd(a, b) {
-        a = a.abs();
-        b = b.abs();
-        while (!b.isZero()) {
-          [a, b] = [b, a.mod(b)];
-        }
-        return a;
-      }
-      var intContent = (p) => p.reduce((g, t) => g.isUnit() ? g : igcd(g, t.c.a), big_integer_1.default.zero);
-      function intPrimitive(p) {
-        const c = intContent(p);
-        const s = p[0].c.a.isNegative() ? c.negate() : c;
-        return p.map((t) => ({ e: t.e, c: new defs_1.Num(t.c.a.divide(s)) }));
-      }
-      function isqrt(n) {
-        if (n.lesser(2)) {
-          return n;
-        }
-        let x = n;
-        let y = x.add(1).divide(2);
-        while (y.lesser(x)) {
-          x = y;
-          y = x.add(n.divide(x)).divide(2);
-        }
-        return x;
-      }
-      function intNormalize(p) {
-        const out = [];
-        for (const t of [...p].sort((s, t2) => ord(t2.e, s.e))) {
-          const last = out[out.length - 1];
-          if (last && ord(last.e, t.e) === 0) {
-            out[out.length - 1] = { e: last.e, c: new defs_1.Num(last.c.a.add(t.c.a)) };
-          } else {
-            out.push(t);
-          }
-        }
-        return out.filter((t) => !t.c.a.isZero());
-      }
-      var evalAt = (p, k, xi) => intNormalize(p.map((t) => ({ e: t.e.map((x, i) => i === k ? 0 : x), c: new defs_1.Num(t.c.a.multiply(xi.pow(t.e[k]))) })));
-      function interpolate(h, k, xi) {
-        const out = [];
-        const half = xi.divide(2);
-        for (let i = 0; h.length; i++) {
-          run_1.check_esc_flag();
-          const next = [];
-          for (const t of h) {
-            let r = t.c.a.mod(xi);
-            if (r.isNegative()) {
-              r = r.add(xi);
-            }
-            if (r.greater(half)) {
-              r = r.subtract(xi);
-            }
-            if (!r.isZero()) {
-              out.push({ e: t.e.map((x, j) => j === k ? i : x), c: new defs_1.Num(r) });
-            }
-            const q = t.c.a.subtract(r).divide(xi);
-            if (!q.isZero()) {
-              next.push({ e: t.e, c: new defs_1.Num(q) });
-            }
-          }
-          h = next;
-        }
-        return intNormalize(out);
-      }
-      function divides0(d, p) {
-        if (d[0].e.some((x, i) => x > Math.max(...p.map((t) => t.e[i])))) {
-          return false;
-        }
-        try {
-          mpDivExact(p, d);
-          return true;
-        } catch (error) {
-          run_1.check_esc_flag();
-          return false;
-        }
-      }
-      function sortKey(v) {
-        const i = ["x", "y", "z", "t", "s"].indexOf(v.toString());
-        return i < 0 ? "1" + v : "0" + i;
-      }
-      function gcdMultivariate(p1, p2) {
-        const monomial = (p) => (defs_1.ismultiply(p) ? p.tail() : [p]).every((f) => !defs_1.iscons(f) || defs_1.ispower(f) && !defs_1.iscons(defs_1.cadr(f)));
-        if (!defs_1.isadd(p1) && !defs_1.isadd(p2) || ![p1, p2].every((p) => defs_1.isadd(p) || monomial(p))) {
-          return;
-        }
-        const vars = [];
-        symbol_1.collectUserSymbols(p1, vars);
-        symbol_1.collectUserSymbols(p2, vars);
-        if (vars.length < 2) {
-          return;
-        }
-        vars.sort((a, b) => sortKey(a) < sortKey(b) ? -1 : 1);
-        let P;
-        let G;
-        try {
-          P = [p1, p2].map((p) => mpoly_1.toMPoly(p, vars, ord));
-          const [F0, F1] = P.map(mpoly_1.mpPrimitive);
-          work = Infinity;
-          const H = heuGcd(F0, F1, vars.length);
-          work = WORK_LIMIT;
-          G = mpoly_1.mpPrimitive(H !== null && H !== void 0 ? H : mpGcd(F0, F1, 0));
-        } catch (error) {
-          run_1.check_esc_flag();
-          return;
-        }
-        if (G[0].c.a.isNegative()) {
-          G = mpoly_1.mpMulTerm(G, defs_1.Constants.negOne, G[0].e.map(() => 0));
-        }
-        const numeric = P.map((p) => p.map((t) => t.c).reduce(bignum_1.gcd_numbers));
-        return multiply_1.multiply(bignum_1.gcd_numbers(numeric[0], numeric[1]), mpoly_1.fromMPoly(G, vars));
-      }
-      exports.gcdMultivariate = gcdMultivariate;
     }
   });
 

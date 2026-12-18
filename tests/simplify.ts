@@ -751,3 +751,48 @@ run_test([
   'simplify(1/(1+i))',
   '1/2*(1-i)',
 ]);
+
+// quotients of polynomials in several variables: the common factor goes
+run_test([
+  'simplify((a^2-b^2)/(a-b))',
+  'a+b',
+
+  // the sign: (a-b)*(a+b)/(-(a-b))
+  'simplify((a^2-b^2)/(b-a))',
+  '-a-b',
+
+  'simplify((x^3-y^3)/(x-y))',
+  'x^2+y^2+x*y',
+
+  // (x-y)*(x+y)/(x+y)^2, as one fraction
+  'simplify((x^2-y^2)/(x^2+2*x*y+y^2))',
+  '(x-y)/(x+y)',
+
+  // (x-y)*(x+2*y)/((x+y)*(x+2*y))
+  'simplify((x^2+x*y-2*y^2)/(x^2+3*x*y+2*y^2))',
+  '(x-y)/(x+y)',
+
+  // three variables, (a+b-c)*(a+b+c)
+  'simplify(((a+b)^2-c^2)/(a+b+c))',
+  'a+b-c',
+
+  // numeric content, 2*(a-b)*(a+b)/(4*(a-b))
+  'simplify((2*a^2-2*b^2)/(4*a-4*b))',
+  '1/2*a+1/2*b',
+
+  // pi is one more variable
+  'simplify((pi*a^2-pi*b^2)/(a-b))',
+  'a*pi+b*pi',
+
+  // inside a sum
+  'simplify((a^2-b^2)/(a-b)+c)',
+  'a+b+c',
+
+  // nothing in common
+  'simplify((a+b)/(a-b))',
+  '(a+b)/(a-b)',
+
+  // (the quotient has ten terms: longer, so it stays)
+  'simplify((x^10-y^10)/(x-y))',
+  '(x^10-y^10)/(x-y)',
+]);

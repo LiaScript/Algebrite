@@ -1,17 +1,21 @@
 import bigInt from 'big-integer';
 import {
+  caddr,
   cadr,
   Constants,
   isadd,
   iscons,
   ismultiply,
   ispower,
+  isrational,
+  noexpand,
   Num,
+  PI,
   U,
 } from '../runtime/defs';
 import { check_esc_flag } from '../runtime/run';
-import { collectUserSymbols } from '../runtime/symbol';
-import { gcd_numbers } from './bignum';
+import { collectUserSymbols, symbol } from '../runtime/symbol';
+import { gcd_numbers, nativeInt } from './bignum';
 import {
   divides,
   fromMPoly,
@@ -23,7 +27,7 @@ import {
   ORDERS,
   toMPoly,
 } from './mpoly';
-import { multiply } from './multiply';
+import { divide, multiply } from './multiply';
 import { qdiv } from './qdiv';
 import { qmul } from './qmul';
 
@@ -51,6 +55,7 @@ const ord = ORDERS.lex;
 // The heuristic gcd below goes first; this budget is for the remainder
 // sequence when it fails.
 const WORK_LIMIT = 5e4;
+const MAX_EXPANDED = 10;
 const POINTS = [
   [3, 7, 11, 13, 17, 19, 23],
   [-5, 2, 29, -3, 31, 37, 41],
@@ -362,19 +367,56 @@ export function gcdMultivariate(p1: U, p2: U): U | undefined {
   let G: MPoly;
   try {
     P = [p1, p2].map((p) => toMPoly(p, vars, ord));
-    const [F0, F1] = P.map(mpPrimitive);
-    work = Infinity; // the trial divisions of heuGcd
-    const H = heuGcd(F0, F1, vars.length);
-    work = WORK_LIMIT;
-    G = mpPrimitive(H ?? mpGcd(F0, F1, 0));
+    G = primitiveGcd(P[0], P[1], vars.length);
   } catch (error) {
     // not polynomials, or too big; a time limit that has passed stops again
     check_esc_flag();
     return;
   }
-  if (G[0].c.a.isNegative()) {
-    G = mpMulTerm(G, Constants.negOne, G[0].e.map(() => 0));
-  }
   const numeric = P.map((p) => p.map((t) => t.c).reduce(gcd_numbers));
   return multiply(gcd_numbers(numeric[0], numeric[1]), fromMPoly(G, vars));
+}
+
+// primitive with a positive leading coefficient; throws when it gets too big
+function primitiveGcd(p: MPoly, q: MPoly, n: number): MPoly {
+  const [F0, F1] = [p, q].map(mpPrimitive);
+  work = Infinity; // the trial divisions of heuGcd
+  const H = heuGcd(F0, F1, n);
+  work = WORK_LIMIT;
+  const G = mpPrimitive(H ?? mpGcd(F0, F1, 0));
+  return G[0].c.a.isNegative() ? mpMulTerm(G, Constants.negOne, G[0].e.map(() => 0)) : G;
+}
+
+// num/denom without its common factor, for polynomials in several symbols
+// with rational coefficients (pi counts as a symbol); undefined when there is
+// none. Factored arguments are expanded.
+// shortcut: no power of a sum above MAX_EXPANDED is, cancel factor by factor
+// if such quotients matter.
+export function cancelMultivariate(num: U, denom: U): U | undefined {
+  const hugePower = (p: U): boolean =>
+    iscons(p) &&
+    ((ispower(p) && isadd(cadr(p)) && !(nativeInt(caddr(p)) <= MAX_EXPANDED)) ||
+      p.tail().some(hugePower));
+  if (hugePower(num) || hugePower(denom)) {
+    return;
+  }
+  const vars: U[] = [];
+  collectUserSymbols(num, vars);
+  collectUserSymbols(denom, vars);
+  vars.sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+  vars.push(symbol(PI));
+  try {
+    const P = [num, denom].map((p) => toMPoly(p, vars, ord));
+    const G = primitiveGcd(P[0], P[1], vars.length);
+    if (G[0].e.every((x) => x === 0)) {
+      return;
+    }
+    work = Infinity; // G divides both
+    const [n, d] = P.map((p) => fromMPoly(mpDivExact(p, G), vars));
+    // one fraction, not one per term of n
+    return isrational(d) ? divide(n, d) : noexpand(divide, n, d);
+  } catch (error) {
+    check_esc_flag();
+    return;
+  }
 }

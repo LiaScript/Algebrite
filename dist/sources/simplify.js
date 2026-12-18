@@ -36,6 +36,7 @@ const trigexpand_1 = require("./trigexpand");
 const transpose_1 = require("./transpose");
 const denominator_1 = require("./denominator");
 const gcd_1 = require("./gcd");
+const gcd_multivariate_1 = require("./gcd_multivariate");
 const factor_1 = require("./factor");
 const numerator_1 = require("./numerator");
 function Eval_simplify(p1) {
@@ -373,7 +374,9 @@ function simplify_rational_expressions(p1) {
         return p1;
     }
     if (!(polyVar = gcd_1.areunivarpolysfactoredorexpandedform(num, denom))) {
-        return p1;
+        // several variables: (a^2-b^2)/(a-b)
+        p2 = gcd_multivariate_1.cancelMultivariate(num, denom);
+        return p2 && count_1.count(p2) < count_1.count(p1) ? p2 : p1;
     }
     theGCD = factor_1.factor(gcd_1.gcd(num, denom), polyVar);
     if (is_1.isone(theGCD)) {
