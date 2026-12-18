@@ -247,6 +247,46 @@ run_test([
   'defint((x^2-1)/(x-1),x,0,2)',
   '4',
 
+  // abs and sgn of a nonlinear argument: split at its zeros.
+  // 2 * int_0^pi sin(x) dx = 4
+  'defint(abs(sin(x)),x,0,2*pi)',
+  '4',
+
+  // int_0^1 (1-x^2) dx + int_1^2 (x^2-1) dx = 2/3 + 4/3
+  'defint(abs(x^2-1),x,0,2)',
+  '2',
+
+  'defint(abs(x^2-1),x,2,0)',
+  '-2',
+
+  'defint(sgn(sin(x)),x,0,2*pi)',
+  '0',
+
+  // 2*(int_0^1 (x-x^3) dx + int_1^2 (x^3-x) dx) = 2*(1/4 + 9/4)
+  'defint(abs(x^3-x),x,-2,2)',
+  '5',
+
+  // 4*sqrt(2)/3 + (4*sqrt(2)/3 - 4/3)
+  'defint(abs(x^2-2),x,0,2)',
+  '-4/3+8/3*2^(1/2)',
+
+  // (2*log(2)-1) + (exp(2)-6+2*log(2))
+  'defint(abs(exp(x)-2),x,0,2)',
+  '-7+4*log(2)+exp(2)',
+
+  // (1/2-log(2)/2) + (2*log(2)-1), with x*log(x)-x
+  'defint(abs(log(x)),x,1/2,2)',
+  '-1/2+3/2*log(2)',
+
+  // the odd part on (-1,1) is 0, int_1^2 (x^3-x) dx = 9/4
+  'defint(x*abs(x^2-1),x,-1,2)',
+  '9/4',
+
+  // -(x+1)^2*exp(-x) is an antiderivative of (x^2-1)*exp(-x):
+  // (4/e - 1) + 4/e
+  'defint(abs(x^2-1)*exp(-x),x,0,inf)',
+  '-1+8*exp(-1)',
+
   // wrong number of arguments
   'defint(x,x,0)',
   'Stop: defint: expected f,x,a,b[,y,c,d...], got 3 arguments',

@@ -28,6 +28,7 @@ import {
   SGN,
   SIN,
   SYMBOL_X,
+  TAN,
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
@@ -35,7 +36,7 @@ import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { isNegative, isPositive, isReal } from './assume';
-import { integer, nativeInt, rational } from './bignum';
+import { double, integer, nativeInt, rational } from './bignum';
 import { denominator } from './denominator';
 import { derivative } from './derivative';
 import { Eval } from './eval';
@@ -54,6 +55,7 @@ import { rationalize } from './rationalize';
 import { real } from './real';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
+import { solveEquation } from './solve_transcendental';
 import { subst } from './subst';
 
 // Fourier series and Fourier transform.
@@ -97,7 +99,7 @@ function sign3(p: U): number | undefined {
 // ------------------------------------------------- pieces between the kinks
 
 // the arguments u of every abs(u) and sgn(u) that depends on x
-function kinks(p: U, x: U, found: U[] = []): U[] {
+export function kinks(p: U, x: U, found: U[] = []): U[] {
   if (iscons(p)) {
     if ((isfn(p, ABS) || isfn(p, SGN)) && Find(cadr(p), x) && !found.some((u) => equal(u, cadr(p)))) {
       found.push(cadr(p));
@@ -109,15 +111,16 @@ function kinks(p: U, x: U, found: U[] = []): U[] {
   return found;
 }
 
-// The zeros of u between a and b: of a linear u, or of sin/cos of a linear
-// argument when everything is numeric. null: unknown.
+// The zeros of u between a and b: of a linear u, of sin/cos of a linear
+// argument when everything is numeric, or the real solutions of u = 0 when u
+// has no trig function (polynomials, exp, log, sqrt). null: unknown.
 function zeros(u: U, x: U, a: U, b: U): U[] | null {
   const lin = linear(u, x);
   if (lin) {
     return [negate(divide(lin[1], lin[0]))];
   }
   if (!isfn(u, SIN) && !isfn(u, COS)) {
-    return null;
+    return hasTrig(u, x) ? null : realZeros(u, x);
   }
   const inner = linear(cadr(u), x);
   if (!inner) {
@@ -141,6 +144,41 @@ function zeros(u: U, x: U, a: U, b: U): U[] | null {
   return result;
 }
 
+// the real solutions of u = 0 as exact values; null when solve fails or a
+// solution is neither a real number nor a complex one (other symbols)
+function realZeros(u: U, x: U): U[] | null {
+  let sols: U[];
+  try {
+    sols = solveEquation(u, x);
+  } catch (e) {
+    return null;
+  }
+  const result: U[] = [];
+  for (const s of sols) {
+    const v = zzfloat(s);
+    if (isdouble(v)) {
+      result.push(s);
+    } else if (Find(v, x) || !isNumberLike(v)) {
+      return null;
+    }
+  }
+  return result;
+}
+
+function isNumberLike(p: U): boolean {
+  return isNumericAtom(p) || (iscons(p) && p.tail().every(isNumberLike));
+}
+
+function hasTrig(p: U, x: U): boolean {
+  if (!iscons(p)) {
+    return false;
+  }
+  if ([SIN, COS, TAN].some((f) => car(p) === symbol(f)) && Find(cadr(p), x)) {
+    return true;
+  }
+  return p.tail().some((q) => hasTrig(q, x));
+}
+
 interface Piece {
   lo: U;
   hi: U;
@@ -149,7 +187,7 @@ interface Piece {
 
 // f on [a,b] split at the kinks, with abs(u) and sgn(u) replaced by the
 // sign of u on each piece. null when a position or a sign is unknown.
-function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
+export function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
   const us = kinks(f, x);
   const less = (p: U, q: U) => (isMinusInf(p) || isInf(q) ? 1 : sign3(subtract(q, p)));
   let points: U[] = [];
@@ -193,7 +231,7 @@ function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
     let g = f;
     for (const u of us) {
       const s = sign3(Eval(subst(u, x, mid)));
-      if (!s) {
+      if (!s || !keepsSign(u, x, lo, hi, s)) {
         return null;
       }
       g = subst(g, makeList(symbol(ABS), u), multiply(integer(s), u));
@@ -202,6 +240,23 @@ function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
     result.push({ lo, hi, f: Eval(g) });
   }
   return result;
+}
+
+// u has the sign s at samples inside a finite piece: catches a zero that
+// solve did not report.
+// shortcut: infinite pieces and zeros between the samples are not checked
+function keepsSign(u: U, x: U, lo: U, hi: U, s: number): boolean {
+  const [l, h] = [zzfloat(lo), zzfloat(hi)];
+  if (!isdouble(l) || !isdouble(h)) {
+    return true;
+  }
+  for (let k = 1; k < 16; k++) {
+    const v = zzfloat(subst(u, x, double(l.d + ((h.d - l.d) * k) / 16)));
+    if (isdouble(v) && Math.sign(v.d) === -s) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // defint, or null. integral() has no rule for sin(x)*cos(2*x): those go

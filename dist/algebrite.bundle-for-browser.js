@@ -16016,7 +16016,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/fourier.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = void 0;
+      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.kinks = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -16042,6 +16042,7 @@ FACTOR=${p8}`);
       var real_1 = require_real();
       var scan_1 = require_scan();
       var simplify_1 = require_simplify();
+      var solve_transcendental_1 = require_solve_transcendental();
       var subst_1 = require_subst();
       var FOURIER = "fourier";
       var INVFOURIER = "invfourier";
@@ -16075,13 +16076,14 @@ FACTOR=${p8}`);
         }
         return found;
       }
+      exports.kinks = kinks;
       function zeros(u, x, a, b) {
         const lin = laplace_1.linear(u, x);
         if (lin) {
           return [multiply_1.negate(multiply_1.divide(lin[1], lin[0]))];
         }
         if (!isfn(u, defs_1.SIN) && !isfn(u, defs_1.COS)) {
-          return null;
+          return hasTrig(u, x) ? null : realZeros(u, x);
         }
         const inner = laplace_1.linear(defs_1.cadr(u), x);
         if (!inner) {
@@ -16102,6 +16104,36 @@ FACTOR=${p8}`);
           result.push(multiply_1.divide(add_1.subtract(add_1.add(multiply_1.multiply(bignum_1.integer(k), pi()), offset), q), p));
         }
         return result;
+      }
+      function realZeros(u, x) {
+        let sols;
+        try {
+          sols = solve_transcendental_1.solveEquation(u, x);
+        } catch (e) {
+          return null;
+        }
+        const result = [];
+        for (const s of sols) {
+          const v = float_1.zzfloat(s);
+          if (defs_1.isdouble(v)) {
+            result.push(s);
+          } else if (find_1.Find(v, x) || !isNumberLike(v)) {
+            return null;
+          }
+        }
+        return result;
+      }
+      function isNumberLike(p) {
+        return defs_1.isNumericAtom(p) || defs_1.iscons(p) && p.tail().every(isNumberLike);
+      }
+      function hasTrig(p, x) {
+        if (!defs_1.iscons(p)) {
+          return false;
+        }
+        if ([defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f)) && find_1.Find(defs_1.cadr(p), x)) {
+          return true;
+        }
+        return p.tail().some((q) => hasTrig(q, x));
       }
       function pieces(f, x, a, b) {
         const us = kinks(f, x);
@@ -16137,7 +16169,7 @@ FACTOR=${p8}`);
           let g = f;
           for (const u of us) {
             const s = sign3(eval_1.Eval(subst_1.subst(u, x, mid)));
-            if (!s) {
+            if (!s || !keepsSign(u, x, lo, hi, s)) {
               return null;
             }
             g = subst_1.subst(g, list_1.makeList(symbol_1.symbol(defs_1.ABS), u), multiply_1.multiply(bignum_1.integer(s), u));
@@ -16146,6 +16178,20 @@ FACTOR=${p8}`);
           result.push({ lo, hi, f: eval_1.Eval(g) });
         }
         return result;
+      }
+      exports.pieces = pieces;
+      function keepsSign(u, x, lo, hi, s) {
+        const [l, h] = [float_1.zzfloat(lo), float_1.zzfloat(hi)];
+        if (!defs_1.isdouble(l) || !defs_1.isdouble(h)) {
+          return true;
+        }
+        for (let k = 1; k < 16; k++) {
+          const v = float_1.zzfloat(subst_1.subst(u, x, bignum_1.double(l.d + (h.d - l.d) * k / 16)));
+          if (defs_1.isdouble(v) && Math.sign(v.d) === -s) {
+            return false;
+          }
+        }
+        return true;
       }
       function integrate(f, x, a, b, complex = false) {
         const attempt = (g) => {
@@ -20901,6 +20947,7 @@ FACTOR=${p8}`);
       var limit_1 = require_limit();
       var bignum_1 = require_bignum();
       var list_1 = require_list();
+      var fourier_1 = require_fourier();
       var piecewise_1 = require_piecewise();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
@@ -20952,6 +20999,10 @@ FACTOR=${p8}`);
             return unevaluated;
           }
         }
+        const split = splitAtKinks(F, X, A, B);
+        if (split) {
+          return split.some((q) => defs_1.car(q) === symbol_1.symbol(defs_1.DEFINT)) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
+        }
         checkNoInteriorPole(F, X, A, B);
         const integrand = F;
         F = antiderivative || integral_1.integral(F, X);
@@ -20964,6 +21015,20 @@ FACTOR=${p8}`);
           return unevaluated;
         }
         return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+      }
+      function splitAtKinks(F, X, A, B) {
+        const [a, b] = [toNumber(A), toNumber(B)];
+        if (isNaN(a) || isNaN(b) || a === b || fourier_1.kinks(F, X).length === 0) {
+          return void 0;
+        }
+        const ps = a < b ? fourier_1.pieces(F, X, A, B) : fourier_1.pieces(F, X, B, A);
+        if (ps === null || ps.some((p) => fourier_1.kinks(p.f, X).length > 0)) {
+          return void 0;
+        }
+        return ps.map((p) => {
+          const part = definite(p.f, X, p.lo, p.hi);
+          return a < b || defs_1.car(part) === symbol_1.symbol(defs_1.DEFINT) ? part : multiply_1.negate(part);
+        });
       }
       function interiorJumps(f, F, X, a, b) {
         const [lo, hi] = [toNumber(a), toNumber(b)].sort((u, v) => u - v);

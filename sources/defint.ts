@@ -36,6 +36,7 @@ import { ispolyfactoredorexpandedform } from './is';
 import { limit } from './limit';
 import { double, rational } from './bignum';
 import { makeList } from './list';
+import { kinks, pieces } from './fourier';
 import { hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
@@ -127,6 +128,13 @@ function definite(F: U, X: U, A: U, B: U): U {
     }
   }
 
+  // abs(u) and sgn(u) with numeric bounds: split at the zeros of u, every
+  // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
+  const split = splitAtKinks(F, X, A, B);
+  if (split) {
+    return split.some((q) => car(q) === symbol(DEFINT)) ? unevaluated : split.reduce((s, q) => add(s, q));
+  }
+
   // an integrand with a pole inside the interval is an improper
   // integral; the antiderivative evaluated at the bounds would be wrong
   // (-2 for 1/x^2 from -1 to 1, which diverges)
@@ -161,6 +169,24 @@ function definite(F: U, X: U, A: U, B: U): U {
     return unevaluated;
   }
   return add(subtract(arg1, arg2), dir < 0 ? negate(jumps) : jumps);
+}
+
+// The integrals over the pieces between the zeros of the abs/sgn arguments,
+// or undefined when there are none or they cannot be found.
+function splitAtKinks(F: U, X: U, A: U, B: U): U[] | undefined {
+  const [a, b] = [toNumber(A), toNumber(B)];
+  if (isNaN(a) || isNaN(b) || a === b || kinks(F, X).length === 0) {
+    return undefined;
+  }
+  const ps = a < b ? pieces(F, X, A, B) : pieces(F, X, B, A);
+  // an abs left after the substitution (one Eval brought back) would recurse
+  if (ps === null || ps.some((p) => kinks(p.f, X).length > 0)) {
+    return undefined;
+  }
+  return ps.map((p) => {
+    const part = definite(p.f, X, p.lo, p.hi);
+    return a < b || car(part) === symbol(DEFINT) ? part : negate(part);
+  });
 }
 
 // The antiderivatives of rational functions of sin, cos and tan are written

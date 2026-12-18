@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = void 0;
+exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.kinks = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -26,6 +26,7 @@ const rationalize_1 = require("./rationalize");
 const real_1 = require("./real");
 const scan_1 = require("./scan");
 const simplify_1 = require("./simplify");
+const solve_transcendental_1 = require("./solve_transcendental");
 const subst_1 = require("./subst");
 // Fourier series and Fourier transform.
 //
@@ -74,15 +75,17 @@ function kinks(p, x, found = []) {
     }
     return found;
 }
-// The zeros of u between a and b: of a linear u, or of sin/cos of a linear
-// argument when everything is numeric. null: unknown.
+exports.kinks = kinks;
+// The zeros of u between a and b: of a linear u, of sin/cos of a linear
+// argument when everything is numeric, or the real solutions of u = 0 when u
+// has no trig function (polynomials, exp, log, sqrt). null: unknown.
 function zeros(u, x, a, b) {
     const lin = laplace_1.linear(u, x);
     if (lin) {
         return [multiply_1.negate(multiply_1.divide(lin[1], lin[0]))];
     }
     if (!isfn(u, defs_1.SIN) && !isfn(u, defs_1.COS)) {
-        return null;
+        return hasTrig(u, x) ? null : realZeros(u, x);
     }
     const inner = laplace_1.linear(defs_1.cadr(u), x);
     if (!inner) {
@@ -104,6 +107,40 @@ function zeros(u, x, a, b) {
         result.push(multiply_1.divide(add_1.subtract(add_1.add(multiply_1.multiply(bignum_1.integer(k), pi()), offset), q), p));
     }
     return result;
+}
+// the real solutions of u = 0 as exact values; null when solve fails or a
+// solution is neither a real number nor a complex one (other symbols)
+function realZeros(u, x) {
+    let sols;
+    try {
+        sols = solve_transcendental_1.solveEquation(u, x);
+    }
+    catch (e) {
+        return null;
+    }
+    const result = [];
+    for (const s of sols) {
+        const v = float_1.zzfloat(s);
+        if (defs_1.isdouble(v)) {
+            result.push(s);
+        }
+        else if (find_1.Find(v, x) || !isNumberLike(v)) {
+            return null;
+        }
+    }
+    return result;
+}
+function isNumberLike(p) {
+    return defs_1.isNumericAtom(p) || (defs_1.iscons(p) && p.tail().every(isNumberLike));
+}
+function hasTrig(p, x) {
+    if (!defs_1.iscons(p)) {
+        return false;
+    }
+    if ([defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f)) && find_1.Find(defs_1.cadr(p), x)) {
+        return true;
+    }
+    return p.tail().some((q) => hasTrig(q, x));
 }
 // f on [a,b] split at the kinks, with abs(u) and sgn(u) replaced by the
 // sign of u on each piece. null when a position or a sign is unknown.
@@ -151,7 +188,7 @@ function pieces(f, x, a, b) {
         let g = f;
         for (const u of us) {
             const s = sign3(eval_1.Eval(subst_1.subst(u, x, mid)));
-            if (!s) {
+            if (!s || !keepsSign(u, x, lo, hi, s)) {
                 return null;
             }
             g = subst_1.subst(g, list_1.makeList(symbol_1.symbol(defs_1.ABS), u), multiply_1.multiply(bignum_1.integer(s), u));
@@ -160,6 +197,23 @@ function pieces(f, x, a, b) {
         result.push({ lo, hi, f: eval_1.Eval(g) });
     }
     return result;
+}
+exports.pieces = pieces;
+// u has the sign s at samples inside a finite piece: catches a zero that
+// solve did not report.
+// shortcut: infinite pieces and zeros between the samples are not checked
+function keepsSign(u, x, lo, hi, s) {
+    const [l, h] = [float_1.zzfloat(lo), float_1.zzfloat(hi)];
+    if (!defs_1.isdouble(l) || !defs_1.isdouble(h)) {
+        return true;
+    }
+    for (let k = 1; k < 16; k++) {
+        const v = float_1.zzfloat(subst_1.subst(u, x, bignum_1.double(l.d + ((h.d - l.d) * k) / 16)));
+        if (defs_1.isdouble(v) && Math.sign(v.d) === -s) {
+            return false;
+        }
+    }
+    return true;
 }
 // defint, or null. integral() has no rule for sin(x)*cos(2*x): those go
 // through exponentials; a result that stays complex counts only on request.

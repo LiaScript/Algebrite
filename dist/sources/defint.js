@@ -16,6 +16,7 @@ const is_1 = require("./is");
 const limit_1 = require("./limit");
 const bignum_1 = require("./bignum");
 const list_1 = require("./list");
+const fourier_1 = require("./fourier");
 const piecewise_1 = require("./piecewise");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
@@ -98,6 +99,12 @@ function definite(F, X, A, B) {
             return unevaluated;
         }
     }
+    // abs(u) and sgn(u) with numeric bounds: split at the zeros of u, every
+    // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
+    const split = splitAtKinks(F, X, A, B);
+    if (split) {
+        return split.some((q) => defs_1.car(q) === symbol_1.symbol(defs_1.DEFINT)) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
+    }
     // an integrand with a pole inside the interval is an improper
     // integral; the antiderivative evaluated at the bounds would be wrong
     // (-2 for 1/x^2 from -1 to 1, which diverges)
@@ -129,6 +136,23 @@ function definite(F, X, A, B) {
         return unevaluated;
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+}
+// The integrals over the pieces between the zeros of the abs/sgn arguments,
+// or undefined when there are none or they cannot be found.
+function splitAtKinks(F, X, A, B) {
+    const [a, b] = [toNumber(A), toNumber(B)];
+    if (isNaN(a) || isNaN(b) || a === b || fourier_1.kinks(F, X).length === 0) {
+        return undefined;
+    }
+    const ps = a < b ? fourier_1.pieces(F, X, A, B) : fourier_1.pieces(F, X, B, A);
+    // an abs left after the substitution (one Eval brought back) would recurse
+    if (ps === null || ps.some((p) => fourier_1.kinks(p.f, X).length > 0)) {
+        return undefined;
+    }
+    return ps.map((p) => {
+        const part = definite(p.f, X, p.lo, p.hi);
+        return a < b || defs_1.car(part) === symbol_1.symbol(defs_1.DEFINT) ? part : multiply_1.negate(part);
+    });
 }
 // The antiderivatives of rational functions of sin, cos and tan are written
 // with tan(x/2) or tan(x) and jump where that tan is singular, although the
