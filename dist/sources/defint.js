@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const abs_1 = require("./abs");
 const add_1 = require("./add");
 const assume_1 = require("./assume");
 const at_1 = require("./at");
@@ -21,12 +22,14 @@ const list_1 = require("./list");
 const log_1 = require("./log");
 const defint_infinite_1 = require("./defint_infinite");
 const integral_algebraic_1 = require("./integral_algebraic");
+const integral_heuristic_1 = require("./integral_heuristic");
 const fourier_1 = require("./fourier");
 const piecewise_1 = require("./piecewise");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const power_1 = require("./power");
 const real_1 = require("./real");
+const sgn_1 = require("./sgn");
 const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
 /* defint =====================================================================
@@ -99,6 +102,10 @@ function definite(F, X, A, B) {
         if (find_1.Find(antiderivative, symbol_1.symbol(defs_1.INTEGRAL))) {
             return unevaluated;
         }
+    }
+    const impulses = impulsesInside(F, X, A, B);
+    if (impulses !== undefined) {
+        return impulses || unevaluated;
     }
     // abs(u) and sgn(u) with numeric bounds: split at the zeros of u, every
     // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
@@ -177,6 +184,38 @@ function definite(F, X, A, B) {
         return unevaluated;
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+}
+// The terms g(x)*dirac(a*(x-x0)) of F as g(x0)/abs(a) for x0 between the
+// bounds, plus the integral of the others. null: an impulse on a bound, which
+// counts in full, by half or not at all, or at a pole of g. undefined: no impulse.
+function impulsesInside(F, X, A, B) {
+    const isImpulse = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.DIRAC) && !!integral_heuristic_1.slope(defs_1.cadr(p), X);
+    let total = defs_1.Constants.zero;
+    let others = defs_1.Constants.zero;
+    for (const term of defs_1.isadd(F) ? F.tail() : [F]) {
+        const impulse = (defs_1.ismultiply(term) ? term.tail() : [term]).find(isImpulse);
+        if (!impulse) {
+            others = add_1.add(others, term);
+            continue;
+        }
+        const a = integral_heuristic_1.slope(defs_1.cadr(impulse), X);
+        const x0 = add_1.subtract(X, multiply_1.divide(defs_1.cadr(impulse), a));
+        const [toB, toA] = [add_1.subtract(B, x0), add_1.subtract(A, x0)];
+        if (is_1.isZeroAtomOrTensor(toA) || is_1.isZeroAtomOrTensor(toB)) {
+            return null;
+        }
+        try {
+            const weight = multiply_1.divide(eval_1.Eval(subst_1.subst(multiply_1.divide(term, impulse), X, x0)), abs_1.absval(multiply_1.multiply(bignum_1.integer(2), a)));
+            total = add_1.add(total, multiply_1.multiply(weight, add_1.subtract(sgn_1.sgn(toB), sgn_1.sgn(toA))));
+        }
+        catch (e) {
+            return null;
+        }
+    }
+    if (misc_1.equal(others, F)) {
+        return undefined;
+    }
+    return is_1.isZeroAtomOrTensor(others) ? total : add_1.add(total, definite(others, X, A, B));
 }
 // Ei(x)-log(x) and Ci(x)-log(x) for the bounds below 0: Ci(abs(x)) has the
 // derivative cos(x)/x, too, and is real there

@@ -795,4 +795,32 @@ run_test([
 
   'simplify(d(s,x,2)-s*d(s,x))',
   '0',
+
+  // right sides with jumps and impulses, see also tests/check_dsolve.ts:
+  // the RC circuit switched on at t = 1, heaviside(t-1)*(1-exp(1-t))
+  'dsolve(d(y(t),t)+y(t)=heaviside(t-1),y(t),y(0)=0)',
+  '1/2*(1-exp(-t+1)+sgn(t-1)-exp(-t+1)*sgn(t-1))',
+
+  'dsolve(d(y(t),t)=y(t)*heaviside(t-1),y(t),y(0)=1)',
+  'exp(-1/2+1/2*t+1/2*abs(-t+1))',
+
+  // laplace only sees t >= 0
+  "dsolve(d(y(t),t,2)+y(t)=abs(t),y(t),y(0)=0,y'(0)=0)",
+  '(t-sin(t))*sgn(t)',
+
+  // y'(0) is the value before the impulse
+  "dsolve(d(y(t),t,2)+y(t)=dirac(t),y(t),y(0)=0,y'(0)=0)",
+  '1/2*(1+sgn(t))*sin(t)',
+
+  'dsolve([d(x(t),t)=-x(t)+dirac(t),d(y(t),t)=x(t)],[x(t),y(t)],x(0)=0,y(0)=0)',
+  '[1/2*exp(-t)*(1+sgn(t)),1/2*(1-exp(-t)+sgn(t)-exp(-t)*sgn(t))]',
+
+  'assume(a,positive)',
+  '',
+
+  "dsolve(d(y(t),t,2)+y(t)=heaviside(t-a),y(t),y(0)=0,y'(0)=0)",
+  '1/2*(1-cos(-t+a)+sgn(t-a)-cos(-t+a)*sgn(t-a))',
+
+  'dsolve([d(x(t),t)=-x(t)+heaviside(t+a),d(y(t),t)=x(t)],[x(t),y(t)],x(0)=0,y(0)=0)',
+  'Stop: dsolve: the position of a jump before t = 0 must be a number',
 ]);

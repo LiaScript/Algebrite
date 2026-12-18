@@ -7,6 +7,10 @@ import { parseNumber, run_value_test, setup_test, test } from '../test-harness';
 run_value_test(
   [
   ['defint(sqrt(1+cos(x)),x,0,2*pi)', 5.656854249492376],
+  // symbolic bounds: the antiderivative must be continuous at the jumps
+  ['subst(2,b,defint(sgn(x-1)*exp(x),x,0,b))', 2.95249244201256],
+  ['subst(3,b,defint(abs(x-1)*abs(x+1/2)*x,x,-2,b))', 9.447916666666667],
+  ['subst(3,b,defint(sgn(x-1)*sgn(x-2)*sin(x),x,0,b))', 0.07709421176988125],
   ['defint(sqrt(1-cos(x)),x,0,2*pi)', 5.656854249492382],
   ['defint(sqrt(1+sin(x)),x,0,2*pi)', 5.656854249492383],
   ['defint(sqrt(2-2*cos(x)),x,-pi,3*pi)', 16.000000000000007],
@@ -236,6 +240,13 @@ run_value_test(
 );
 
 const integrands = [
+  'sgn(x-1)*exp(x)',
+  'abs(x-1)*abs(x+1/2)*x',
+  'x*abs(2*x-1)*sin(x)',
+  'sgn(x)*log(x+5)',
+  'sgn(a*x-1)*x',
+  'abs(x)*exp(-x^2)',
+  'sgn(x-1)*sgn(x-2)*sin(x)',
   'sqrt(1+cos(x))',
   'sqrt(1-cos(x))',
   'sqrt(1+sin(x))',

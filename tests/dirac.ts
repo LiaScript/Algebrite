@@ -21,6 +21,21 @@ run_test([
   'dirac(2.5)',
   '0',
 
+  'dirac(pi-3)',
+  '0',
+
+  'assume(a,positive)',
+  '',
+
+  'dirac(a)',
+  '0',
+
+  'dirac(a-1)',
+  'dirac(1-a)',
+
+  'forget(a)',
+  '',
+
   // dirac(0) has no value (it is not 1)
   'dirac(0)',
   'dirac(0)',

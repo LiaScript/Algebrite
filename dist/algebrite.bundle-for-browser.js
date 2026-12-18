@@ -8747,6 +8747,7 @@
       exports.dirac = exports.Eval_dirac = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
+      var assume_1 = require_assume();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
@@ -8773,6 +8774,9 @@
           if (defs_1.MZERO(mmul_1.mmul(p1.q.a, p1.q.b))) {
             return list_1.makeList(symbol_1.symbol(defs_1.DIRAC), p1);
           }
+          return defs_1.Constants.zero;
+        }
+        if (assume_1.isReal(p1) === true && assume_1.isNonzero(p1) === true) {
           return defs_1.Constants.zero;
         }
         if (is_1.isnegativeterm(p1)) {
@@ -9850,7 +9854,7 @@
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || biquadraticDenominator(G, X, depth) || cubicDenominator(G, X) || integral_algebraic_1.quadraticPower(G, X, depth) || integral_algebraic_1.rootOfOnePlusCos(G, X) || integral_algebraic_1.hyperbolicPower(G, X, depth) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || rootSubstitution(G, X, depth) || integral_algebraic_1.rootOfQuotient(G, X, depth) || integral_algebraic_1.overRootOfQuadratic(G, X, depth) || integral_algebraic_1.rationalizedRoots(G, X, depth) || integral_algebraic_1.twoLinearRoots(G, X, depth) || integral_algebraic_1.eulerSubstitution(G, X, depth) || expSubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth) || multipleAngles(G, X, depth);
+        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || jumpProduct(G, X, depth) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || biquadraticDenominator(G, X, depth) || cubicDenominator(G, X) || integral_algebraic_1.quadraticPower(G, X, depth) || integral_algebraic_1.rootOfOnePlusCos(G, X) || integral_algebraic_1.hyperbolicPower(G, X, depth) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || rootSubstitution(G, X, depth) || integral_algebraic_1.rootOfQuotient(G, X, depth) || integral_algebraic_1.overRootOfQuadratic(G, X, depth) || integral_algebraic_1.rationalizedRoots(G, X, depth) || integral_algebraic_1.twoLinearRoots(G, X, depth) || integral_algebraic_1.eulerSubstitution(G, X, depth) || expSubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth) || multipleAngles(G, X, depth);
         if (r === void 0) {
           return void 0;
         }
@@ -10003,6 +10007,41 @@
       function fraction(p) {
         return defs_1.isrational(p) ? new defs_1.Num(p.a.mod(p.b).add(p.b).mod(p.b), p.b) : defs_1.Constants.zero;
       }
+      function jumpProduct(F, X, depth) {
+        const fs = factorsOf(F);
+        for (let k = 0; k < fs.length; k++) {
+          const [base, n] = defs_1.ispower(fs[k]) && is_1.isposint(defs_1.caddr(fs[k])) ? [defs_1.cadr(fs[k]), bignum_1.nativeInt(defs_1.caddr(fs[k]))] : [fs[k], 1];
+          const isDirac = isFn(base, defs_1.DIRAC) && n === 1;
+          const a = isDirac || isFn(base, defs_1.SGN) || isFn(base, defs_1.ABS) ? slope(defs_1.cadr(base), X) : void 0;
+          if (!a) {
+            continue;
+          }
+          const u = defs_1.cadr(base);
+          const x0 = add_1.subtract(X, multiply_1.divide(u, a));
+          const others = fs.filter((_, j) => j !== k).reduce(multiply_1.multiply, defs_1.Constants.one);
+          const sgnu = list_1.makeList(symbol_1.symbol(defs_1.SGN), u);
+          try {
+            if (isDirac) {
+              return eval_1.Eval(multiply_1.multiply(eval_1.Eval(subst_1.subst(others, X, x0)), multiply_1.divide(sgnu, multiply_1.multiply(bignum_1.integer(2), a))));
+            }
+            const g = isFn(base, defs_1.ABS) ? multiply_1.multiply(power_1.power(u, bignum_1.integer(n)), others) : others;
+            if (n % 2 === 0) {
+              return integral_1.integral(g, X, depth + 1);
+            }
+            if (!find_1.Find(g, X)) {
+              return multiply_1.multiply(g, multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ABS), u)), a));
+            }
+            const G = integral_1.integral(g, X, depth + 1);
+            const G0 = eval_1.Eval(subst_1.subst(G, X, x0));
+            if (hasValue(G0)) {
+              return multiply_1.multiply(eval_1.Eval(sgnu), add_1.subtract(G, G0));
+            }
+          } catch (e) {
+          }
+        }
+        return void 0;
+      }
+      var hasValue = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && !find_1.Find(p, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero));
       function absLinear(F, X) {
         if (!isFn(F, defs_1.ABS)) {
           return void 0;
@@ -24575,6 +24614,7 @@ FACTOR=${p8}`);
       var find_1 = require_find();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
       var add_1 = require_add();
       var assume_1 = require_assume();
       var at_1 = require_at();
@@ -24591,12 +24631,14 @@ FACTOR=${p8}`);
       var log_1 = require_log();
       var defint_infinite_1 = require_defint_infinite();
       var integral_algebraic_1 = require_integral_algebraic();
+      var integral_heuristic_1 = require_integral_heuristic();
       var fourier_1 = require_fourier();
       var piecewise_1 = require_piecewise();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
       var real_1 = require_real();
+      var sgn_1 = require_sgn();
       var simplify_1 = require_simplify();
       var subst_1 = require_subst();
       function Eval_defint(p1) {
@@ -24639,6 +24681,10 @@ FACTOR=${p8}`);
           if (find_1.Find(antiderivative, symbol_1.symbol(defs_1.INTEGRAL))) {
             return unevaluated;
           }
+        }
+        const impulses = impulsesInside(F, X, A, B);
+        if (impulses !== void 0) {
+          return impulses || unevaluated;
         }
         const split = splitAtKinks(F, X, A, B);
         if (split) {
@@ -24691,6 +24737,34 @@ FACTOR=${p8}`);
           return unevaluated;
         }
         return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+      }
+      function impulsesInside(F, X, A, B) {
+        const isImpulse = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.DIRAC) && !!integral_heuristic_1.slope(defs_1.cadr(p), X);
+        let total = defs_1.Constants.zero;
+        let others = defs_1.Constants.zero;
+        for (const term of defs_1.isadd(F) ? F.tail() : [F]) {
+          const impulse = (defs_1.ismultiply(term) ? term.tail() : [term]).find(isImpulse);
+          if (!impulse) {
+            others = add_1.add(others, term);
+            continue;
+          }
+          const a = integral_heuristic_1.slope(defs_1.cadr(impulse), X);
+          const x0 = add_1.subtract(X, multiply_1.divide(defs_1.cadr(impulse), a));
+          const [toB, toA] = [add_1.subtract(B, x0), add_1.subtract(A, x0)];
+          if (is_1.isZeroAtomOrTensor(toA) || is_1.isZeroAtomOrTensor(toB)) {
+            return null;
+          }
+          try {
+            const weight = multiply_1.divide(eval_1.Eval(subst_1.subst(multiply_1.divide(term, impulse), X, x0)), abs_1.absval(multiply_1.multiply(bignum_1.integer(2), a)));
+            total = add_1.add(total, multiply_1.multiply(weight, add_1.subtract(sgn_1.sgn(toB), sgn_1.sgn(toA))));
+          } catch (e) {
+            return null;
+          }
+        }
+        if (misc_1.equal(others, F)) {
+          return void 0;
+        }
+        return is_1.isZeroAtomOrTensor(others) ? total : add_1.add(total, definite(others, X, A, B));
       }
       function realExponentialIntegrals(F, X) {
         const Ci = symbol_1.usr_symbol("Ci");
@@ -27934,6 +28008,7 @@ FACTOR=${p8}`);
       var assume_1 = require_assume();
       var is_1 = require_is();
       var laplace_1 = require_laplace();
+      var list_1 = require_list();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
@@ -28216,8 +28291,8 @@ FACTOR=${p8}`);
         if (find_1.Find(F, x)) {
           return null;
         }
-        const shifted = conds.map((c) => Object.assign(Object.assign({}, c), { value: add_1.add(c.value, multiply_1.multiply(k, c.at)) }));
-        const us = firstOrder(add_1.subtract(d1, add_1.add(F, k)), y, d1, x, shifted, add_1.add(Y, multiply_1.multiply(k, x)));
+        const shifted2 = conds.map((c) => Object.assign(Object.assign({}, c), { value: add_1.add(c.value, multiply_1.multiply(k, c.at)) }));
+        const us = firstOrder(add_1.subtract(d1, add_1.add(F, k)), y, d1, x, shifted2, add_1.add(Y, multiply_1.multiply(k, x)));
         return us && us.map((u) => simplify_1.simplify(add_1.subtract(u, multiply_1.multiply(k, x))));
       }
       function riccati(f, y, x, conds) {
@@ -28371,8 +28446,8 @@ FACTOR=${p8}`);
         if (conds.length !== 1) {
           return sol;
         }
-        const shifted = add_1.add(sol, add_1.subtract(conds[0].value, atOrder(sol, x, conds[0])));
-        return isZero(simplify_1.simplify(eval_1.Eval(subst_1.subst(E, y, shifted)))) ? simplify_1.simplify(shifted) : sol;
+        const shifted2 = add_1.add(sol, add_1.subtract(conds[0].value, atOrder(sol, x, conds[0])));
+        return isZero(simplify_1.simplify(eval_1.Eval(subst_1.subst(E, y, shifted2)))) ? simplify_1.simplify(shifted2) : sol;
       }
       function bernoulli(f, y, x, conds) {
         let k = null;
@@ -28550,9 +28625,20 @@ FACTOR=${p8}`);
           return sol;
         }
         const s = symbol_1.usr_symbol("$s");
+        const isHomogeneous = (t) => {
+          let d = t;
+          let total = defs_1.Constants.zero;
+          for (const c of coeff_1.coeff(P, r)) {
+            total = add_1.add(total, multiply_1.multiply(c, d));
+            d = derivative_1.derivative(d, x);
+          }
+          return isZero(total);
+        };
         const particularFor = (g) => {
-          const y = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(g, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
-          return find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE)) ? dsolve_ansatz_1.undeterminedCoefficients(P, r, g, x) || variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x) : y;
+          const x0 = startOf(g, x);
+          const G = x0 && laplace_1.laplace(shifted(g, x, x0), x, s);
+          const y = G && laplace_1.invlaplace(multiply_1.divide(G, eval_1.Eval(subst_1.subst(P, r, s))), s, x);
+          return !y || find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE)) ? dsolve_ansatz_1.undeterminedCoefficients(P, r, g, x) || variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x) : is_1.isZeroAtomOrTensor(x0) ? y : terms(shifted(y, x, multiply_1.negate(x0))).filter((t) => !isHomogeneous(t)).reduce(add_1.add, defs_1.Constants.zero);
         };
         let yp = particularFor(q);
         if (yp === null && defs_1.isadd(q)) {
@@ -28564,6 +28650,22 @@ FACTOR=${p8}`);
         }
         const particular = terms(yp).filter((t) => !basis.some((b) => freeOf(multiply_1.divide(t, b), x)));
         return particular.reduce(add_1.add, sol);
+      }
+      var shifted = (p, x, by) => eval_1.Eval(subst_1.subst(p, x, add_1.add(x, by)));
+      function jumpArguments(p, x) {
+        if (!defs_1.iscons(p)) {
+          return [];
+        }
+        const isJump = [defs_1.SGN, defs_1.ABS, defs_1.DIRAC].some((name) => defs_1.car(p) === symbol_1.symbol(name));
+        const lin = isJump ? laplace_1.linear(defs_1.cadr(p), x) : null;
+        return lin && !is_1.isZeroAtomOrTensor(lin[0]) ? [defs_1.cadr(p)] : [...p].reduce((acc, q) => [...acc, ...jumpArguments(q, x)], []);
+      }
+      function startOf(q, x) {
+        const early = jumpArguments(q, x).map((u) => add_1.subtract(x, multiply_1.divide(u, derivative_1.derivative(u, x)))).filter((x0) => is_1.isZeroAtomOrTensor(x0) || assume_1.isNegative(x0) === true).map(float_1.zzfloat);
+        if (!early.every(defs_1.isdouble)) {
+          return null;
+        }
+        return bignum_1.integer(early.length ? Math.floor(Math.min(...early.map((v) => v.d))) - 1 : 0);
       }
       function variationOfParameters(basis, g, x) {
         const n = basis.length;
@@ -28593,7 +28695,7 @@ FACTOR=${p8}`);
         const ys = Ys.map((_, j) => symbol_1.usr_symbol("$y" + (j + 1)));
         const ds = Ys.map((_, j) => symbol_1.usr_symbol("$d" + (j + 1)));
         const transforms = Ys.map((_, j) => symbol_1.usr_symbol("$Y" + (j + 1)));
-        const eqs = odes.map((ode) => {
+        const lins = odes.map((ode) => {
           let E = ode;
           Ys.forEach((F, j) => {
             const dF = new defs_1.Cons(symbol_1.symbol(defs_1.DERIVATIVE), new defs_1.Cons(F, new defs_1.Cons(t, symbol_1.symbol(defs_1.NIL))));
@@ -28603,11 +28705,16 @@ FACTOR=${p8}`);
           if (lin === null || !freeOf(scan_1.build_tensor(lin.a), t) || Ys.some((F) => order(ode, F, t) > 1 || find_1.Find(lin.q, defs_1.car(F)))) {
             run_1.stop("dsolve: only first-order linear systems with constant coefficients are supported");
           }
-          return transforms.reduce((acc, Yj, j) => {
-            const dYj = add_1.subtract(multiply_1.multiply(s, Yj), constant(j + 1));
-            return add_1.add(acc, add_1.add(multiply_1.multiply(lin.a[n + j], dYj), multiply_1.multiply(lin.a[j], Yj)));
-          }, multiply_1.negate(laplace_1.laplace(lin.q, t, s)));
+          return lin;
         });
+        const x0 = startOf(list_1.makeList(...lins.map((lin) => lin.q)), t);
+        if (x0 === null) {
+          run_1.stop("dsolve: the position of a jump before " + t + " = 0 must be a number");
+        }
+        const eqs = lins.map((lin) => transforms.reduce((acc, Yj, j) => {
+          const dYj = add_1.subtract(multiply_1.multiply(s, Yj), constant(j + 1));
+          return add_1.add(acc, add_1.add(multiply_1.multiply(lin.a[n + j], dYj), multiply_1.multiply(lin.a[j], Yj)));
+        }, multiply_1.negate(laplace_1.laplace(shifted(lin.q, t, x0), t, s))));
         const solved = solve_1.solveLinearSystem(scan_1.build_tensor(eqs), scan_1.build_tensor(transforms));
         if (transforms.some((Yj) => find_1.Find(solved, Yj))) {
           run_1.stop("dsolve: system has no unique solution");
@@ -28616,7 +28723,7 @@ FACTOR=${p8}`);
         if (find_1.Find(sol, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(sol, symbol_1.symbol(defs_1.INVLAPLACE))) {
           run_1.stop("dsolve: the laplace transform does not solve this system");
         }
-        return fitAll([sol], t, n, conds);
+        return fitAll([shifted(sol, t, multiply_1.negate(x0))], t, n, conds);
       }
       function multiplicity(P, r, root) {
         let m = 0;
@@ -28626,6 +28733,14 @@ FACTOR=${p8}`);
         return Math.max(m, 1);
       }
       var isLog = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.LOG);
+      function beforeJump(p, x, x0) {
+        return jumpArguments(p, x).filter((u) => isZero(eval_1.Eval(subst_1.subst(u, x, x0)))).reduce((acc, u) => {
+          const a = derivative_1.derivative(u, x);
+          const sign = assume_1.isPositive(a) ? -1 : assume_1.isNegative(a) ? 1 : 0;
+          const put = (q, name, value) => subst_1.subst(q, list_1.makeList(symbol_1.symbol(name), u), value);
+          return sign ? eval_1.Eval(put(put(put(acc, defs_1.SGN, bignum_1.integer(sign)), defs_1.ABS, multiply_1.multiply(bignum_1.integer(sign), u)), defs_1.DIRAC, defs_1.Constants.zero)) : acc;
+        }, p);
+      }
       function vanishes(p, y, y0) {
         try {
           return isZero(eval_1.Eval(subst_1.subst(p, y, y0)));
@@ -28731,6 +28846,7 @@ FACTOR=${p8}`);
       }
       function atOrder(sol, x, c) {
         let d = defs_1.istensor(sol) ? sol.tensor.elem[c.index] : sol;
+        d = beforeJump(d, x, c.at);
         for (let i = 0; i < c.order; i++) {
           d = derivative_1.derivative(d, x);
         }

@@ -58,7 +58,7 @@ function checkSolutions(
     (acc: string[], f, i) => [...acc, ...Array.from({ length: orders[i] + 1 }, (_, k) => f + k)], []
   );
   const sides = equations.map((e) =>
-    [...e.split('='), '0'].slice(0, 2).map((s) => compileJs(s, [x, ...PARAMETERS, ...variables]))
+    [...e.split('='), '0'].slice(0, 2).map((s) => compileJs(s.replace(/dirac\([^()]*\)/g, '0'), [x, ...PARAMETERS, ...variables]))
   );
   const compiled = solutions.map((s) => compileJs(s, [x, ...NAMES]));
   let checked = 0;
@@ -138,6 +138,32 @@ function checkSystem(equations: string[], fs: string[], ...conds: string[]) {
     const solutions = result.slice(1, -1).split(/,(?![^(]*\))/);
     const order = checkSolutions(t, result, solutions, fs, 't', equations, conds);
     t.is(order - conds.length, constantsIn(result), `constants of ${result}`);
+  });
+}
+
+// A right side with jumps: the equation is checked beside them, but the
+// solution may still be put together wrongly. y^(0) ... y^(n-2) have to be
+// continuous at each jump and y^(n-1) rises there by the weight of an impulse.
+function checkJumps(equation: string, jumps: [number, number][], ...conds: string[]) {
+  checkEquation(equation, ...conds);
+  test(`${equation} at the jumps`, (t) => {
+    const result = dsolve(t, [equation, 'y(x)', ...conds].join(','));
+    const n = orderOf(placeholders(equation, ['y'], 'x'), 'y');
+    CONSTANTS.forEach((c) => {
+      const f = (x: number) => compileJs(result, ['x', ...NAMES])(x, ...c, ...VALUES);
+      jumps.forEach(([at, weight]) => {
+        const beside = (h: number) => {
+          const y = [1, 2, 3, 4].map((k) => f(at + k * h)); // extrapolated to the jump
+          const value = 4 * y[0] - 6 * y[1] + 4 * y[2] - y[3];
+          return n === 1 ? [value] : [value, (-3 * value + 4 * y[0] - y[1]) / (2 * h)];
+        };
+        const [before, after] = [beside(-1e-3), beside(1e-3)];
+        before.forEach((y, k) => {
+          const rise = k === n - 1 ? weight : 0;
+          t.is(true, Math.abs(after[k] - y - rise) < 1e-4, `y^(${k}) at ${at}: ${y}, ${after[k]} with ${result}`);
+        });
+      });
+    });
   });
 }
 
@@ -329,6 +355,35 @@ setup_test(() => {
     [`${y2}=sqrt(1+${y1}^2)`, 'y(0)=1', "y'(0)=0"],
   ].forEach(([equation, ...conds]) => checkEquation(equation, ...conds));
 
+  // steps, kinks and impulses, also before 0 where laplace does not look
+  const step = (p: string) => `(1+sgn(${p}))/2`;
+  (
+    [
+      [`${y1}+y(x)=${step('x-1')}`, [[1, 0]]],
+      [`${y1}+y(x)=${step('x-1')}`, [[1, 0]], 'y(0)=0'],
+      [`${y1}+y(x)=${step('x-1')}`, [[1, 0]], 'y(2)=1'],
+      [`${y1}+y(x)=${step('x-1')}-${step('x-2')}`, [[1, 0], [2, 0]], 'y(0)=0'],
+      [`${y1}+y(x)=abs(x-1)`, [[1, 0]], 'y(0)=0'],
+      [`${y1}+2*y(x)=x*${step('x+1')}`, [[-1, 0]], 'y(-2)=3'],
+      [`${y1}+a*y(x)=${step('b-x')}`, [[0.7, 0]], 'y(0)=0'],
+      [`${y1}+y(x)=sin(x)*${step('x-1')}`, [[1, 0]], 'y(0)=0'],
+      [`${y1}+x*y(x)=x*sgn(x-1)`, [[1, 0]], 'y(0)=0'],
+      [`${y1}=y(x)*${step('x-1')}`, [[1, 0]], 'y(0)=1'],
+      [`${y1}+y(x)=dirac(x-1)`, [[1, 1]], 'y(0)=0'],
+      [`${y1}+y(x)=3*dirac(2*x+1)`, [[-0.5, 1.5]], 'y(0)=1'],
+      [`${y2}+y(x)=${step('x-1')}`, [[1, 0]], 'y(0)=0', "y'(0)=0"],
+      [`${y2}+y(x)=${step('x+1')}`, [[-1, 0]], 'y(-2)=0', "y'(-2)=0"],
+      [`${y2}+y(x)=x*${step('x+1')}`, [[-1, 0]]],
+      [`${y2}+y(x)=abs(x)`, [[0, 0]]],
+      [`${y2}+y(x)=${step('x')}`, [[0, 0]], 'y(1)=0', "y'(1)=0"],
+      [`${y2}+3*${y1}+2*y(x)=abs(x+1)-abs(x-1)`, [[-1, 0], [1, 0]], 'y(0)=1', "y'(0)=0"],
+      [`${y2}+y(x)=dirac(x-1)+dirac(x+1)`, [[-1, 1], [1, 1]], 'y(0)=0', "y'(0)=0"],
+      [`${y2}+2*${y1}+5*y(x)=2*dirac(x)`, [[0, 2]], 'y(1)=0'],
+      [`${y2}=${step('x-1')}`, [[1, 0]], 'y(0)=0', "y'(0)=1"],
+      [`${y2}+y(x)=sgn(x)*tan(x)`, [[0, 0]]],
+    ] as [string, [number, number][], ...string[]][]
+  ).forEach(([equation, jumps, ...conds]) => checkJumps(equation, jumps, ...conds));
+
   const [dx, dy, dz] = ['d(x(t),t)', 'd(y(t),t)', 'd(z(t),t)'];
   checkSystem([`${dx}=y(t)`, `${dy}=-x(t)`], ['x', 'y']);
   checkSystem([`${dx}=y(t)`, `${dy}=-x(t)`], ['x', 'y'], 'x(0)=1', 'y(0)=0');
@@ -336,6 +391,8 @@ setup_test(() => {
   checkSystem([`${dx}=x(t)+y(t)`, `${dy}=y(t)`], ['x', 'y']);
   checkSystem([`${dx}=a*y(t)`, `${dy}=-a*x(t)`], ['x', 'y']);
   checkSystem([`${dx}=x(t)-y(t)+t`, `${dy}=x(t)+y(t)`], ['x', 'y'], 'x(0)=0', 'y(0)=1');
+  checkSystem([`${dx}=-x(t)+sgn(t+1)`, `${dy}=x(t)-y(t)`], ['x', 'y'], 'x(-2)=0', 'y(-2)=1');
+  checkSystem([`${dx}=y(t)+abs(t)`, `${dy}=-x(t)`], ['x', 'y']);
   checkSystem([`${dx}=y(t)+exp(t)`, `${dy}=x(t)`], ['x', 'y']);
   checkSystem([`${dx}=-x(t)`, `${dy}=x(t)-2*y(t)`, `${dz}=2*y(t)`], ['x', 'y', 'z']);
   checkSystem([`${dx}=y(t)+z(t)`, `${dy}=x(t)+z(t)`, `${dz}=x(t)+y(t)`], ['x', 'y', 'z'], 'x(0)=1', 'y(0)=0', 'z(0)=0');

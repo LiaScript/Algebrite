@@ -67,6 +67,7 @@ function heuristicIntegral(F, X, depth) {
         trigOfLog(G, X, depth) ||
         halfPower(G, X, depth) ||
         absLinear(G, X) ||
+        jumpProduct(G, X, depth) ||
         quadraticLog(G, X) ||
         completeSquare(G, X, depth) ||
         specialIntegral(G, X) ||
@@ -279,6 +280,45 @@ function fraction(p) {
     return defs_1.isrational(p) ? new defs_1.Num(p.a.mod(p.b).add(p.b).mod(p.b), p.b) : defs_1.Constants.zero;
 }
 // abs(g) with g = a*X+b: g*abs(g)/(2*a)
+// g(x)*sgn(u) with u = a*(x-x0): sgn(u)*(G(x)-G(x0)) for G' = g, continuous
+// at x0. abs(u)*g is sgn(u)*u*g, dirac(u)*g is g(x0)*sgn(u)/(2*a).
+function jumpProduct(F, X, depth) {
+    const fs = factorsOf(F);
+    for (let k = 0; k < fs.length; k++) {
+        const [base, n] = defs_1.ispower(fs[k]) && is_1.isposint(defs_1.caddr(fs[k])) ? [defs_1.cadr(fs[k]), bignum_1.nativeInt(defs_1.caddr(fs[k]))] : [fs[k], 1];
+        const isDirac = isFn(base, defs_1.DIRAC) && n === 1;
+        const a = isDirac || isFn(base, defs_1.SGN) || isFn(base, defs_1.ABS) ? slope(defs_1.cadr(base), X) : undefined;
+        if (!a) {
+            continue;
+        }
+        const u = defs_1.cadr(base);
+        const x0 = add_1.subtract(X, multiply_1.divide(u, a));
+        const others = fs.filter((_, j) => j !== k).reduce(multiply_1.multiply, defs_1.Constants.one);
+        const sgnu = list_1.makeList(symbol_1.symbol(defs_1.SGN), u);
+        try {
+            if (isDirac) {
+                return eval_1.Eval(multiply_1.multiply(eval_1.Eval(subst_1.subst(others, X, x0)), multiply_1.divide(sgnu, multiply_1.multiply(bignum_1.integer(2), a))));
+            }
+            const g = isFn(base, defs_1.ABS) ? multiply_1.multiply(power_1.power(u, bignum_1.integer(n)), others) : others;
+            if (n % 2 === 0) {
+                return integral_1.integral(g, X, depth + 1);
+            }
+            if (!find_1.Find(g, X)) {
+                return multiply_1.multiply(g, multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ABS), u)), a));
+            }
+            const G = integral_1.integral(g, X, depth + 1);
+            const G0 = eval_1.Eval(subst_1.subst(G, X, x0));
+            if (hasValue(G0)) {
+                return multiply_1.multiply(eval_1.Eval(sgnu), add_1.subtract(G, G0));
+            }
+        }
+        catch (e) {
+            // no antiderivative of g, or a pole at x0
+        }
+    }
+    return undefined;
+}
+const hasValue = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && !find_1.Find(p, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero));
 function absLinear(F, X) {
     if (!isFn(F, defs_1.ABS)) {
         return undefined;

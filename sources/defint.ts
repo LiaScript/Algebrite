@@ -8,6 +8,7 @@ import {
   Constants,
   COS,
   DEFINT,
+  DIRAC,
   INF,
   INTEGRAL,
   isadd,
@@ -27,6 +28,7 @@ import {
 import { Find } from '../runtime/find';
 import { check_esc_flag, stop } from '../runtime/run';
 import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
+import { absval } from './abs';
 import { add, add_all, subtract } from './add';
 import { isNegative, isNonzero, isPositive } from './assume';
 import { boundToValue } from './at';
@@ -38,17 +40,19 @@ import { imag } from './imag';
 import { hasUnknownFunction, integral, realLogs } from './integral';
 import { isplusone, ispolyfactoredorexpandedform, isZeroAtomOrTensor } from './is';
 import { limit, zeroPowerExponent } from './limit';
-import { double, rational } from './bignum';
+import { double, integer, rational } from './bignum';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { defintAtInfinity, powerOverBinomial } from './defint_infinite';
 import { rootsAsAbs } from './integral_algebraic';
+import { slope } from './integral_heuristic';
 import { kinks, pieces, steps } from './fourier';
 import { hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { power } from './power';
 import { real } from './real';
+import { sgn } from './sgn';
 import { simplify } from './simplify';
 import { subst } from './subst';
 
@@ -133,6 +137,11 @@ function definite(F: U, X: U, A: U, B: U): U {
     }
   }
 
+  const impulses = impulsesInside(F, X, A, B);
+  if (impulses !== undefined) {
+    return impulses || unevaluated;
+  }
+
   // abs(u) and sgn(u) with numeric bounds: split at the zeros of u, every
   // piece is integrated with the sign of u put in (abs(x^2-1), abs(sin(x)))
   const split = splitAtKinks(F, X, A, B);
@@ -213,6 +222,38 @@ function definite(F: U, X: U, A: U, B: U): U {
     return unevaluated;
   }
   return add(subtract(arg1, arg2), dir < 0 ? negate(jumps) : jumps);
+}
+
+// The terms g(x)*dirac(a*(x-x0)) of F as g(x0)/abs(a) for x0 between the
+// bounds, plus the integral of the others. null: an impulse on a bound, which
+// counts in full, by half or not at all, or at a pole of g. undefined: no impulse.
+function impulsesInside(F: U, X: U, A: U, B: U): U | null | undefined {
+  const isImpulse = (p: U) => car(p) === symbol(DIRAC) && !!slope(cadr(p), X);
+  let total: U = Constants.zero;
+  let others: U = Constants.zero;
+  for (const term of isadd(F) ? F.tail() : [F]) {
+    const impulse = (ismultiply(term) ? term.tail() : [term]).find(isImpulse);
+    if (!impulse) {
+      others = add(others, term);
+      continue;
+    }
+    const a = slope(cadr(impulse), X);
+    const x0 = subtract(X, divide(cadr(impulse), a));
+    const [toB, toA] = [subtract(B, x0), subtract(A, x0)];
+    if (isZeroAtomOrTensor(toA) || isZeroAtomOrTensor(toB)) {
+      return null;
+    }
+    try {
+      const weight = divide(Eval(subst(divide(term, impulse), X, x0)), absval(multiply(integer(2), a)));
+      total = add(total, multiply(weight, subtract(sgn(toB), sgn(toA))));
+    } catch (e) {
+      return null;
+    }
+  }
+  if (equal(others, F)) {
+    return undefined;
+  }
+  return isZeroAtomOrTensor(others) ? total : add(total, definite(others, X, A, B));
 }
 
 // Ei(x)-log(x) and Ci(x)-log(x) for the bounds below 0: Ci(abs(x)) has the

@@ -13,10 +13,13 @@ import {
   Constants,
   COS,
   DERIVATIVE,
+  DIRAC,
+  Double,
   EVAL,
   INVLAPLACE,
   isadd,
   iscons,
+  isdouble,
   ismultiply,
   issymbol,
   istensor,
@@ -25,6 +28,7 @@ import {
   LOG,
   NIL,
   SETQ,
+  SGN,
   SIN,
   TAN,
   Tensor,
@@ -54,12 +58,13 @@ import {
   irreducibleCubic,
   undeterminedCoefficients
 } from './dsolve_ansatz';
-import { evalExactly } from './float';
+import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
 import { integral } from './integral';
 import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { invlaplace, laplace, linear } from './laplace';
+import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
@@ -106,7 +111,8 @@ the complex log(x) they solve the equation for x < 0 as well.
 
 dsolve([x' = ..., y' = ...], [x(t), y(t)]) solves a first-order linear
 system with constant coefficients and returns [x(t), y(t)]; C1, C2, ...
-are the values at 0.
+are the values at 0, or before the first jump of the right sides when that
+comes earlier. A condition at a jump is the value just before it.
 
 The constant solutions y = y0, h(y0) = 0 of a separable y' = g(x) h(y)
 (and y = 0 of a Bernoulli equation) are only given when a condition
@@ -896,12 +902,26 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
     return sol;
   }
   const s = usr_symbol('$s');
+  // P(d/dx) t = 0
+  const isHomogeneous = (t: U) => {
+    let d = t;
+    let total: U = Constants.zero;
+    for (const c of coeff(P, r)) {
+      total = add(total, multiply(c, d));
+      d = derivative(d, x);
+    }
+    return isZero(total);
+  };
   const particularFor = (g: U): U | null => {
-    const y = invlaplace(divide(laplace(g, x, s), Eval(subst(P, r, s))), s, x);
-    return Find(y, symbol(LAPLACE)) || Find(y, symbol(INVLAPLACE))
+    const x0 = startOf(g, x);
+    const G = x0 && laplace(shifted(g, x, x0), x, s);
+    const y = G && invlaplace(divide(G, Eval(subst(P, r, s))), s, x);
+    return !y || Find(y, symbol(LAPLACE)) || Find(y, symbol(INVLAPLACE))
       ? undeterminedCoefficients(P, r, g, x) ||
           variationOfParameters(basis, divide(g, coeff(P, r)[n]), x)
-      : y;
+      : isZeroAtomOrTensor(x0)
+      ? y
+      : terms(shifted(y, x, negate(x0))).filter((t) => !isHomogeneous(t)).reduce(add, Constants.zero);
   };
   let yp = particularFor(q);
   if (yp === null && isadd(q)) {
@@ -915,6 +935,31 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
   // terms of yp that solve the homogeneous equation go into the constants
   const particular = terms(yp).filter((t) => !basis.some((b) => freeOf(divide(t, b), x)));
   return particular.reduce(add, sol);
+}
+
+const shifted = (p: U, x: U, by: U) => Eval(subst(p, x, add(x, by)));
+
+// the u = a*x + c in sgn(u), abs(u) and dirac(u)
+function jumpArguments(p: U, x: U): U[] {
+  if (!iscons(p)) {
+    return [];
+  }
+  const isJump = [SGN, ABS, DIRAC].some((name) => car(p) === symbol(name));
+  const lin = isJump ? linear(cadr(p), x) : null;
+  return lin && !isZeroAtomOrTensor(lin[0]) ? [cadr(p)] : [...p].reduce((acc: U[], q) => [...acc, ...jumpArguments(q, x)], []);
+}
+
+// laplace only sees x >= 0: the point to start from instead, before the first
+// jump of q when one is at 0 or earlier. null: before 0, but not a number.
+function startOf(q: U, x: U): U | null {
+  const early = jumpArguments(q, x)
+    .map((u) => subtract(x, divide(u, derivative(u, x))))
+    .filter((x0) => isZeroAtomOrTensor(x0) || isNegative(x0) === true)
+    .map(zzfloat);
+  if (!early.every(isdouble)) {
+    return null;
+  }
+  return integer(early.length ? Math.floor(Math.min(...early.map((v) => (v as Double).d))) - 1 : 0);
 }
 
 // y^(n) + ... = g: yp = sum y_i integral(W_i/W) with the Wronskian W of the
@@ -956,7 +1001,7 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
   const ys = Ys.map((_, j) => usr_symbol('$y' + (j + 1)));
   const ds = Ys.map((_, j) => usr_symbol('$d' + (j + 1)));
   const transforms = Ys.map((_, j) => usr_symbol('$Y' + (j + 1)));
-  const eqs = odes.map((ode) => {
+  const lins = odes.map((ode) => {
     let E = ode;
     Ys.forEach((F, j) => {
       const dF = new Cons(symbol(DERIVATIVE), new Cons(F, new Cons(t, symbol(NIL))));
@@ -970,11 +1015,18 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
     ) {
       stop('dsolve: only first-order linear systems with constant coefficients are supported');
     }
-    return transforms.reduce((acc: U, Yj, j) => {
+    return lin;
+  });
+  const x0 = startOf(makeList(...lins.map((lin) => lin.q)), t);
+  if (x0 === null) {
+    stop('dsolve: the position of a jump before ' + t + ' = 0 must be a number');
+  }
+  const eqs = lins.map((lin) =>
+    transforms.reduce((acc: U, Yj, j) => {
       const dYj = subtract(multiply(s, Yj), constant(j + 1));
       return add(acc, add(multiply(lin.a[n + j], dYj), multiply(lin.a[j], Yj)));
-    }, negate(laplace(lin.q, t, s)));
-  });
+    }, negate(laplace(shifted(lin.q, t, x0), t, s)))
+  );
   const solved = solveLinearSystem(build_tensor(eqs), build_tensor(transforms) as Tensor);
   if (transforms.some((Yj) => Find(solved, Yj))) {
     stop('dsolve: system has no unique solution');
@@ -983,7 +1035,7 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
   if (Find(sol, symbol(LAPLACE)) || Find(sol, symbol(INVLAPLACE))) {
     stop('dsolve: the laplace transform does not solve this system');
   }
-  return fitAll([sol], t, n, conds);
+  return fitAll([shifted(sol, t, negate(x0))], t, n, conds);
 }
 
 // number of successive derivatives of P, P itself first, that vanish at root
@@ -998,6 +1050,23 @@ function multiplicity(P: U, r: U, root: U): number {
 // ------------------------------------------------------------- helpers
 
 const isLog = (p: U) => car(p) === symbol(LOG);
+
+// p as it is just before x0 when it jumps there: y(0) = 0 is the state that
+// dirac(x) finds
+function beforeJump(p: U, x: U, x0: U): U {
+  return jumpArguments(p, x)
+    .filter((u) => isZero(Eval(subst(u, x, x0))))
+    .reduce((acc, u) => {
+      const a = derivative(u, x);
+      const sign = isPositive(a) ? -1 : isNegative(a) ? 1 : 0;
+      const put = (q: U, name: string, value: U) => subst(q, makeList(symbol(name), u), value);
+      return sign
+        ? Eval(
+            put(put(put(acc, SGN, integer(sign)), ABS, multiply(integer(sign), u)), DIRAC, Constants.zero)
+          )
+        : acc;
+    }, p);
+}
 
 // p = 0 at y = y0; a p without value there does not vanish
 function vanishes(p: U, y: U, y0: U): boolean {
@@ -1138,6 +1207,7 @@ function keepSatisfying(sols: U[], x: U, conds: Condition[]): U[] {
 
 function atOrder(sol: U, x: U, c: Condition): U {
   let d = istensor(sol) ? sol.tensor.elem[c.index] : sol; // a system
+  d = beforeJump(d, x, c.at);
   for (let i = 0; i < c.order; i++) {
     d = derivative(d, x);
   }

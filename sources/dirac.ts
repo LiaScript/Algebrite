@@ -9,6 +9,7 @@ import {
   U
 } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
+import { isNonzero, isReal } from './assume';
 import { Eval } from './eval';
 import { isnegativeterm } from './is';
 import { makeList } from './list';
@@ -47,6 +48,10 @@ function ydirac(p1: U): U {
     if (MZERO(mmul(p1.q.a, p1.q.b))) {
       return makeList(symbol(DIRAC), p1);
     }
+    return Constants.zero;
+  }
+
+  if (isReal(p1) === true && isNonzero(p1) === true) {
     return Constants.zero;
   }
 

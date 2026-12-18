@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.dirac = exports.Eval_dirac = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
+const assume_1 = require("./assume");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
@@ -39,6 +40,9 @@ function ydirac(p1) {
         if (defs_1.MZERO(mmul_1.mmul(p1.q.a, p1.q.b))) {
             return list_1.makeList(symbol_1.symbol(defs_1.DIRAC), p1);
         }
+        return defs_1.Constants.zero;
+    }
+    if (assume_1.isReal(p1) === true && assume_1.isNonzero(p1) === true) {
         return defs_1.Constants.zero;
     }
     if (is_1.isnegativeterm(p1)) {

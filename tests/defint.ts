@@ -349,4 +349,28 @@ run_test([
 
   'defint(sqrt(x)*exp(-a*x),x,0,inf)',
   'pi^(1/2)/(2*a^(3/2))',
+
+  // impulses: g(x0)/abs(a) for an x0 between the bounds
+  'defint(dirac(x-1)*exp(x),x,0,2)',
+  'e',
+
+  'defint(dirac(x),x,-inf,inf)',
+  '1',
+
+  'defint(dirac(x-3),x,0,2)',
+  '0',
+
+  'defint(dirac(2*x-1)*x,x,1,0)',
+  '-1/4',
+
+  // beside a kink at the same point
+  'defint(dirac(x)+abs(x),x,-1,1)',
+  '2',
+
+  'defint(dirac(x-1),x,0,b)',
+  '1/2+1/2*sgn(-1+b)',
+
+  // on a bound it counts in full, by half or not at all
+  'defint(dirac(x),x,0,2)',
+  'defint(dirac(x),x,0,2)',
 ]);

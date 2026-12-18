@@ -17,6 +17,8 @@ import {
   COSH,
   DEFINT,
   DERIVATIVE,
+  DIRAC,
+  INF,
   INTEGRAL,
   PRODUCT,
   SUM,
@@ -31,6 +33,7 @@ import {
   isrational,
   LOG,
   Num,
+  SGN,
   SIN,
   SINH,
   TAN,
@@ -125,6 +128,7 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     trigOfLog(G, X, depth) ||
     halfPower(G, X, depth) ||
     absLinear(G, X) ||
+    jumpProduct(G, X, depth) ||
     quadraticLog(G, X) ||
     completeSquare(G, X, depth) ||
     specialIntegral(G, X) ||
@@ -361,6 +365,48 @@ function fraction(p: U): U {
 }
 
 // abs(g) with g = a*X+b: g*abs(g)/(2*a)
+// g(x)*sgn(u) with u = a*(x-x0): sgn(u)*(G(x)-G(x0)) for G' = g, continuous
+// at x0. abs(u)*g is sgn(u)*u*g, dirac(u)*g is g(x0)*sgn(u)/(2*a).
+function jumpProduct(F: U, X: U, depth: number): U | undefined {
+  const fs = factorsOf(F);
+  for (let k = 0; k < fs.length; k++) {
+    const [base, n] =
+      ispower(fs[k]) && isposint(caddr(fs[k])) ? [cadr(fs[k]), nativeInt(caddr(fs[k]))] : [fs[k], 1];
+    const isDirac = isFn(base, DIRAC) && n === 1;
+    const a = isDirac || isFn(base, SGN) || isFn(base, ABS) ? slope(cadr(base), X) : undefined;
+    if (!a) {
+      continue;
+    }
+    const u = cadr(base);
+    const x0 = subtract(X, divide(u, a));
+    const others = fs.filter((_, j) => j !== k).reduce(multiply, Constants.one);
+    const sgnu = makeList(symbol(SGN), u);
+    try {
+      if (isDirac) {
+        return Eval(multiply(Eval(subst(others, X, x0)), divide(sgnu, multiply(integer(2), a))));
+      }
+      const g = isFn(base, ABS) ? multiply(power(u, integer(n)), others) : others;
+      if (n % 2 === 0) {
+        return integral(g, X, depth + 1);
+      }
+      if (!Find(g, X)) {
+        return multiply(g, divide(Eval(makeList(symbol(ABS), u)), a));
+      }
+      const G = integral(g, X, depth + 1);
+      const G0 = Eval(subst(G, X, x0));
+      if (hasValue(G0)) {
+        return multiply(Eval(sgnu), subtract(G, G0));
+      }
+    } catch (e) {
+      // no antiderivative of g, or a pole at x0
+    }
+  }
+  return undefined;
+}
+
+const hasValue = (p: U) =>
+  !Find(p, symbol(INF)) && !Find(p, makeList(symbol(LOG), Constants.zero));
+
 function absLinear(F: U, X: U): U | undefined {
   if (!isFn(F, ABS)) {
     return undefined;
