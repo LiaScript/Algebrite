@@ -176,7 +176,8 @@ function append(p1, p2) {
 }
 exports.append = append;
 // Integer-order Bessel functions.
-// J for abs(n) <= abs(x): (1/2pi) int_0^2pi cos(n t - x sin t) dt, the
+// J for abs(x) >= 25 by Hankel's expansion when it converges (see hankel).
+// Else for abs(n) <= abs(x): (1/2pi) int_0^2pi cos(n t - x sin t) dt, the
 // trapezoidal rule is exponentially accurate for this periodic integrand.
 // For abs(n) > abs(x) J is small (J_20(0.01) ~ 1e-66) and the integral
 // only gives rounding noise: Miller's backward recurrence instead.
@@ -184,11 +185,15 @@ function jn(n, x) {
     if (x === 0) {
         return n === 0 ? 1 : 0;
     }
-    if (Math.abs(n) > Math.abs(x)) {
-        // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
-        const odd = n % 2 !== 0;
-        const sign = odd && n < 0 !== x < 0 ? -1 : 1;
-        return sign * millerJ(Math.abs(n), Math.abs(x));
+    // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
+    const sign = n % 2 !== 0 && n < 0 !== x < 0 ? -1 : 1;
+    const [order, a] = [Math.abs(n), Math.abs(x)];
+    const big = a >= 25 ? hankel(order, a) : undefined;
+    if (big) {
+        return sign * big[0];
+    }
+    if (order > a) {
+        return sign * millerJ(order, a);
     }
     const m = 2 * Math.ceil(Math.abs(x) + Math.abs(n)) + 64;
     let sum = 0;
@@ -229,9 +234,8 @@ function millerJ(n, x) {
     }
     return answer / (2 * sum + here);
 }
-// Y (x > 0), with Y_(-n) = (-1)^n Y_n. For x >= 25 and x >= n^2 Hankel's
-// asymptotic expansion, summed while its terms decrease (the error is
-// about e^(-2x)); else the integral representation
+// Y (x > 0), with Y_(-n) = (-1)^n Y_n. For x >= 25 Hankel's asymptotic
+// expansion when it converges (see hankel); else the integral representation
 //   (1/pi) int_0^pi sin(x sin t - n t) dt
 //   - (1/pi) int_0^inf (e^(n t) + (-1)^n e^(-n t)) e^(-x sinh t) dt
 // by tanh-sinh quadrature, the second integral cut off where its integrand
@@ -242,8 +246,9 @@ function yn(n, x) {
     }
     const sign = n < 0 && n % 2 !== 0 ? -1 : 1;
     n = Math.abs(n);
-    if (x >= 25 && x >= n * n) {
-        return sign * hankelY(n, x);
+    const big = x >= 25 ? hankel(n, x) : undefined;
+    if (big) {
+        return sign * big[1];
     }
     const first = tanhSinh((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
     let T = 1;
@@ -255,15 +260,18 @@ function yn(n, x) {
     return (sign * (first - second)) / Math.PI;
 }
 exports.yn = yn;
-// Y_n(x) = sqrt(2/(pi x)) (P sin(c) + Q cos(c)), c = x - n pi/2 - pi/4, with
+// [J_n(x), Y_n(x)] for large x > 0: sqrt(2/(pi x)) times P cos(c) - Q sin(c)
+// and P sin(c) + Q cos(c), c = x - n pi/2 - pi/4, with
 // a_k = prod_(j<=k) (4n^2 - (2j-1)^2) / (k! (8x)^k) in P (even k, signs
-// alternating) and Q (odd k)
-function hankelY(n, x) {
+// alternating) and Q (odd k), summed while the terms decrease. The series
+// diverges; the error is about the smallest term, e^(-2x) for x >> n^2.
+// undefined when that term stays above 1e-16 (x not large enough for n).
+function hankel(n, x) {
     const mu = 4 * n * n;
     let P = 1;
     let Q = 0;
     let a = 1;
-    for (let k = 1; k < 200; k++) {
+    for (let k = 1; k < 1000; k++) {
         const next = (a * (mu - (2 * k - 1) * (2 * k - 1))) / (k * 8 * x);
         if (Math.abs(next) >= Math.abs(a) || next === 0) {
             break;
@@ -278,12 +286,16 @@ function hankelY(n, x) {
             P += term;
         }
     }
+    if (Math.abs(a) > 1e-16) {
+        return undefined;
+    }
     // sin(x - phi) from sin(x) and cos(x): x - phi would round for large x
     const phi = (n % 4) * (Math.PI / 2) + Math.PI / 4;
     const [sx, cx] = [Math.sin(x), Math.cos(x)];
     const sinC = sx * Math.cos(phi) - cx * Math.sin(phi);
     const cosC = cx * Math.cos(phi) + sx * Math.sin(phi);
-    return Math.sqrt(2 / (Math.PI * x)) * (P * sinC + Q * cosC);
+    const scale = Math.sqrt(2 / (Math.PI * x));
+    return [scale * (P * cosC - Q * sinC), scale * (P * sinC + Q * cosC)];
 }
 // int_a^b f by the tanh-sinh (double exponential) rule, the step halved
 // until two levels agree to 1e-15 of int abs(f); exponentially accurate for

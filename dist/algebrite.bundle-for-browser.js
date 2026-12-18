@@ -1541,10 +1541,14 @@
         if (x === 0) {
           return n === 0 ? 1 : 0;
         }
-        if (Math.abs(n) > Math.abs(x)) {
-          const odd = n % 2 !== 0;
-          const sign = odd && n < 0 !== x < 0 ? -1 : 1;
-          return sign * millerJ(Math.abs(n), Math.abs(x));
+        const sign = n % 2 !== 0 && n < 0 !== x < 0 ? -1 : 1;
+        const [order, a] = [Math.abs(n), Math.abs(x)];
+        const big = a >= 25 ? hankel(order, a) : void 0;
+        if (big) {
+          return sign * big[0];
+        }
+        if (order > a) {
+          return sign * millerJ(order, a);
         }
         const m = 2 * Math.ceil(Math.abs(x) + Math.abs(n)) + 64;
         let sum = 0;
@@ -1586,8 +1590,9 @@
         }
         const sign = n < 0 && n % 2 !== 0 ? -1 : 1;
         n = Math.abs(n);
-        if (x >= 25 && x >= n * n) {
-          return sign * hankelY(n, x);
+        const big = x >= 25 ? hankel(n, x) : void 0;
+        if (big) {
+          return sign * big[1];
         }
         const first = tanhSinh((t) => Math.sin(x * Math.sin(t) - n * t), 0, Math.PI);
         let T = 1;
@@ -1599,12 +1604,12 @@
         return sign * (first - second) / Math.PI;
       }
       exports.yn = yn;
-      function hankelY(n, x) {
+      function hankel(n, x) {
         const mu = 4 * n * n;
         let P = 1;
         let Q = 0;
         let a = 1;
-        for (let k = 1; k < 200; k++) {
+        for (let k = 1; k < 1e3; k++) {
           const next = a * (mu - (2 * k - 1) * (2 * k - 1)) / (k * 8 * x);
           if (Math.abs(next) >= Math.abs(a) || next === 0) {
             break;
@@ -1617,11 +1622,15 @@
             P += term;
           }
         }
+        if (Math.abs(a) > 1e-16) {
+          return void 0;
+        }
         const phi = n % 4 * (Math.PI / 2) + Math.PI / 4;
         const [sx, cx] = [Math.sin(x), Math.cos(x)];
         const sinC = sx * Math.cos(phi) - cx * Math.sin(phi);
         const cosC = cx * Math.cos(phi) + sx * Math.sin(phi);
-        return Math.sqrt(2 / (Math.PI * x)) * (P * sinC + Q * cosC);
+        const scale = Math.sqrt(2 / (Math.PI * x));
+        return [scale * (P * cosC - Q * sinC), scale * (P * sinC + Q * cosC)];
       }
       function tanhSinh(f, a, b) {
         const c = (a + b) / 2;

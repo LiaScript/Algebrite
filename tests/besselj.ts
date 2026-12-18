@@ -124,6 +124,14 @@ run_test([
   'abs(besselj(50,1.0)/(2.9060049481732393945*10^(-80))-1)<10^(-13)',
   '1',
 
+  // large x by Hankel's expansion: the integral lost about 10 digits to
+  // the rounding of x*sin(t)
+  'abs(besselj(0,1000.0)-0.024786686152420174561)<10^(-17)',
+  '1',
+
+  'abs(besselj(1,100000.0)-0.0018467575628825677164)<10^(-17)',
+  '1',
+
   // J_(-3) = -J_3, J_4(-x) = J_4(x)
   'abs(besselj(-3,0.5)/(-0.0025637299945872440754)-1)<10^(-13)',
   '1',
