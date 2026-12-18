@@ -6,6 +6,7 @@ const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const conj_1 = require("./conj");
 const bignum_1 = require("./bignum");
 const arctan_1 = require("./arctan");
 const denominator_1 = require("./denominator");
@@ -100,6 +101,7 @@ function arg(z, upToTurns = false) {
     if (q) {
         return q;
     }
+    z = conj_1.splitNegatives(z);
     const a = principal(add_1.subtract(yyarg(numerator_1.numerator(z)), yyarg(denominator_1.denominator(z))));
     return upToTurns || staysPrincipal(a) ? a : list_1.makeList(symbol_1.symbol(defs_1.ARG), z);
 }

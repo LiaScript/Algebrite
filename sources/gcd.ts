@@ -20,6 +20,7 @@ import { Eval } from './eval';
 import { factorpoly } from './factorpoly';
 import { gcdMultivariate } from './gcd_multivariate';
 import {
+  isminusone,
   isnegativenumber,
   isplusone,
   ispolyexpandedform,
@@ -236,8 +237,9 @@ function gcd_powers_with_same_base(base1: U, base2: U): U {
   // stay two factors of a product, so the gcd of 3*3^(1/2)*z and
   // 3*3^(1/2)*a, the product of the gcds of all pairs, came out as
   // 9*3^(1/2). condense then left a fraction in the sum, and numerator and
-  // denominator recursed forever between the two forms.
-  if (!equal(base1, base2) || (isNumericAtom(base1) && ispow1 !== ispow2)) {
+  // denominator recursed forever between the two forms. The same happened
+  // with i and (-1)^(1/3), which are units.
+  if (!equal(base1, base2) || isminusone(base1) || (isNumericAtom(base1) && ispow1 !== ispow2)) {
     return Constants.one;
   }
 

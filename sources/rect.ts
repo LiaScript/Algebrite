@@ -20,6 +20,7 @@ import { get_binding, symbol } from '../runtime/symbol';
 import { abs } from './abs';
 import { add } from './add';
 import { arg } from './arg';
+import { splitNegatives } from './conj';
 import { cosine } from './cos';
 import { Eval } from './eval';
 import { isimaginaryunit, isZeroAtomOrTensor } from './is';
@@ -37,6 +38,7 @@ export function Eval_rect(p1: U) {
 }
 
 export function rect(p1: U): U {
+  p1 = splitNegatives(p1);
   const input = p1;
 
   if (DEBUG_RECT) {

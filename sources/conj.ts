@@ -1,11 +1,14 @@
-import { allSymbolsReal } from './assume';
-import { cadr, CONJ, Constants, iscons, ispower, istensor, U } from '../runtime/defs';
+import { add } from './add';
+import { allSymbolsReal, isNegative, isReal } from './assume';
+import { caddr, cadr, car, CONJ, Constants, iscons, ispower, istensor, LOG, U } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { clockform } from './clock';
 import { Eval } from './eval';
-import { isminusone } from './is';
-import { negate } from './multiply';
+import { isinteger, isminusone } from './is';
+import { logarithm } from './log';
+import { multiply, negate } from './multiply';
 import { polar } from './polar';
+import { power } from './power';
 import { subst } from './subst';
 import { makeList } from './list';
 import { symbol } from '../runtime/symbol';
@@ -32,6 +35,7 @@ export function Eval_conj(p1: U) {
 
 // conjugate of an evaluated expression
 export function conj(p1: U): U {
+  p1 = splitNegatives(p1);
   // Symbols are real, so only powers of -1 (i is (-1)^(1/2)) are complex.
   // Without any, the value is real: going through polar would lose the
   // sign, since arg() assumes symbols positive (conj(a-b) gave abs(a-b)).
@@ -44,6 +48,26 @@ export function conj(p1: U): U {
   } else {
     return conjugate(p1);
   }
+}
+
+// (1-5^(1/2))^(1/3) looks real and is not: (-1)^(1/3)*(-1+5^(1/2))^(1/3), as
+// the evaluator writes it for the base -5. Likewise the log of such a number.
+export function splitNegatives(p: U): U {
+  if (!iscons(p)) {
+    return p;
+  }
+  const args = p.tail();
+  const split = args.map(splitNegatives);
+  if (split.some((a, i) => a !== args[i])) {
+    p = Eval(makeList(car(p), ...split));
+  }
+  if (ispower(p) && !isinteger(caddr(p)) && !isminusone(cadr(p)) && isNegative(cadr(p)) && isReal(caddr(p))) {
+    return multiply(power(Constants.negOne, caddr(p)), power(negate(cadr(p)), caddr(p)));
+  }
+  if (car(p) === symbol(LOG) && isNegative(cadr(p))) {
+    return add(logarithm(negate(cadr(p))), multiply(Constants.imaginaryunit, Constants.Pi()));
+  }
+  return p;
 }
 
 function hasPowerOfMinusOne(p: U): boolean {

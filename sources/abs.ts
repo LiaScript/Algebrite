@@ -25,7 +25,7 @@ import { symbol } from "../runtime/symbol";
 import { exponential } from '../sources/misc';
 import { add } from './add';
 import { integer, rational } from './bignum';
-import { conjugate } from './conj';
+import { conjugate, splitNegatives } from './conj';
 import { denominator } from './denominator';
 import { Eval } from './eval';
 import { zzfloat } from './float';
@@ -130,6 +130,7 @@ export function abs(p1: U): U {
 }
 
 export function absval(p1: U): U {
+  p1 = splitNegatives(p1);
   const input = p1;
 
   if (DEBUG_ABS) {

@@ -1,9 +1,16 @@
 import {
+  caddr,
   cadr,
+  car,
   Constants,
+  COS,
+  iscons,
   isdouble,
   isNumericAtom,
+  ispower,
+  isrational,
   istensor,
+  noexpand,
   SECRETX,
   Tensor,
   U
@@ -14,15 +21,19 @@ import { imag } from './imag';
 import { real } from './real';
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
-import { subtract } from './add';
+import { Find } from '../runtime/find';
+import { add, subtract } from './add';
+import { adj } from './adj';
 import { integer, nativeDouble } from './bignum';
 import { det } from './det';
 import { withFractions } from './decimals';
 import { Eval } from './eval';
-import { isZeroAtomOrTensor } from './is';
+import { gcd } from './gcd';
+import { isinteger, isZeroAtomOrTensor } from './is';
 import { divide, multiply, negate } from './multiply';
 import { roots } from './roots';
 import { simplify } from './simplify';
+import { subst } from './subst';
 import { check_tensor_dimensions } from './tensor';
 
 // rref(M): reduced row echelon form, exact arithmetic.
@@ -81,9 +92,15 @@ export function Eval_eigenvectors(p1: U) {
 }
 
 function eigenvectors(M: Tensor): U {
+  const values = eigenvalues(M);
+  const hard = M.elem.every(isNumericAtom) && values.length === M.dim[0] && values.some(isCubicRoot);
+  const v = hard && polynomialEigenvector(M);
   return matrix(
     ([] as U[][]).concat(
-      ...eigenvalues(M).map((lambda) => {
+      ...values.map((lambda) => {
+        if (v && isCubicRoot(lambda)) {
+          return [v.map((e) => noexpand(Eval, subst(e, symbol(SECRETX), lambda)))];
+        }
         const basis = nullBasis(shift(M, lambda));
         if (!basis.length) {
           // M-lambda*I is singular: a zero rowReduce cannot recognise
@@ -93,6 +110,37 @@ function eigenvectors(M: Tensor): U {
       })
     )
   );
+}
+
+// The root of a cubic in radicals or as a cosine: elimination with it takes
+// seconds to minutes
+function isCubicRoot(p: U): boolean {
+  return (
+    car(p) === symbol(COS) ||
+    (ispower(p) && isrational(caddr(p)) && !isinteger(multiply(integer(2), caddr(p)))) ||
+    (iscons(p) && p.tail().some(isCubicRoot))
+  );
+}
+
+// For simple eigenvalues adj(M-x*I) = v*w^T at x = lambda, so adj(M-x*I)*u is
+// an eigenvector for every one of them, unless w*u = 0. With
+// u = [1,k,k^2,...] that happens for finitely many k, and exactly when the
+// entries have a common zero with the characteristic polynomial.
+function polynomialEigenvector(M: Tensor): U[] {
+  const A = shift(M, symbol(SECRETX));
+  const p = det(A);
+  const rows = adj(A) as Tensor;
+  const n = M.dim[0];
+  for (let k = 0; ; k++) {
+    const v = Array.from({ length: n }, (_, i) =>
+      rows.elem
+        .slice(i * n, (i + 1) * n)
+        .reduce((sum: U, e, j) => add(sum, multiply(e, integer(k ** j))), Constants.zero)
+    );
+    if (!Find(v.reduce(gcd, p), symbol(SECRETX))) {
+      return v;
+    }
+  }
 }
 
 export function eigenvalues(M: Tensor): U[] {

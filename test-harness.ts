@@ -212,6 +212,42 @@ export function run_value_test(cases: [string, number][], open: RegExp, toleranc
   );
 }
 
+const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
+const JS: { [name: string]: unknown } = {
+  ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
+  arcsin: Math.asin,
+  arccos: Math.acos,
+  arctan: Math.atan,
+  arcsinh: Math.asinh,
+  arccosh: Math.acosh,
+  arctanh: Math.atanh,
+  ceiling: Math.ceil,
+  round: (t: number) => Math.floor(t + 0.5),
+  sgn: Math.sign,
+  mod: (a: number, b: number) => ((a % b) + b) % b,
+  pi: Math.PI,
+  e: Math.E,
+  and: (...c: unknown[]) => c.every(Boolean),
+  or: (...c: unknown[]) => c.some(Boolean),
+};
+
+// An expression as it is typed or printed, as a function of its variables
+// that Algebrite has no part in. A list gives an array.
+export function compileJs(s: string, variables: string[]): (...values: number[]) => any {
+  // -x^2 is -(x^2), which ** refuses without parentheses
+  const js = s.replace(/(^|[([,*/+<>=-])-/g, '$1-1*').replace(/\^/g, '**');
+  const f = new Function(...variables, ...Object.keys(JS), `return ${js}`);
+  return (...values) => f(...values, ...Object.values(JS));
+}
+
+// the same numbers in every run
+export function randomNumbers(seed: number): () => number {
+  return () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+}
+
 export function ava_run(t, input, expected) {
   setup_test(() => t.is(expected, run(input)));
 }

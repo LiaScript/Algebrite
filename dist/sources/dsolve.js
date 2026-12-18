@@ -35,10 +35,11 @@ function Eval_dsolve(p1) {
     const Y = defs_1.caddr(p1);
     const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
     const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
-    return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => float_1.evalExactly(evalDsolve, p1)));
+    const bound = at_1.boundToValue(calls.map(defs_1.cadr));
+    return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(bound, () => float_1.evalExactly((p) => evalDsolve(p, bound), p1)));
 }
 exports.Eval_dsolve = Eval_dsolve;
-function evalDsolve(p1) {
+function evalDsolve(p1, bound) {
     const used = [];
     symbol_1.collectUserSymbols(p1, used);
     takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => (m ? +m[1] : 0));
@@ -50,7 +51,7 @@ function evalDsolve(p1) {
     const conds = [];
     for (let p = defs_1.cdddr(p1); defs_1.iscons(p); p = defs_1.cdr(p)) {
         const ics = defs_1.car(p);
-        conds.push(...(defs_1.istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys)));
+        conds.push(...(defs_1.istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys, bound)));
     }
     // the equations unevaluated: Eval would take x' = y as a definition
     const eqs = defs_1.cadr(p1);
@@ -63,7 +64,7 @@ function evalDsolve(p1) {
     return sols.length === 1 ? sols[0] : scan_1.build_tensor(sols);
 }
 // y(0)=1, y'(0)=0 or d(y(x),x)(0)=0, read without Eval: y(0)=1 would define y
-function condition(e, Ys) {
+function condition(e, Ys, bound) {
     const Y = Ys[0];
     const isEquation = defs_1.car(e) === symbol_1.symbol(defs_1.SETQ) || defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ);
     // the parser reads d(y(x),x)(0) as the call eval(d(y(x),x))(0)
@@ -88,6 +89,10 @@ function condition(e, Ys) {
     const index = Ys.findIndex((F) => defs_1.car(F) === defs_1.car(lhs));
     if (!isEquation || index < 0 || defs_1.cddr(lhs) !== symbol_1.symbol(defs_1.NIL)) {
         run_1.stop("dsolve: conditions must look like y(0)=1, y'(0)=1 or d(y(x),x,2)(0)=1");
+    }
+    // d(y(x),x)=0 names a point only after x=2, else C1 would depend on x
+    if (find_1.Find(x0, defs_1.cadr(Y)) && !bound.includes(defs_1.cadr(Y))) {
+        run_1.stop(`dsolve: a condition needs a point, like y(0)=1 or y'(0)=1`);
     }
     return { index, order, at: x0, value: eval_1.Eval(defs_1.caddr(e)) };
 }
@@ -517,9 +522,17 @@ function characteristic(P, r, n, q, x, rightSide = q) {
         return sol;
     }
     const s = symbol_1.usr_symbol('$s');
-    let yp = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(q, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
-    if (find_1.Find(yp, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(yp, symbol_1.symbol(defs_1.INVLAPLACE))) {
-        yp = variationOfParameters(basis, multiply_1.divide(q, coeff_1.coeff(P, r)[n]), x);
+    const particularFor = (g) => {
+        const y = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(g, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
+        return find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE))
+            ? variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x)
+            : y;
+    };
+    let yp = particularFor(q);
+    if (yp === null && defs_1.isadd(q)) {
+        // one term may need laplace and another one the integrals
+        const parts = q.tail().map(particularFor);
+        yp = parts.includes(null) ? null : parts.reduce(add_1.add);
     }
     if (yp === null) {
         run_1.stop('dsolve: no particular solution for the right side ' + rightSide);

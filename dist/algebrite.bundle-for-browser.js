@@ -5028,6 +5028,7 @@
       var abs_1 = require_abs();
       var add_1 = require_add();
       var arg_1 = require_arg();
+      var conj_1 = require_conj();
       var cos_1 = require_cos();
       var eval_1 = require_eval();
       var is_1 = require_is();
@@ -5040,6 +5041,7 @@
       }
       exports.Eval_rect = Eval_rect;
       function rect(p1) {
+        p1 = conj_1.splitNegatives(p1);
         const input = p1;
         if (DEBUG_RECT) {
           console.log(`RECT of ${input}`);
@@ -7356,6 +7358,7 @@
       var find_1 = require_find();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var conj_1 = require_conj();
       var bignum_1 = require_bignum();
       var arctan_1 = require_arctan();
       var denominator_1 = require_denominator();
@@ -7385,6 +7388,7 @@
         if (q) {
           return q;
         }
+        z = conj_1.splitNegatives(z);
         const a = principal(add_1.subtract(yyarg(numerator_1.numerator(z)), yyarg(denominator_1.denominator(z))));
         return upToTurns || staysPrincipal(a) ? a : list_1.makeList(symbol_1.symbol(defs_1.ARG), z);
       }
@@ -7537,6 +7541,96 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/log.js
+  var require_log = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/log.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.logarithm = exports.Eval_log = void 0;
+      var assume_1 = require_assume();
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var add_1 = require_add();
+      var arg_1 = require_arg();
+      var bignum_1 = require_bignum();
+      var denominator_1 = require_denominator();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var power_1 = require_power();
+      var quantity_1 = require_quantity();
+      function Eval_log(p1) {
+        const x = quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "log");
+        if (!defs_1.iscons(defs_1.cddr(p1))) {
+          return logarithm(x);
+        }
+        const base = quantity_1.requireDimensionless(eval_1.Eval(defs_1.caddr(p1)), "log");
+        return exactLog(x, base) || multiply_1.divide(logarithm(x), logarithm(base));
+      }
+      exports.Eval_log = Eval_log;
+      function exactLog(x, base) {
+        if (!defs_1.isrational(x) || !defs_1.isrational(base)) {
+          return void 0;
+        }
+        const n = Math.round(Math.log(bignum_1.nativeDouble(x)) / Math.log(bignum_1.nativeDouble(base)));
+        if (Number.isFinite(n) && misc_1.equal(power_1.power(base, bignum_1.integer(n)), x)) {
+          return bignum_1.integer(n);
+        }
+        return void 0;
+      }
+      function logarithm(p1) {
+        if (p1 === symbol_1.symbol(defs_1.E)) {
+          return defs_1.Constants.one;
+        }
+        if (is_1.equaln(p1, 1)) {
+          return defs_1.Constants.zero;
+        }
+        if (is_1.isnegativenumber(p1)) {
+          return add_1.add(logarithm(multiply_1.negate(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
+        }
+        if (defs_1.isdouble(p1)) {
+          return bignum_1.double(Math.log(p1.d));
+        }
+        if (is_1.iscomplexnumber(p1)) {
+          return add_1.add(logarithm(abs_1.absval(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, arg_1.arg(p1)));
+        }
+        if (is_1.isfraction(p1)) {
+          return add_1.subtract(logarithm(numerator_1.numerator(p1)), logarithm(denominator_1.denominator(p1)));
+        }
+        if (defs_1.ispower(p1)) {
+          const [a, b] = [defs_1.cadr(p1), defs_1.caddr(p1)];
+          if (assume_1.isPositive(a) && assume_1.isReal(b)) {
+            return multiply_1.multiply(b, logarithm(a));
+          }
+          if (is_1.iseveninteger(b) && assume_1.isReal(a)) {
+            return multiply_1.multiply(b, logarithm(abs_1.abs(a)));
+          }
+          if (defs_1.isrational(b) && isInHalfOpenUnit(b)) {
+            return multiply_1.multiply(b, logarithm(a));
+          }
+          return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
+        }
+        if (defs_1.ismultiply(p1)) {
+          const factors = p1.tail();
+          if (factors.filter((f) => !assume_1.isPositive(f)).length > 1) {
+            return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
+          }
+          return factors.map(logarithm).reduce(add_1.add, defs_1.Constants.zero);
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
+      }
+      exports.logarithm = logarithm;
+      function isInHalfOpenUnit(b) {
+        const v = bignum_1.convert_rational_to_double(b);
+        return v > -1 && v <= 1;
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/polar.js
   var require_polar = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/polar.js"(exports) {
@@ -7573,15 +7667,18 @@
     "bazel-out/k8-fastbuild/bin/sources/conj.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.conjugate = exports.conj = exports.Eval_conj = void 0;
+      exports.conjugate = exports.splitNegatives = exports.conj = exports.Eval_conj = void 0;
+      var add_1 = require_add();
       var assume_1 = require_assume();
       var defs_1 = require_defs();
       var find_1 = require_find();
       var clock_1 = require_clock();
       var eval_1 = require_eval();
       var is_1 = require_is();
+      var log_1 = require_log();
       var multiply_1 = require_multiply();
       var polar_1 = require_polar();
+      var power_1 = require_power();
       var subst_1 = require_subst();
       var list_1 = require_list();
       var symbol_1 = require_symbol();
@@ -7591,6 +7688,7 @@
       }
       exports.Eval_conj = Eval_conj;
       function conj(p1) {
+        p1 = splitNegatives(p1);
         if (!hasPowerOfMinusOne(p1)) {
           return assume_1.allSymbolsReal(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.CONJ), p1);
         }
@@ -7601,6 +7699,24 @@
         }
       }
       exports.conj = conj;
+      function splitNegatives(p) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const args = p.tail();
+        const split = args.map(splitNegatives);
+        if (split.some((a, i) => a !== args[i])) {
+          p = eval_1.Eval(list_1.makeList(defs_1.car(p), ...split));
+        }
+        if (defs_1.ispower(p) && !is_1.isinteger(defs_1.caddr(p)) && !is_1.isminusone(defs_1.cadr(p)) && assume_1.isNegative(defs_1.cadr(p)) && assume_1.isReal(defs_1.caddr(p))) {
+          return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, defs_1.caddr(p)), power_1.power(multiply_1.negate(defs_1.cadr(p)), defs_1.caddr(p)));
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && assume_1.isNegative(defs_1.cadr(p))) {
+          return add_1.add(log_1.logarithm(multiply_1.negate(defs_1.cadr(p))), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
+        }
+        return p;
+      }
+      exports.splitNegatives = splitNegatives;
       function hasPowerOfMinusOne(p) {
         if (defs_1.ispower(p) && is_1.isminusone(defs_1.cadr(p))) {
           return true;
@@ -8697,96 +8813,6 @@
           temp = multiply_1.multiply(add_1.subtract(multiply_1.multiply(p1, Y1), multiply_1.multiply(bignum_1.integer(i), Y0)), bignum_1.integer(2));
         }
         return temp;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/log.js
-  var require_log = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/log.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.logarithm = exports.Eval_log = void 0;
-      var assume_1 = require_assume();
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var add_1 = require_add();
-      var arg_1 = require_arg();
-      var bignum_1 = require_bignum();
-      var denominator_1 = require_denominator();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var numerator_1 = require_numerator();
-      var power_1 = require_power();
-      var quantity_1 = require_quantity();
-      function Eval_log(p1) {
-        const x = quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "log");
-        if (!defs_1.iscons(defs_1.cddr(p1))) {
-          return logarithm(x);
-        }
-        const base = quantity_1.requireDimensionless(eval_1.Eval(defs_1.caddr(p1)), "log");
-        return exactLog(x, base) || multiply_1.divide(logarithm(x), logarithm(base));
-      }
-      exports.Eval_log = Eval_log;
-      function exactLog(x, base) {
-        if (!defs_1.isrational(x) || !defs_1.isrational(base)) {
-          return void 0;
-        }
-        const n = Math.round(Math.log(bignum_1.nativeDouble(x)) / Math.log(bignum_1.nativeDouble(base)));
-        if (Number.isFinite(n) && misc_1.equal(power_1.power(base, bignum_1.integer(n)), x)) {
-          return bignum_1.integer(n);
-        }
-        return void 0;
-      }
-      function logarithm(p1) {
-        if (p1 === symbol_1.symbol(defs_1.E)) {
-          return defs_1.Constants.one;
-        }
-        if (is_1.equaln(p1, 1)) {
-          return defs_1.Constants.zero;
-        }
-        if (is_1.isnegativenumber(p1)) {
-          return add_1.add(logarithm(multiply_1.negate(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
-        }
-        if (defs_1.isdouble(p1)) {
-          return bignum_1.double(Math.log(p1.d));
-        }
-        if (is_1.iscomplexnumber(p1)) {
-          return add_1.add(logarithm(abs_1.absval(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, arg_1.arg(p1)));
-        }
-        if (is_1.isfraction(p1)) {
-          return add_1.subtract(logarithm(numerator_1.numerator(p1)), logarithm(denominator_1.denominator(p1)));
-        }
-        if (defs_1.ispower(p1)) {
-          const [a, b] = [defs_1.cadr(p1), defs_1.caddr(p1)];
-          if (assume_1.isPositive(a) && assume_1.isReal(b)) {
-            return multiply_1.multiply(b, logarithm(a));
-          }
-          if (is_1.iseveninteger(b) && assume_1.isReal(a)) {
-            return multiply_1.multiply(b, logarithm(abs_1.abs(a)));
-          }
-          if (defs_1.isrational(b) && isInHalfOpenUnit(b)) {
-            return multiply_1.multiply(b, logarithm(a));
-          }
-          return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
-        }
-        if (defs_1.ismultiply(p1)) {
-          const factors = p1.tail();
-          if (factors.filter((f) => !assume_1.isPositive(f)).length > 1) {
-            return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
-          }
-          return factors.map(logarithm).reduce(add_1.add, defs_1.Constants.zero);
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
-      }
-      exports.logarithm = logarithm;
-      function isInHalfOpenUnit(b) {
-        const v = bignum_1.convert_rational_to_double(b);
-        return v > -1 && v <= 1;
       }
     }
   });
@@ -13804,15 +13830,19 @@
       var real_1 = require_real();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var find_1 = require_find();
       var add_1 = require_add();
+      var adj_1 = require_adj();
       var bignum_1 = require_bignum();
       var det_1 = require_det();
       var decimals_1 = require_decimals();
       var eval_1 = require_eval();
+      var gcd_1 = require_gcd();
       var is_1 = require_is();
       var multiply_1 = require_multiply();
       var roots_1 = require_roots();
       var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
       var tensor_1 = require_tensor();
       function Eval_rref(p1) {
         const [rows] = rowReduce(matrixArg(p1, "rref"));
@@ -13859,13 +13889,34 @@
       }
       exports.Eval_eigenvectors = Eval_eigenvectors;
       function eigenvectors(M) {
-        return matrix([].concat(...eigenvalues(M).map((lambda) => {
+        const values = eigenvalues(M);
+        const hard = M.elem.every(defs_1.isNumericAtom) && values.length === M.dim[0] && values.some(isCubicRoot);
+        const v = hard && polynomialEigenvector(M);
+        return matrix([].concat(...values.map((lambda) => {
+          if (v && isCubicRoot(lambda)) {
+            return [v.map((e) => defs_1.noexpand(eval_1.Eval, subst_1.subst(e, symbol_1.symbol(defs_1.SECRETX), lambda)))];
+          }
           const basis = nullBasis(shift(M, lambda));
           if (!basis.length) {
             run_1.stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
           }
           return basis;
         })));
+      }
+      function isCubicRoot(p) {
+        return defs_1.car(p) === symbol_1.symbol(defs_1.COS) || defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(multiply_1.multiply(bignum_1.integer(2), defs_1.caddr(p))) || defs_1.iscons(p) && p.tail().some(isCubicRoot);
+      }
+      function polynomialEigenvector(M) {
+        const A = shift(M, symbol_1.symbol(defs_1.SECRETX));
+        const p = det_1.det(A);
+        const rows = adj_1.adj(A);
+        const n = M.dim[0];
+        for (let k = 0; ; k++) {
+          const v = Array.from({ length: n }, (_, i) => rows.elem.slice(i * n, (i + 1) * n).reduce((sum, e, j) => add_1.add(sum, multiply_1.multiply(e, bignum_1.integer(Math.pow(k, j)))), defs_1.Constants.zero));
+          if (!find_1.Find(v.reduce(gcd_1.gcd, p), symbol_1.symbol(defs_1.SECRETX))) {
+            return v;
+          }
+        }
       }
       function eigenvalues(M) {
         const x = symbol_1.symbol(defs_1.SECRETX);
@@ -19499,6 +19550,7 @@
       }
       exports.abs = abs;
       function absval(p1) {
+        p1 = conj_1.splitNegatives(p1);
         const input = p1;
         if (DEBUG_ABS) {
           console.log(`ABS of ${p1}`);
@@ -20229,7 +20281,7 @@ FACTOR=${p8}`);
         } else {
           exponent2 = defs_1.Constants.one;
         }
-        if (!misc_1.equal(base1, base2) || defs_1.isNumericAtom(base1) && ispow1 !== ispow2) {
+        if (!misc_1.equal(base1, base2) || is_1.isminusone(base1) || defs_1.isNumericAtom(base1) && ispow1 !== ispow2) {
           return defs_1.Constants.one;
         }
         if (defs_1.isNumericAtom(exponent1) && defs_1.isNumericAtom(exponent2)) {
@@ -26103,10 +26155,11 @@ FACTOR=${p8}`);
         const Y = defs_1.caddr(p1);
         const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
         const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
-        return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => float_1.evalExactly(evalDsolve, p1)));
+        const bound = at_1.boundToValue(calls.map(defs_1.cadr));
+        return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(bound, () => float_1.evalExactly((p) => evalDsolve(p, bound), p1)));
       }
       exports.Eval_dsolve = Eval_dsolve;
-      function evalDsolve(p1) {
+      function evalDsolve(p1, bound) {
         const used = [];
         symbol_1.collectUserSymbols(p1, used);
         takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => m ? +m[1] : 0);
@@ -26118,7 +26171,7 @@ FACTOR=${p8}`);
         const conds = [];
         for (let p = defs_1.cdddr(p1); defs_1.iscons(p); p = defs_1.cdr(p)) {
           const ics = defs_1.car(p);
-          conds.push(...(defs_1.istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys)));
+          conds.push(...(defs_1.istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys, bound)));
         }
         const eqs = defs_1.cadr(p1);
         const sols = defs_1.istensor(Y) ? system((defs_1.istensor(eqs) ? eqs.tensor.elem : [eqs]).map(roots_1.equationToExpr), Ys, conds) : dsolve(roots_1.equationToExpr(eqs), Y, conds);
@@ -26127,7 +26180,7 @@ FACTOR=${p8}`);
         }
         return sols.length === 1 ? sols[0] : scan_1.build_tensor(sols);
       }
-      function condition(e, Ys) {
+      function condition(e, Ys, bound) {
         const Y = Ys[0];
         const isEquation = defs_1.car(e) === symbol_1.symbol(defs_1.SETQ) || defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ);
         const callee = defs_1.car(defs_1.cadr(e));
@@ -26148,6 +26201,9 @@ FACTOR=${p8}`);
         const index = Ys.findIndex((F) => defs_1.car(F) === defs_1.car(lhs));
         if (!isEquation || index < 0 || defs_1.cddr(lhs) !== symbol_1.symbol(defs_1.NIL)) {
           run_1.stop("dsolve: conditions must look like y(0)=1, y'(0)=1 or d(y(x),x,2)(0)=1");
+        }
+        if (find_1.Find(x0, defs_1.cadr(Y)) && !bound.includes(defs_1.cadr(Y))) {
+          run_1.stop(`dsolve: a condition needs a point, like y(0)=1 or y'(0)=1`);
         }
         return { index, order: order2, at: x0, value: eval_1.Eval(defs_1.caddr(e)) };
       }
@@ -26523,9 +26579,14 @@ FACTOR=${p8}`);
           return sol;
         }
         const s = symbol_1.usr_symbol("$s");
-        let yp = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(q, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
-        if (find_1.Find(yp, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(yp, symbol_1.symbol(defs_1.INVLAPLACE))) {
-          yp = variationOfParameters(basis, multiply_1.divide(q, coeff_1.coeff(P, r)[n]), x);
+        const particularFor = (g) => {
+          const y = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(g, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
+          return find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE)) ? variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x) : y;
+        };
+        let yp = particularFor(q);
+        if (yp === null && defs_1.isadd(q)) {
+          const parts = q.tail().map(particularFor);
+          yp = parts.includes(null) ? null : parts.reduce(add_1.add);
         }
         if (yp === null) {
           run_1.stop("dsolve: no particular solution for the right side " + rightSide);

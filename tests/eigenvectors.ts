@@ -87,9 +87,9 @@ run_test([
 
   // three real eigenvalues 2*cos(k*pi/9) of x^3-3*x-1 (casus irreducibilis):
   // the last row of M-lambda*I is 0 only by cos(3t) = 4*cos(t)^3-3*cos(t).
-  // M[1/l^2,1/l,1] = [1/l,1,1/l^2+3/l] = l[1/l^2,1/l,1] as l^3 = 3*l+1
+  // M[l^2-3,1,l] = [1,l,l^2] = l[l^2-3,1,l] as l^3 = 3*l+1
   'eigenvectors([[0,1,0],[0,0,1],[1,3,0]])',
-  '[[1/(4*cos(7/9*pi)^2),1/(2*cos(7/9*pi)),1],[1/(4*cos(5/9*pi)^2),1/(2*cos(5/9*pi)),1],[1/(4*cos(1/9*pi)^2),1/(2*cos(1/9*pi)),1]]',
+  '[[-3+4*cos(7/9*pi)^2,1,2*cos(7/9*pi)],[-3+4*cos(5/9*pi)^2,1,2*cos(5/9*pi)],[-3+4*cos(1/9*pi)^2,1,2*cos(1/9*pi)]]',
 
   // Cardano radicals: a hidden zero taken as pivot gave wrong vectors
   'M=[[2,1,1],[1,3,1],[1,1,5]]',

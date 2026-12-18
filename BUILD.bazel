@@ -1892,3 +1892,30 @@ nodejs_test(
     ],
     entry_point = ":tests/check_solve.ts",
 )
+
+nodejs_test(
+    name = "test_check_dsolve",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_dsolve.ts",
+)
+
+nodejs_test(
+    name = "test_check_algebra",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_algebra.ts",
+)
+
+nodejs_test(
+    name = "test_check_matrices",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_matrices.ts",
+)

@@ -8,6 +8,7 @@ const symbol_1 = require("../runtime/symbol");
 const abs_1 = require("./abs");
 const add_1 = require("./add");
 const arg_1 = require("./arg");
+const conj_1 = require("./conj");
 const cos_1 = require("./cos");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
@@ -23,6 +24,7 @@ function Eval_rect(p1) {
 }
 exports.Eval_rect = Eval_rect;
 function rect(p1) {
+    p1 = conj_1.splitNegatives(p1);
     const input = p1;
     if (DEBUG_RECT) {
         console.log(`RECT of ${input}`);

@@ -1,0 +1,240 @@
+import { run } from '../runtime/run';
+import { compileJs, setup_test, test } from '../test-harness';
+
+// dsolve against the equation itself: the solution goes in with numbers for
+// the constants, its derivatives are difference quotients outside of
+// Algebrite. Conditions are checked in the same way, and the general solution
+// must have as many constants as the order leaves open.
+
+type Fn = (x: number) => number;
+const CONSTANTS = [
+  [0.7, -0.4, 1.3, 0.6],
+  [-1.2, 0.9, 0.3, -0.8],
+  [2.1, 1.4, -0.6, 0.5],
+];
+const PARAMETERS = ['a', 'b'];
+const VALUES = [1.3, 0.7]; // of a and b, positive
+const NAMES = ['C1', 'C2', 'C3', 'C4', ...PARAMETERS];
+
+// 8th order, so that four of them in a row keep 6 digits
+const derivative = (f: Fn, h: number): Fn => (x) =>
+  ((f(x + h) - f(x - h)) * (4 / 5) -
+    (f(x + 2 * h) - f(x - 2 * h)) / 5 +
+    (f(x + 3 * h) - f(x - 3 * h)) * (4 / 105) -
+    (f(x + 4 * h) - f(x - 4 * h)) / 280) / h;
+
+const iterated = (f: Fn, order: number, h: number): Fn =>
+  order === 0 ? f : derivative(iterated(f, order - 1, h), h);
+
+// y', y'' as numbers; NaN where f has none or a pole is too near
+function derivatives(f: Fn, order: number, x: number): number[] {
+  return Array.from({ length: order + 1 }, (_, k) => {
+    const [p, q] = [iterated(f, k, 0.01)(x), iterated(f, k, 0.02)(x)];
+    return Math.abs(p - q) < 1e-7 * (1 + Math.abs(p)) && Math.abs(p) < 1e4 ? p : NaN;
+  });
+}
+
+// d(y(x),x,2) and y(x) of the functions fs as y2 and y0
+function placeholders(s: string, fs: string[], x: string): string {
+  return fs.reduce(
+    (acc, f) =>
+      acc
+        .replace(new RegExp(`d\\(${f}\\(${x}\\),${x}(?:,(\\d))?\\)`, 'g'), (_, k) => `${f}${k || 1}`)
+        .replace(new RegExp(`\\b${f}\\(${x}\\)`, 'g'), `${f}0`),
+    s
+  );
+}
+
+const orderOf = (s: string, f: string) =>
+  Math.max(0, ...(s.match(new RegExp(`\\b${f}\\d`, 'g')) || []).map((m) => +m.slice(f.length)));
+
+// solutions: one function y(x) or, for a system, all of them
+function checkSolutions(
+  t: any, result: string, solutions: string[], fs: string[], x: string, eqs: string[], conds: string[]
+) {
+  const equations = eqs.map((e) => placeholders(e, fs, x));
+  const orders = fs.map((f) => Math.max(...equations.map((e) => orderOf(e, f))));
+  const variables = fs.reduce(
+    (acc: string[], f, i) => [...acc, ...Array.from({ length: orders[i] + 1 }, (_, k) => f + k)], []
+  );
+  const sides = equations.map((e) =>
+    [...e.split('='), '0'].slice(0, 2).map((s) => compileJs(s, [x, ...PARAMETERS, ...variables]))
+  );
+  const compiled = solutions.map((s) => compileJs(s, [x, ...NAMES]));
+  let checked = 0;
+  CONSTANTS.forEach((c) => {
+    const functions = compiled.map((f): Fn => (v) => f(v, ...c, ...VALUES));
+    for (let v = -2.9; v < 3; v += 0.37) {
+      const values = functions.reduce(
+        (acc: number[], f, i) => [...acc, ...derivatives(f, orders[i], v)], []
+      );
+      if (values.some((y) => !Number.isFinite(y))) {
+        continue;
+      }
+      sides.forEach(([left, right]) => {
+        const [l, r] = [left, right].map((f) => f(v, ...VALUES, ...values));
+        if (!Number.isFinite(l - r)) {
+          return;
+        }
+        const size = 1 + Math.max(Math.abs(l), ...values.map(Math.abs));
+        t.is(true, Math.abs(l - r) < 1e-5 * size, `at ${x} = ${v}: ${l} = ${r} with ${result}`);
+        checked++;
+      });
+    }
+    conds.forEach((cond) => {
+      const m = cond.match(/^(\w)('*)\((.*)\)=(.*)$/);
+      const [at, value] = [m[3], m[4]].map((s) => compileJs(s, PARAMETERS)(...VALUES));
+      const f = functions[fs.indexOf(m[1])];
+      const y = m[2] ? derivatives(f, m[2].length, at)[m[2].length] : f(at);
+      t.is(true, Math.abs(y - value) < 1e-6 * (1 + Math.abs(value)), `${cond}: ${y} with ${result}`);
+    });
+  });
+  t.is(true, checked >= 9, `only ${checked} points for ${result}`);
+  return orders.reduce((a, b) => a + b);
+}
+
+function dsolve(t: any, args: string): string {
+  PARAMETERS.forEach((p) => run(`assume(${p},positive)`));
+  const result = run(`dsolve(${args})`) as string;
+  t.is(false, /Stop|dsolve|integral|nil/.test(result), result);
+  return result;
+}
+
+// no solution is found for these: such a test fails as soon as it passes
+const UNSOLVED = [
+  // no rational zero of the characteristic polynomial
+  'd(y(x),x,3)+d(y(x),x)+y(x)=1',
+  'd(y(x),x)+y(x)*tan(x)=sin(2*x)',
+  'd(y(x),x)=sqrt(1-y(x)^2)',
+  'd(y(x),x)=exp(-y(x))',
+  'd(y(x),x,2)+d(y(x),x)^2=1',
+  'd(y(x),x,2)=2*y(x)^3',
+];
+
+const constantsIn = (s: string) => new Set(s.match(/\bC\d/g) || []).size;
+
+function checkEquation(equation: string, ...conds: string[]) {
+  const [f, x] = equation.match(/d\((\w)\((\w)\)/).slice(1);
+  const args = [equation, `${f}(${x})`, ...conds].join(',');
+  (UNSOLVED.includes(equation) ? test.failing : test)(args, (t) => {
+    const result = dsolve(t, args);
+    const branches = result[0] === '[' ? result.slice(1, -1).split(/,(?![^(]*\))/) : [result];
+    branches.forEach((s) => {
+      const order = checkSolutions(t, s, [s], [f], x, [equation], conds);
+      t.is(order - conds.length, constantsIn(s), `constants of ${s}`);
+    });
+  });
+}
+
+function checkSystem(equations: string[], fs: string[], ...conds: string[]) {
+  const args = [`[${equations}]`, `[${fs.map((f) => f + '(t)')}]`, ...conds].join(',');
+  test(args, (t) => {
+    const result = dsolve(t, args);
+    const solutions = result.slice(1, -1).split(/,(?![^(]*\))/);
+    const order = checkSolutions(t, result, solutions, fs, 't', equations, conds);
+    t.is(order - conds.length, constantsIn(result), `constants of ${result}`);
+  });
+}
+
+setup_test(() => {
+  const [y1, y2, y3, y4] = ['d(y(x),x)', 'd(y(x),x,2)', 'd(y(x),x,3)', 'd(y(x),x,4)'];
+  [
+    // linear and separable, first order
+    [`${y1}=x`],
+    [`${y1}=a*y(x)`],
+    [`${y1}=y(x)`, 'y(0)=2'],
+    [`${y1}=y(x)`, 'y(b)=1'],
+    [`${y1}+2*y(x)=x`],
+    [`${y1}+2*y(x)=sin(x)`, 'y(0)=1'],
+    [`${y1}+a*y(x)=b`],
+    [`${y1}=-2*x*y(x)`, 'y(0)=1'],
+    [`${y1}+y(x)/x=x^2`],
+    [`x*${y1}-2*y(x)=x^3*cos(x)`],
+    [`${y1}+y(x)*cos(x)=cos(x)`],
+    [`${y1}+y(x)*tan(x)=sin(2*x)`, 'y(0)=1'],
+    [`(1+x^2)*${y1}+2*x*y(x)=1`, 'y(0)=3'],
+    [`${y1}-y(x)=exp(x)*x`],
+    [`${y1}=1+y(x)^2`],
+    [`${y1}=x*(1+y(x)^2)`],
+    [`(1+x^2)*${y1}=1+y(x)^2`, 'y(0)=1'],
+    [`${y1}=y(x)*(1-y(x))`, 'y(0)=1/2'],
+    [`${y1}=a*y(x)*(1-y(x)/b)`],
+    [`${y1}=x/y(x)`],
+    [`${y1}=x/y(x)`, 'y(0)=1'],
+    [`${y1}=y(x)^2`, 'y(0)=1'],
+    [`${y1}=exp(x)*y(x)^2`, 'y(0)=1/2'],
+    [`${y1}=sqrt(1-y(x)^2)`, 'y(0)=0'],
+    [`${y1}=(1+y(x))*cos(x)`],
+    [`${y1}=exp(-y(x))`, 'y(0)=1'],
+    [`${y1}=-y(x)^3`, 'y(0)=1'],
+    // Bernoulli, homogeneous, exact, Riccati
+    [`${y1}+y(x)=y(x)^2`, 'y(0)=2'],
+    [`${y1}+y(x)/x=y(x)^2`],
+    [`${y1}-y(x)=x*y(x)^3`],
+    [`${y1}=y(x)/x+1`],
+    [`x^2*${y1}=y(x)^2+x*y(x)+x^2`, 'y(1)=1'],
+    [`${y1}=(x^2+y(x)^2)/(x*y(x))`],
+    [`2*x*y(x)+(x^2+1)*${y1}=0`],
+    [`x+y(x)*${y1}=0`, 'y(0)=2'],
+    [`${y1}=y(x)^2-2/x^2`],
+    [`${y1}=y(x)^2+y(x)-2`],
+    // constant coefficients
+    [`${y2}+y(x)=0`],
+    [`${y2}+y(x)=0`, 'y(0)=1', "y'(0)=0"],
+    [`${y2}+y(x)=0`, "y'(0)=1"],
+    [`${y2}+y(x)=0`, 'y(0)=0', 'y(pi/2)=1'],
+    [`${y2}+a*y(x)=0`],
+    [`${y2}-a^2*y(x)=0`],
+    [`${y2}+2*${y1}+5*y(x)=0`],
+    [`${y2}+2*${y1}+y(x)=0`, 'y(0)=1', "y'(0)=2"],
+    [`${y2}+3*${y1}+2*y(x)=exp(-x)`],
+    [`${y2}-2*${y1}+y(x)=x*exp(x)`, 'y(0)=0', "y'(0)=1"],
+    [`${y2}-y(x)=exp(2*x)`],
+    [`${y2}-y(x)=x^2`, 'y(0)=0', 'y(1)=0'],
+    [`${y2}+y(x)=sin(x)`],
+    [`${y2}+4*y(x)=cos(2*x)`, 'y(0)=0', "y'(0)=0"],
+    [`${y2}+y(x)=x*sin(x)`],
+    [`${y2}+${y1}+y(x)=sin(x)`],
+    [`${y2}+y(x)=tan(x)`],
+    [`${y2}+y(x)=1/cos(x)`],
+    [`${y2}-y(x)=1/(1+exp(x))`],
+    [`${y2}-2*${y1}+y(x)=exp(x)/x`],
+    [`${y2}+a*${y1}=b`],
+    // each term alone has a solution, the sum had none
+    [`${y2}-3*${y1}=sin(x)^2+cos(x)`],
+    [`${y3}+${y1}+y(x)=1`],
+    [`${y3}-y(x)=0`],
+    [`${y3}-6*${y2}+11*${y1}-6*y(x)=x`],
+    [`${y3}+${y1}=1`, 'y(0)=0', "y'(0)=0", "y''(0)=1"],
+    [`${y4}+2*${y2}+y(x)=0`],
+    [`${y4}-y(x)=0`, 'y(0)=1', "y'(0)=0", "y''(0)=0", "y'''(0)=0"],
+    // Euler-Cauchy, without y, without x
+    [`x^2*${y2}-2*y(x)=0`, 'y(1)=1', 'y(2)=4'],
+    [`x^2*${y2}+x*${y1}+y(x)=0`],
+    [`x^2*${y2}-3*x*${y1}+4*y(x)=0`],
+    [`x^2*${y2}+x*${y1}-y(x)=x^2`],
+    [`x^2*${y2}-2*y(x)=log(x)`],
+    [`(x+1)^2*${y2}-3*(x+1)*${y1}+4*y(x)=0`, 'y(0)=1', "y'(0)=2"],
+    [`x^3*${y3}+x*${y1}-y(x)=0`],
+    [`x*${y2}+${y1}=0`],
+    [`x*${y2}+${y1}=x`],
+    [`${y2}=${y1}^2`],
+    [`${y2}+${y1}^2=1`],
+    [`(1+x^2)*${y2}+2*x*${y1}=0`],
+    [`y(x)*${y2}=${y1}^2`],
+    [`y(x)*${y2}=${y1}^2`, 'y(0)=1', "y'(0)=2"],
+    [`${y2}=2*y(x)*${y1}`, 'y(0)=0', "y'(0)=1"],
+    [`${y2}=2*y(x)^3`, 'y(0)=1', "y'(0)=1"],
+  ].forEach(([equation, ...conds]) => checkEquation(equation, ...conds));
+
+  const [dx, dy, dz] = ['d(x(t),t)', 'd(y(t),t)', 'd(z(t),t)'];
+  checkSystem([`${dx}=y(t)`, `${dy}=-x(t)`], ['x', 'y']);
+  checkSystem([`${dx}=y(t)`, `${dy}=-x(t)`], ['x', 'y'], 'x(0)=1', 'y(0)=0');
+  checkSystem([`${dx}=x(t)+2*y(t)`, `${dy}=3*x(t)+2*y(t)`], ['x', 'y'], 'x(0)=2', 'y(0)=1/2');
+  checkSystem([`${dx}=x(t)+y(t)`, `${dy}=y(t)`], ['x', 'y']);
+  checkSystem([`${dx}=a*y(t)`, `${dy}=-a*x(t)`], ['x', 'y']);
+  checkSystem([`${dx}=x(t)-y(t)+t`, `${dy}=x(t)+y(t)`], ['x', 'y'], 'x(0)=0', 'y(0)=1');
+  checkSystem([`${dx}=y(t)+exp(t)`, `${dy}=x(t)`], ['x', 'y']);
+  checkSystem([`${dx}=-x(t)`, `${dy}=x(t)-2*y(t)`, `${dz}=2*y(t)`], ['x', 'y', 'z']);
+  checkSystem([`${dx}=y(t)+z(t)`, `${dy}=x(t)+z(t)`, `${dz}=x(t)+y(t)`], ['x', 'y', 'z'], 'x(0)=1', 'y(0)=0', 'z(0)=0');
+});

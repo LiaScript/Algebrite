@@ -1,14 +1,17 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.conjugate = exports.conj = exports.Eval_conj = void 0;
+exports.conjugate = exports.splitNegatives = exports.conj = exports.Eval_conj = void 0;
+const add_1 = require("./add");
 const assume_1 = require("./assume");
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const clock_1 = require("./clock");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
+const log_1 = require("./log");
 const multiply_1 = require("./multiply");
 const polar_1 = require("./polar");
+const power_1 = require("./power");
 const subst_1 = require("./subst");
 const list_1 = require("./list");
 const symbol_1 = require("../runtime/symbol");
@@ -34,6 +37,7 @@ function Eval_conj(p1) {
 exports.Eval_conj = Eval_conj;
 // conjugate of an evaluated expression
 function conj(p1) {
+    p1 = splitNegatives(p1);
     // Symbols are real, so only powers of -1 (i is (-1)^(1/2)) are complex.
     // Without any, the value is real: going through polar would lose the
     // sign, since arg() assumes symbols positive (conj(a-b) gave abs(a-b)).
@@ -49,6 +53,26 @@ function conj(p1) {
     }
 }
 exports.conj = conj;
+// (1-5^(1/2))^(1/3) looks real and is not: (-1)^(1/3)*(-1+5^(1/2))^(1/3), as
+// the evaluator writes it for the base -5. Likewise the log of such a number.
+function splitNegatives(p) {
+    if (!defs_1.iscons(p)) {
+        return p;
+    }
+    const args = p.tail();
+    const split = args.map(splitNegatives);
+    if (split.some((a, i) => a !== args[i])) {
+        p = eval_1.Eval(list_1.makeList(defs_1.car(p), ...split));
+    }
+    if (defs_1.ispower(p) && !is_1.isinteger(defs_1.caddr(p)) && !is_1.isminusone(defs_1.cadr(p)) && assume_1.isNegative(defs_1.cadr(p)) && assume_1.isReal(defs_1.caddr(p))) {
+        return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, defs_1.caddr(p)), power_1.power(multiply_1.negate(defs_1.cadr(p)), defs_1.caddr(p)));
+    }
+    if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && assume_1.isNegative(defs_1.cadr(p))) {
+        return add_1.add(log_1.logarithm(multiply_1.negate(defs_1.cadr(p))), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
+    }
+    return p;
+}
+exports.splitNegatives = splitNegatives;
 function hasPowerOfMinusOne(p) {
     if (defs_1.ispower(p) && is_1.isminusone(defs_1.cadr(p))) {
         return true;

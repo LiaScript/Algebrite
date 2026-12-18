@@ -1,38 +1,14 @@
 import { run } from '../runtime/run';
-import { setup_test, test } from '../test-harness';
+import { compileJs, setup_test, test } from '../test-harness';
 
 // solve against the equation or inequality itself, evaluated as JavaScript
 // (not by Algebrite) on a grid: every solution fulfils it and none is missing.
 
-const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
-const JS: { [name: string]: unknown } = {
-  ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
-  arcsin: Math.asin,
-  arccos: Math.acos,
-  arctan: Math.atan,
-  arcsinh: Math.asinh,
-  arccosh: Math.acosh,
-  arctanh: Math.atanh,
-  ceiling: Math.ceil,
-  round: (t: number) => Math.floor(t + 0.5),
-  sgn: Math.sign,
-  mod: (a: number, b: number) => ((a % b) + b) % b,
-  pi: Math.PI,
-  e: Math.E,
-  and: (...c: unknown[]) => c.every(Boolean),
-  or: (...c: unknown[]) => c.some(Boolean),
-  // the parameters, positive
-  a: 1.3,
-  b: 0.7,
-  c: 1.1,
+// the parameters, positive
+const compile = (s: string) => {
+  const f = compileJs(s, ['x', 'n', 'a', 'b', 'c']);
+  return (x: number, n = 0) => f(x, n, 1.3, 0.7, 1.1);
 };
-
-// -x^2 is -(x^2), which ** refuses without parentheses
-function compile(s: string): (x: number, n?: number) => any {
-  const js = s.replace(/(^|[(,*/+<>=-])-([a-z0-9.]+)\^/g, '$1-1*$2^').replace(/\^/g, '**');
-  const f = new Function('x', 'n', ...Object.keys(JS), `return ${js}`);
-  return (x, n = 0) => f(x, n, ...Object.values(JS));
-}
 
 function solve(args: string): string {
   ['a', 'b', 'c'].forEach((p) => run(`assume(${p},positive)`));

@@ -116,12 +116,13 @@ export function Eval_dsolve(p1: U): U {
   const Y = caddr(p1);
   const calls = (istensor(Y) ? Y.tensor.elem : [Y]).filter(iscons);
   const names = boundToValue(calls.map(car).filter(is_usr_symbol));
+  const bound = boundToValue(calls.map(cadr));
   return withFreeVariables(names, () =>
-    evalFreeThenAt(boundToValue(calls.map(cadr)), () => evalExactly(evalDsolve, p1))
+    evalFreeThenAt(bound, () => evalExactly((p) => evalDsolve(p, bound), p1))
   );
 }
 
-function evalDsolve(p1: U): U {
+function evalDsolve(p1: U, bound: U[]): U {
   const used: U[] = [];
   collectUserSymbols(p1, used);
   takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => (m ? +m[1] : 0));
@@ -133,7 +134,7 @@ function evalDsolve(p1: U): U {
   const conds: Condition[] = [];
   for (let p = cdddr(p1); iscons(p); p = cdr(p)) {
     const ics = car(p);
-    conds.push(...(istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys)));
+    conds.push(...(istensor(ics) ? ics.tensor.elem : [ics]).map((e) => condition(e, Ys, bound)));
   }
   // the equations unevaluated: Eval would take x' = y as a definition
   const eqs = cadr(p1);
@@ -147,7 +148,7 @@ function evalDsolve(p1: U): U {
 }
 
 // y(0)=1, y'(0)=0 or d(y(x),x)(0)=0, read without Eval: y(0)=1 would define y
-function condition(e: U, Ys: U[]): Condition {
+function condition(e: U, Ys: U[], bound: U[]): Condition {
   const Y = Ys[0];
   const isEquation = car(e) === symbol(SETQ) || car(e) === symbol(TESTEQ);
   // the parser reads d(y(x),x)(0) as the call eval(d(y(x),x))(0)
@@ -172,6 +173,10 @@ function condition(e: U, Ys: U[]): Condition {
   const index = Ys.findIndex((F) => car(F) === car(lhs));
   if (!isEquation || index < 0 || cddr(lhs) !== symbol(NIL)) {
     stop("dsolve: conditions must look like y(0)=1, y'(0)=1 or d(y(x),x,2)(0)=1");
+  }
+  // d(y(x),x)=0 names a point only after x=2, else C1 would depend on x
+  if (Find(x0, cadr(Y)) && !bound.includes(cadr(Y))) {
+    stop(`dsolve: a condition needs a point, like y(0)=1 or y'(0)=1`);
   }
   return { index, order, at: x0, value: Eval(caddr(e)) };
 }
@@ -634,9 +639,17 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
     return sol;
   }
   const s = usr_symbol('$s');
-  let yp = invlaplace(divide(laplace(q, x, s), Eval(subst(P, r, s))), s, x);
-  if (Find(yp, symbol(LAPLACE)) || Find(yp, symbol(INVLAPLACE))) {
-    yp = variationOfParameters(basis, divide(q, coeff(P, r)[n]), x);
+  const particularFor = (g: U): U | null => {
+    const y = invlaplace(divide(laplace(g, x, s), Eval(subst(P, r, s))), s, x);
+    return Find(y, symbol(LAPLACE)) || Find(y, symbol(INVLAPLACE))
+      ? variationOfParameters(basis, divide(g, coeff(P, r)[n]), x)
+      : y;
+  };
+  let yp = particularFor(q);
+  if (yp === null && isadd(q)) {
+    // one term may need laplace and another one the integrals
+    const parts = q.tail().map(particularFor);
+    yp = parts.includes(null) ? null : parts.reduce(add);
   }
   if (yp === null) {
     stop('dsolve: no particular solution for the right side ' + rightSide);

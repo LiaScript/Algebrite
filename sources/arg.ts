@@ -23,6 +23,7 @@ import {
 import { Find } from '../runtime/find';
 import { get_binding, symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
+import { splitNegatives } from './conj';
 import { integer, rational } from './bignum';
 import { arctan } from './arctan';
 import { denominator } from './denominator';
@@ -129,6 +130,7 @@ export function arg(z: U, upToTurns = false): U {
   if (q) {
     return q;
   }
+  z = splitNegatives(z);
   const a = principal(subtract(yyarg(numerator(z)), yyarg(denominator(z))));
   return upToTurns || staysPrincipal(a) ? a : makeList(symbol(ARG), z);
 }

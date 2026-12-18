@@ -8,15 +8,19 @@ const imag_1 = require("./imag");
 const real_1 = require("./real");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const find_1 = require("../runtime/find");
 const add_1 = require("./add");
+const adj_1 = require("./adj");
 const bignum_1 = require("./bignum");
 const det_1 = require("./det");
 const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
+const gcd_1 = require("./gcd");
 const is_1 = require("./is");
 const multiply_1 = require("./multiply");
 const roots_1 = require("./roots");
 const simplify_1 = require("./simplify");
+const subst_1 = require("./subst");
 const tensor_1 = require("./tensor");
 // rref(M): reduced row echelon form, exact arithmetic.
 function Eval_rref(p1) {
@@ -74,7 +78,13 @@ function Eval_eigenvectors(p1) {
 }
 exports.Eval_eigenvectors = Eval_eigenvectors;
 function eigenvectors(M) {
-    return matrix([].concat(...eigenvalues(M).map((lambda) => {
+    const values = eigenvalues(M);
+    const hard = M.elem.every(defs_1.isNumericAtom) && values.length === M.dim[0] && values.some(isCubicRoot);
+    const v = hard && polynomialEigenvector(M);
+    return matrix([].concat(...values.map((lambda) => {
+        if (v && isCubicRoot(lambda)) {
+            return [v.map((e) => defs_1.noexpand(eval_1.Eval, subst_1.subst(e, symbol_1.symbol(defs_1.SECRETX), lambda)))];
+        }
         const basis = nullBasis(shift(M, lambda));
         if (!basis.length) {
             // M-lambda*I is singular: a zero rowReduce cannot recognise
@@ -82,6 +92,31 @@ function eigenvectors(M) {
         }
         return basis;
     })));
+}
+// The root of a cubic in radicals or as a cosine: elimination with it takes
+// seconds to minutes
+function isCubicRoot(p) {
+    return (defs_1.car(p) === symbol_1.symbol(defs_1.COS) ||
+        (defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(multiply_1.multiply(bignum_1.integer(2), defs_1.caddr(p)))) ||
+        (defs_1.iscons(p) && p.tail().some(isCubicRoot)));
+}
+// For simple eigenvalues adj(M-x*I) = v*w^T at x = lambda, so adj(M-x*I)*u is
+// an eigenvector for every one of them, unless w*u = 0. With
+// u = [1,k,k^2,...] that happens for finitely many k, and exactly when the
+// entries have a common zero with the characteristic polynomial.
+function polynomialEigenvector(M) {
+    const A = shift(M, symbol_1.symbol(defs_1.SECRETX));
+    const p = det_1.det(A);
+    const rows = adj_1.adj(A);
+    const n = M.dim[0];
+    for (let k = 0;; k++) {
+        const v = Array.from({ length: n }, (_, i) => rows.elem
+            .slice(i * n, (i + 1) * n)
+            .reduce((sum, e, j) => add_1.add(sum, multiply_1.multiply(e, bignum_1.integer(Math.pow(k, j)))), defs_1.Constants.zero));
+        if (!find_1.Find(v.reduce(gcd_1.gcd, p), symbol_1.symbol(defs_1.SECRETX))) {
+            return v;
+        }
+    }
 }
 function eigenvalues(M) {
     const x = symbol_1.symbol(defs_1.SECRETX);

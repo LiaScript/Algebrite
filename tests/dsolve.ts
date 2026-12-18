@@ -126,4 +126,8 @@ run_test([
 
   'dsolve(d(y(x),x)=y(x),y)',
   'Stop: dsolve: 2nd argument must be a function call like y(x)',
+
+  // no point: the constant came out as a function of x, 1/cos(x)
+  'dsolve(d(y(x),x,2)=-y(x),y(x),y(0)=1,d(y(x),x)=0)',
+  "Stop: dsolve: a condition needs a point, like y(0)=1 or y'(0)=1",
 ]);

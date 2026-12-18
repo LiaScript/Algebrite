@@ -102,6 +102,7 @@ function abs(p1) {
 }
 exports.abs = abs;
 function absval(p1) {
+    p1 = conj_1.splitNegatives(p1);
     const input = p1;
     if (DEBUG_ABS) {
         console.log(`ABS of ${p1}`);
