@@ -196,6 +196,27 @@ run_test([
   'defint(1/cos(x),x,0,3)',
   'Stop: defint: the integrand has a pole at x = 1.5708 inside the interval',
 
+  // exp(x) = 2 at log(2) = 0.693147, on an infinite interval: no longer
+  // -1/2*i*pi and 1/4*i*pi-1/2 from the logs of the antiderivative
+  'defint(1/(exp(x)-2),x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 0.693147 inside the interval',
+
+  'defint(1/(exp(x)-2)^2,x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 0.693147 inside the interval',
+
+  // exp(x) = 1/2 at -log(2)
+  'defint(1/(exp(x)-1/2),x,-inf,0)',
+  'Stop: defint: the integrand has a pole at x = -0.693147 inside the interval',
+
+  // sin(x) = 1/2 first at pi/6 = 0.523599
+  'defint(cos(x)/(sin(x)-1/2)^2,x,0,inf)',
+  'Stop: defint: the integrand has a pole at x = 0.523599 inside the interval',
+
+  // no zero of the denominator: d/dx log(1+exp(-x)) = -1/(exp(x)+1), so
+  // the integral is log(1+1) - log(1) = log(2)
+  'defint(1/(exp(x)+1),x,0,inf)',
+  'log(2)',
+
   // a removable singularity is not a pole: this is x+1
   'defint((x^2-1)/(x-1),x,0,2)',
   '4',

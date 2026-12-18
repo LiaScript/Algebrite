@@ -20861,6 +20861,7 @@ FACTOR=${p8}`);
         if (Number.isFinite(lo) && Number.isFinite(hi)) {
           inside.range = [lo, hi];
         }
+        inside.scan = [lo, hi];
         return { inside, points };
       }
       function toNumber(p) {
@@ -20978,20 +20979,23 @@ FACTOR=${p8}`);
         return void 0;
       }
       function scanZeros(g, X, inside) {
-        if (!inside.range) {
+        if (!inside.scan) {
           return;
         }
-        const [lo, hi] = inside.range;
-        const at = (x) => numericAt(g, X, x);
-        if (Number.isNaN(at((lo + hi) / 2)) && Number.isNaN(at(lo + (hi - lo) / Math.E))) {
+        const [lo, hi] = inside.scan;
+        const x = lo === -Infinity && hi === Infinity ? (s) => Math.tan(Math.PI * (s - 0.5)) : hi === Infinity ? (s) => lo + s / (1 - s) : lo === -Infinity ? (s) => hi - (1 - s) / s : (s) => lo + (hi - lo) * s;
+        const at = (s) => numericAt(g, X, x(s));
+        if (Number.isNaN(at(0.5)) && Number.isNaN(at(1 / Math.E))) {
           return;
         }
         const SAMPLES = 400;
         const xs = [];
         const ys = [];
-        for (let i = 0; i <= SAMPLES; i++) {
-          xs.push(lo + (hi - lo) * i / SAMPLES);
-          ys.push(at(xs[i]));
+        const first = lo === -Infinity ? 1 : 0;
+        const last = hi === Infinity ? SAMPLES - 1 : SAMPLES;
+        for (let i = first; i <= last; i++) {
+          xs[i] = i / SAMPLES;
+          ys[i] = at(xs[i]);
         }
         const narrow = (a, b, leftIsNext) => {
           for (let i = 0; i < 60; i++) {
@@ -21004,18 +21008,18 @@ FACTOR=${p8}`);
           }
           return (a + b) / 2;
         };
-        for (let i = 1; i <= SAMPLES; i++) {
+        for (let i = first + 1; i <= last; i++) {
           let r;
           if (ys[i] === 0) {
             r = xs[i];
           } else if (ys[i - 1] * ys[i] < 0) {
             const sign = Math.sign(ys[i - 1]);
             r = narrow(xs[i - 1], xs[i], (p) => Math.sign(at(p)) !== sign);
-          } else if (i < SAMPLES && Math.abs(ys[i]) < Math.abs(ys[i - 1]) && Math.abs(ys[i]) <= Math.abs(ys[i + 1]) && ys[i - 1] * ys[i + 1] > 0) {
+          } else if (i < last && Math.abs(ys[i]) < Math.abs(ys[i - 1]) && Math.abs(ys[i]) <= Math.abs(ys[i + 1]) && ys[i - 1] * ys[i + 1] > 0) {
             r = narrow(xs[i - 1], xs[i + 1], (p, q) => Math.abs(at(p)) < Math.abs(at(q)));
           }
           if (r !== void 0 && Math.abs(at(r)) < 1e-9) {
-            inside(r);
+            inside(x(r));
           }
         }
       }

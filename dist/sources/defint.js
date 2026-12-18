@@ -293,6 +293,7 @@ function collector(lo, hi) {
     if (Number.isFinite(lo) && Number.isFinite(hi)) {
         inside.range = [lo, hi];
     }
+    inside.scan = [lo, hi];
     return { inside, points };
 }
 // a bound as a JS number: +-Infinity for +-inf, NaN when not numeric
@@ -434,27 +435,40 @@ function zerosIn(g, X, inside) {
     }
     return undefined;
 }
-// The zeros of g in the finite interval of inside, numerically: a change
-// of sign between two samples is bisected, a local minimum of abs(g)
-// without one (1-sin(x) at pi/2) is narrowed down; both count when g
-// vanishes there, a change of sign through a pole of g does not.
+// The zeros of g in the interval of inside, numerically: a change of sign
+// between two samples is bisected, a local minimum of abs(g) without one
+// (1-sin(x) at pi/2) is narrowed down; both count when g vanishes there, a
+// change of sign through a pole of g does not. An infinite interval is
+// sampled in s from 0 to 1 through x = lo+s/(1-s), hi-s/(1-s) or
+// tan(pi*(s-1/2)), dense near the finite end (exp(x)-2 on (0,inf)).
 // ponytail: fixed number of samples, two zeros between neighbouring samples
-// are missed; sample adaptively if that ever matters
+// are missed when abs(g) has no local minimum among the samples there;
+// sample adaptively if that ever matters
 function scanZeros(g, X, inside) {
-    if (!inside.range) {
+    if (!inside.scan) {
         return;
     }
-    const [lo, hi] = inside.range;
-    const at = (x) => numericAt(g, X, x);
-    if (Number.isNaN(at((lo + hi) / 2)) && Number.isNaN(at(lo + (hi - lo) / Math.E))) {
+    const [lo, hi] = inside.scan;
+    const x = lo === -Infinity && hi === Infinity
+        ? (s) => Math.tan(Math.PI * (s - 0.5))
+        : hi === Infinity
+            ? (s) => lo + s / (1 - s)
+            : lo === -Infinity
+                ? (s) => hi - (1 - s) / s
+                : (s) => lo + (hi - lo) * s;
+    const at = (s) => numericAt(g, X, x(s));
+    if (Number.isNaN(at(0.5)) && Number.isNaN(at(1 / Math.E))) {
         return; // symbolic coefficients
     }
     const SAMPLES = 400;
     const xs = [];
     const ys = [];
-    for (let i = 0; i <= SAMPLES; i++) {
-        xs.push(lo + ((hi - lo) * i) / SAMPLES);
-        ys.push(at(xs[i]));
+    // the infinite ends themselves are left out
+    const first = lo === -Infinity ? 1 : 0;
+    const last = hi === Infinity ? SAMPLES - 1 : SAMPLES;
+    for (let i = first; i <= last; i++) {
+        xs[i] = i / SAMPLES;
+        ys[i] = at(xs[i]);
     }
     const narrow = (a, b, leftIsNext) => {
         for (let i = 0; i < 60; i++) {
@@ -468,7 +482,7 @@ function scanZeros(g, X, inside) {
         }
         return (a + b) / 2;
     };
-    for (let i = 1; i <= SAMPLES; i++) {
+    for (let i = first + 1; i <= last; i++) {
         let r;
         if (ys[i] === 0) {
             r = xs[i];
@@ -477,14 +491,14 @@ function scanZeros(g, X, inside) {
             const sign = Math.sign(ys[i - 1]);
             r = narrow(xs[i - 1], xs[i], (p) => Math.sign(at(p)) !== sign);
         }
-        else if (i < SAMPLES &&
+        else if (i < last &&
             Math.abs(ys[i]) < Math.abs(ys[i - 1]) &&
             Math.abs(ys[i]) <= Math.abs(ys[i + 1]) &&
             ys[i - 1] * ys[i + 1] > 0) {
             r = narrow(xs[i - 1], xs[i + 1], (p, q) => Math.abs(at(p)) < Math.abs(at(q)));
         }
         if (r !== undefined && Math.abs(at(r)) < 1e-9) {
-            inside(r);
+            inside(x(r));
         }
     }
 }
