@@ -360,3 +360,97 @@ run_test([
   'x',
   '2',
 ]);
+
+// deg, leading, resultant and groebner do not depend on the value; quotient
+// and dsolve give functions of x, so their value
+run_test([
+  'X=[x,y]',
+  '',
+
+  'x=2',
+  '',
+
+  'deg(x^3+1,x)',
+  '3',
+
+  'deg(x^3+1)',
+  '3',
+
+  // without a variable: x is known
+  'deg(x^3*y)',
+  '1',
+
+  'leading(y*x^3+1,x)',
+  'y',
+
+  // x+1
+  'quotient(x^2-1,x-1,x)',
+  '3',
+
+  'quotient(y^2-1,y-1,y)',
+  'y+1',
+
+  // x^2-y at the root 1 of x-1
+  'resultant(x^2-y,x-1,x)',
+  '-y+1',
+
+  'resultant(x^2-5,x-1)',
+  '-4',
+
+  // polynomials in x and y, their values would be no basis
+  'groebner([x^2-y,y-1],[x,y])',
+  '[-1+x^2,-1+y]',
+
+  'groebner([x^2-y,y-1],X)',
+  '[-1+x^2,-1+y]',
+
+  // without a list x is 2: 4-y = 0 and y-1 = 0 have no solution
+  'groebner([x^2-y,y-1])',
+  '[1]',
+
+  // x^2/2+C1
+  'dsolve(d(y(x),x)=x,y(x))',
+  '2+C1',
+
+  'dsolve(d(y(x),x)=y(x),y(x),y(0)=1)',
+  'exp(2)',
+
+  "dsolve(d(y(x),x,2)=-y(x),y(x),y(0)=1,y'(0)=0)",
+  'cos(2)',
+
+  // the condition at the value: cos(x)+tan(2)*sin(x) at 2
+  'dsolve(d(y(x),x,2)=-y(x),y(x),y(0)=1,d(y(x),x)=0)',
+  '1/(cos(2))',
+
+  'dsolve(d(y(x),x)=f(x),y(x))',
+  'C1+at(integral(f(x),x),x,2)',
+
+  'x',
+  '2',
+
+  // a divisor that is 0 at the value
+  'x=1',
+  '',
+
+  'quotient(x^2-1,x-1,x)',
+  '2',
+
+  'x=quote(x)',
+  '',
+
+  // the unknown function has a value
+  'y=3',
+  '',
+
+  'dsolve(d(y(x),x)=x,y(x))',
+  '1/2*x^2+C1',
+
+  'y',
+  '3',
+
+  't=1',
+  '',
+
+  'dsolve([d(x(t),t)=y(t),d(y(t),t)=-x(t)],[x(t),y(t)])',
+  '[C1*cos(1)+C2*sin(1),-C1*sin(1)+C2*cos(1)]',
+]);

@@ -13,6 +13,7 @@ import {
 import { symbol } from "../runtime/symbol";
 import { equal, lessp } from '../sources/misc';
 import { Eval } from './eval';
+import { evalFree } from './at';
 import { guess } from './guess';
 import { isposint, ispolyfactoredorexpandedform } from './is';
 import { add } from './add';
@@ -35,6 +36,10 @@ Returns the degree of polynomial p(x).
 
 */
 export function Eval_degree(p1: U) {
+  return evalFree(p1, evalDegree);
+}
+
+function evalDegree(p1: U): U {
   const poly = Eval(cadr(p1));
   p1 = Eval(caddr(p1));
   const variable = p1 === symbol(NIL) ? guess(poly) : p1;

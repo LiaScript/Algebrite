@@ -1,6 +1,7 @@
 import { cadddr, caddr, cadr, Constants, NIL, U } from '../runtime/defs';
-import { symbol } from '../runtime/symbol';
+import { symbol, withFreeVariables } from '../runtime/symbol';
 import { coeff } from './coeff';
+import { variablesToFree } from './at';
 import { checkpoly } from './degree';
 import { determinant } from './det';
 import { Eval } from './eval';
@@ -24,6 +25,11 @@ in x. The x argument can be omitted for polynomials in x.
 
 */
 export function Eval_resultant(p1: U) {
+  const xs = variablesToFree(cadr(p1), cadddr(p1));
+  return withFreeVariables(xs, () => evalResultant(p1));
+}
+
+function evalResultant(p1: U): U {
   const f = Eval(cadr(p1));
   const g = Eval(caddr(p1));
   const arg = Eval(cadddr(p1));

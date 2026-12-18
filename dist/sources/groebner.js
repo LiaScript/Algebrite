@@ -9,6 +9,7 @@ const big_integer_1 = __importDefault(require("big-integer"));
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const eval_1 = require("./eval");
+const at_1 = require("./at");
 const mpoly_1 = require("./mpoly");
 const roots_1 = require("./roots");
 const scan_1 = require("./scan");
@@ -31,6 +32,11 @@ without common factor and a positive leading coefficient.
 
 */
 function Eval_groebner(p1) {
+    // without a list the variables are the symbols without a value
+    return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? evalGroebner(p1) : at_1.evalFree(p1, evalGroebner);
+}
+exports.Eval_groebner = Eval_groebner;
+function evalGroebner(p1) {
     // equations are converted before Eval, see Eval_solve
     const arg = defs_1.cadr(p1);
     const single = defs_1.istensor(arg) ? undefined : roots_1.equationToExpr(arg);
@@ -59,7 +65,6 @@ function Eval_groebner(p1) {
     const G = groebner(polys.map((p) => mpoly_1.toMPoly(p, vars, ord)), ord);
     return scan_1.build_tensor(G.length ? G.map((g) => mpoly_1.fromMPoly(g, vars)) : [defs_1.Constants.zero]);
 }
-exports.Eval_groebner = Eval_groebner;
 // Buchberger: add the reduced S-polynomial of every pair until all reduce
 // to zero, then make the basis minimal and reduced. The pair of least lcm
 // (total degree, then the order) comes first, which keeps the S-polynomials

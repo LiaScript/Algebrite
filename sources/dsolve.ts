@@ -32,9 +32,15 @@ import {
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
-import { collectUserSymbols, symbol, usr_symbol } from '../runtime/symbol';
+import {
+  collectUserSymbols,
+  is_usr_symbol,
+  symbol,
+  usr_symbol,
+  withFreeVariables,
+} from '../runtime/symbol';
 import { add, subtract } from './add';
-import { at, primeOrder } from './at';
+import { at, boundToValue, evalFreeThenAt, primeOrder } from './at';
 import { integer, rational } from './bignum';
 import { coeff } from './coeff';
 import { det } from './det';
@@ -105,6 +111,16 @@ condition stop. Riccati needs its linear equation in a class above.
 type Condition = { index: number; order: number; at: U; value: U };
 
 export function Eval_dsolve(p1: U): U {
+  // after x=2 the value y(2) of the solution; y itself may have a value too
+  const Y = caddr(p1);
+  const calls = (istensor(Y) ? Y.tensor.elem : [Y]).filter(iscons);
+  const names = boundToValue(calls.map(car).filter(is_usr_symbol));
+  return withFreeVariables(names, () =>
+    evalFreeThenAt(boundToValue(calls.map(cadr)), () => evalDsolve(p1))
+  );
+}
+
+function evalDsolve(p1: U): U {
   const used: U[] = [];
   collectUserSymbols(p1, used);
   takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => (m ? +m[1] : 0));

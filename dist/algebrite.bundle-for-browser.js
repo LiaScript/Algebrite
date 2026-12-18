@@ -8100,19 +8100,23 @@
       var symbol_1 = require_symbol();
       var misc_1 = require_misc();
       var eval_1 = require_eval();
+      var at_1 = require_at();
       var guess_1 = require_guess();
       var is_1 = require_is();
       var add_1 = require_add();
       var multiply_1 = require_multiply();
       var run_1 = require_run();
       function Eval_degree(p1) {
+        return at_1.evalFree(p1, evalDegree);
+      }
+      exports.Eval_degree = Eval_degree;
+      function evalDegree(p1) {
         const poly = eval_1.Eval(defs_1.cadr(p1));
         p1 = eval_1.Eval(defs_1.caddr(p1));
         const variable = p1 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(poly) : p1;
         checkpoly("deg", poly, variable);
         return degree(poly, variable);
       }
-      exports.Eval_degree = Eval_degree;
       function checkpoly(name, poly, variable) {
         if (!defs_1.issymbol(variable) || !is_1.ispolyfactoredorexpandedform(poly, variable)) {
           run_1.stop(`${name}: 1st argument is not a polynomial in the variable ${variable}`);
@@ -8231,12 +8235,18 @@
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var at_1 = require_at();
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
       var eval_1 = require_eval();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
       function Eval_quotient(p1) {
+        const x = defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(defs_1.SYMBOL_X) : defs_1.cadddr(p1);
+        return at_1.evalFreeThenAt(at_1.boundToValue([x]), () => evalQuotient(p1));
+      }
+      exports.Eval_quotient = Eval_quotient;
+      function evalQuotient(p1) {
         const DIVIDEND = eval_1.Eval(defs_1.cadr(p1));
         const DIVISOR = eval_1.Eval(defs_1.caddr(p1));
         let X = eval_1.Eval(defs_1.cadddr(p1));
@@ -8245,7 +8255,6 @@
         }
         return divpoly(DIVIDEND, DIVISOR, X);
       }
-      exports.Eval_quotient = Eval_quotient;
       function divpoly(DIVIDEND, DIVISOR, X) {
         const dividendCs = coeff_1.coeff(DIVIDEND, X);
         let m = dividendCs.length - 1;
@@ -22483,19 +22492,23 @@ FACTOR=${p8}`);
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var degree_1 = require_degree();
+      var at_1 = require_at();
       var eval_1 = require_eval();
       var filter_1 = require_filter();
       var guess_1 = require_guess();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
       function Eval_leading(p1) {
+        return at_1.evalFree(p1, evalLeading);
+      }
+      exports.Eval_leading = Eval_leading;
+      function evalLeading(p1) {
         const P = eval_1.Eval(defs_1.cadr(p1));
         p1 = eval_1.Eval(defs_1.caddr(p1));
         const X = p1 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(P) : p1;
         degree_1.checkpoly("leading", P, X);
         return leading(P, X);
       }
-      exports.Eval_leading = Eval_leading;
       function leading(P, X) {
         const N = degree_1.degree(P, X);
         return filter_1.filter(multiply_1.divide(P, power_1.power(X, N)), X);
@@ -22819,12 +22832,18 @@ FACTOR=${p8}`);
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
       var coeff_1 = require_coeff();
+      var at_1 = require_at();
       var degree_1 = require_degree();
       var det_1 = require_det();
       var eval_1 = require_eval();
       var guess_1 = require_guess();
       var is_1 = require_is();
       function Eval_resultant(p1) {
+        const xs = at_1.variablesToFree(defs_1.cadr(p1), defs_1.cadddr(p1));
+        return symbol_1.withFreeVariables(xs, () => evalResultant(p1));
+      }
+      exports.Eval_resultant = Eval_resultant;
+      function evalResultant(p1) {
         const f = eval_1.Eval(defs_1.cadr(p1));
         const g = eval_1.Eval(defs_1.caddr(p1));
         const arg = eval_1.Eval(defs_1.cadddr(p1));
@@ -22833,7 +22852,6 @@ FACTOR=${p8}`);
         degree_1.checkpoly("resultant", g, x);
         return resultant(f, g, x);
       }
-      exports.Eval_resultant = Eval_resultant;
       function resultant(f, g, x) {
         var _a;
         if (is_1.isZeroAtomOrTensor(f) || is_1.isZeroAtomOrTensor(g)) {
@@ -23102,6 +23120,13 @@ FACTOR=${p8}`);
       var solve_transcendental_1 = require_solve_transcendental();
       var subst_1 = require_subst();
       function Eval_dsolve(p1) {
+        const Y = defs_1.caddr(p1);
+        const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
+        const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
+        return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => evalDsolve(p1)));
+      }
+      exports.Eval_dsolve = Eval_dsolve;
+      function evalDsolve(p1) {
         const used = [];
         symbol_1.collectUserSymbols(p1, used);
         takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => m ? +m[1] : 0);
@@ -23122,7 +23147,6 @@ FACTOR=${p8}`);
         }
         return sols.length === 1 ? sols[0] : scan_1.build_tensor(sols);
       }
-      exports.Eval_dsolve = Eval_dsolve;
       function condition(e, Ys) {
         const Y = Ys[0];
         const isEquation = defs_1.car(e) === symbol_1.symbol(defs_1.SETQ) || defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ);
@@ -23710,10 +23734,15 @@ FACTOR=${p8}`);
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var eval_1 = require_eval();
+      var at_1 = require_at();
       var mpoly_1 = require_mpoly();
       var roots_1 = require_roots();
       var scan_1 = require_scan();
       function Eval_groebner(p1) {
+        return defs_1.caddr(p1) === symbol_1.symbol(defs_1.NIL) ? evalGroebner(p1) : at_1.evalFree(p1, evalGroebner);
+      }
+      exports.Eval_groebner = Eval_groebner;
+      function evalGroebner(p1) {
         const arg = defs_1.cadr(p1);
         const single = defs_1.istensor(arg) ? void 0 : roots_1.equationToExpr(arg);
         const polys = defs_1.istensor(arg) ? arg.elem.map(roots_1.equationToExpr) : defs_1.istensor(single) ? single.elem : [single];
@@ -23736,7 +23765,6 @@ FACTOR=${p8}`);
         const G = groebner(polys.map((p) => mpoly_1.toMPoly(p, vars, ord)), ord);
         return scan_1.build_tensor(G.length ? G.map((g) => mpoly_1.fromMPoly(g, vars)) : [defs_1.Constants.zero]);
       }
-      exports.Eval_groebner = Eval_groebner;
       function groebner(F, ord) {
         const G = F.filter((p) => p.length).map((p) => primitive(mpoly_1.mpPrimitive(p)));
         const lcm = (i, j) => G[i][0].e.map((x, k) => Math.max(x, G[j][0].e[k]));
@@ -28653,7 +28681,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/at.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+      exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.variablesToFree = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
@@ -28679,20 +28707,22 @@ FACTOR=${p8}`);
       }
       exports.evalAtValue = evalAtValue;
       function evalFree(p1, evaluate) {
-        let arg = defs_1.caddr(p1);
-        if (arg === symbol_1.symbol(defs_1.NIL)) {
-          const f = defs_1.cadr(p1);
-          const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
-          if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
-            return evaluate(p1);
-          }
-          arg = guess_1.guess(f);
-        }
-        const xs = boundToValue(listed(arg));
+        const xs = variablesToFree(defs_1.cadr(p1), defs_1.caddr(p1));
         const call = xs.length > 0 ? evalRest(p1) : p1;
         return symbol_1.withFreeVariables(xs, () => evaluate(call));
       }
       exports.evalFree = evalFree;
+      function variablesToFree(f, arg) {
+        if (arg === symbol_1.symbol(defs_1.NIL)) {
+          const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
+          if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
+            return [];
+          }
+          arg = guess_1.guess(f);
+        }
+        return boundToValue(listed(arg));
+      }
+      exports.variablesToFree = variablesToFree;
       function evalRest(p1) {
         return defs_1.iscons(p1) ? list_1.makeList(defs_1.car(p1), ...p1.tail().map((p, i) => i < 2 ? p : eval_1.Eval(p))) : p1;
       }

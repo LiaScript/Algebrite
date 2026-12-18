@@ -9,6 +9,7 @@ import {
 } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
+import { boundToValue, evalFreeThenAt } from './at';
 import { integer } from './bignum';
 import { coeff } from './coeff';
 import { Eval } from './eval';
@@ -17,6 +18,11 @@ import { power } from './power';
 
 // Divide polynomials
 export function Eval_quotient(p1: U) {
+  const x = cadddr(p1) === symbol(NIL) ? symbol(SYMBOL_X) : cadddr(p1);
+  return evalFreeThenAt(boundToValue([x]), () => evalQuotient(p1));
+}
+
+function evalQuotient(p1: U): U {
   const DIVIDEND = Eval(cadr(p1)); // 1st arg, p(x)
   const DIVISOR = Eval(caddr(p1)); // 2nd arg, q(x)
   let X = Eval(cadddr(p1)); // 3rd arg, x, default x

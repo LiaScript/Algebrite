@@ -4,6 +4,7 @@ exports.resultant = exports.Eval_resultant = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const coeff_1 = require("./coeff");
+const at_1 = require("./at");
 const degree_1 = require("./degree");
 const det_1 = require("./det");
 const eval_1 = require("./eval");
@@ -26,6 +27,11 @@ in x. The x argument can be omitted for polynomials in x.
 
 */
 function Eval_resultant(p1) {
+    const xs = at_1.variablesToFree(defs_1.cadr(p1), defs_1.cadddr(p1));
+    return symbol_1.withFreeVariables(xs, () => evalResultant(p1));
+}
+exports.Eval_resultant = Eval_resultant;
+function evalResultant(p1) {
     const f = eval_1.Eval(defs_1.cadr(p1));
     const g = eval_1.Eval(defs_1.caddr(p1));
     const arg = eval_1.Eval(defs_1.cadddr(p1));
@@ -34,7 +40,6 @@ function Eval_resultant(p1) {
     degree_1.checkpoly('resultant', g, x);
     return resultant(f, g, x);
 }
-exports.Eval_resultant = Eval_resultant;
 // Determinant of the Sylvester matrix: deg g shifted rows of the
 // coefficients of f, then deg f shifted rows of those of g.
 function resultant(f, g, x) {

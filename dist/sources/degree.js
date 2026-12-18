@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const eval_1 = require("./eval");
+const at_1 = require("./at");
 const guess_1 = require("./guess");
 const is_1 = require("./is");
 const add_1 = require("./add");
@@ -26,13 +27,16 @@ Returns the degree of polynomial p(x).
 
 */
 function Eval_degree(p1) {
+    return at_1.evalFree(p1, evalDegree);
+}
+exports.Eval_degree = Eval_degree;
+function evalDegree(p1) {
     const poly = eval_1.Eval(defs_1.cadr(p1));
     p1 = eval_1.Eval(defs_1.caddr(p1));
     const variable = p1 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(poly) : p1;
     checkpoly('deg', poly, variable);
     return degree(poly, variable);
 }
-exports.Eval_degree = Eval_degree;
 // degree and leading coefficient only make sense for polynomials
 function checkpoly(name, poly, variable) {
     if (!defs_1.issymbol(variable) || !is_1.ispolyfactoredorexpandedform(poly, variable)) {

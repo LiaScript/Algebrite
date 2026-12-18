@@ -4,6 +4,7 @@ exports.divpoly = exports.Eval_quotient = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const coeff_1 = require("./coeff");
 const eval_1 = require("./eval");
@@ -11,6 +12,11 @@ const multiply_1 = require("./multiply");
 const power_1 = require("./power");
 // Divide polynomials
 function Eval_quotient(p1) {
+    const x = defs_1.cadddr(p1) === symbol_1.symbol(defs_1.NIL) ? symbol_1.symbol(defs_1.SYMBOL_X) : defs_1.cadddr(p1);
+    return at_1.evalFreeThenAt(at_1.boundToValue([x]), () => evalQuotient(p1));
+}
+exports.Eval_quotient = Eval_quotient;
+function evalQuotient(p1) {
     const DIVIDEND = eval_1.Eval(defs_1.cadr(p1)); // 1st arg, p(x)
     const DIVISOR = eval_1.Eval(defs_1.caddr(p1)); // 2nd arg, q(x)
     let X = eval_1.Eval(defs_1.cadddr(p1)); // 3rd arg, x, default x
@@ -19,7 +25,6 @@ function Eval_quotient(p1) {
     }
     return divpoly(DIVIDEND, DIVISOR, X);
 }
-exports.Eval_quotient = Eval_quotient;
 //-----------------------------------------------------------------------------
 //
 //  Divide polynomials

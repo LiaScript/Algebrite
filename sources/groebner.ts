@@ -13,6 +13,7 @@ import bigInt from 'big-integer';
 import { check_esc_flag, stop } from '../runtime/run';
 import { collectUserSymbols, get_printname, symbol } from '../runtime/symbol';
 import { Eval } from './eval';
+import { evalFree } from './at';
 import {
   divides,
   fromMPoly,
@@ -46,6 +47,11 @@ without common factor and a positive leading coefficient.
 
 */
 export function Eval_groebner(p1: U) {
+  // without a list the variables are the symbols without a value
+  return caddr(p1) === symbol(NIL) ? evalGroebner(p1) : evalFree(p1, evalGroebner);
+}
+
+function evalGroebner(p1: U): U {
   // equations are converted before Eval, see Eval_solve
   const arg = cadr(p1);
   const single = istensor(arg) ? undefined : equationToExpr(arg);

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
+exports.primeCall = exports.primeName = exports.primeOrder = exports.primeVariable = exports.makeAt = exports.canRename = exports.at = exports.evalTransform = exports.evalFreeThenAt = exports.evalRest = exports.variablesToFree = exports.evalFree = exports.evalAtValue = exports.boundToValue = exports.Eval_at = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -42,22 +42,26 @@ function evalAtValue(p1, evaluate) {
 }
 exports.evalAtValue = evalAtValue;
 // solve(f,x,...) after x=2: x is free in f, the result does not depend on its
-// value. Without x the variable is guessed, after x=2 as y in solve(x+y=5).
+// value.
 function evalFree(p1, evaluate) {
-    let arg = defs_1.caddr(p1);
-    if (arg === symbol_1.symbol(defs_1.NIL)) {
-        const f = defs_1.cadr(p1);
-        const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
-        if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
-            return evaluate(p1);
-        }
-        arg = guess_1.guess(f);
-    }
-    const xs = boundToValue(listed(arg));
+    const xs = variablesToFree(defs_1.cadr(p1), defs_1.caddr(p1));
     const call = xs.length > 0 ? evalRest(p1) : p1;
     return symbol_1.withFreeVariables(xs, () => evaluate(call));
 }
 exports.evalFree = evalFree;
+// The variables given as arg that have a value. Without arg the variable is
+// guessed: after x=2 as y in solve(x+y=5).
+function variablesToFree(f, arg) {
+    if (arg === symbol_1.symbol(defs_1.NIL)) {
+        const names = [defs_1.SYMBOL_X, defs_1.SYMBOL_Y, defs_1.SYMBOL_Z, defs_1.SYMBOL_T, defs_1.SYMBOL_S].map(symbol_1.symbol);
+        if (names.some((s) => find_1.Find(f, s) && symbol_1.get_binding(s) === s)) {
+            return [];
+        }
+        arg = guess_1.guess(f);
+    }
+    return boundToValue(listed(arg));
+}
+exports.variablesToFree = variablesToFree;
 // the arguments after f and x (start value, expansion point) evaluated: they
 // see the value of x
 function evalRest(p1) {

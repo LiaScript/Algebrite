@@ -61,20 +61,24 @@ export function evalAtValue(p1: U, evaluate: (p: U) => U): U {
 }
 
 // solve(f,x,...) after x=2: x is free in f, the result does not depend on its
-// value. Without x the variable is guessed, after x=2 as y in solve(x+y=5).
+// value.
 export function evalFree(p1: U, evaluate: (p: U) => U): U {
-  let arg = caddr(p1);
+  const xs = variablesToFree(cadr(p1), caddr(p1));
+  const call = xs.length > 0 ? evalRest(p1) : p1;
+  return withFreeVariables(xs, () => evaluate(call));
+}
+
+// The variables given as arg that have a value. Without arg the variable is
+// guessed: after x=2 as y in solve(x+y=5).
+export function variablesToFree(f: U, arg: U): Sym[] {
   if (arg === symbol(NIL)) {
-    const f = cadr(p1);
     const names = [SYMBOL_X, SYMBOL_Y, SYMBOL_Z, SYMBOL_T, SYMBOL_S].map(symbol);
     if (names.some((s) => Find(f, s) && get_binding(s) === s)) {
-      return evaluate(p1);
+      return [];
     }
     arg = guess(f);
   }
-  const xs = boundToValue(listed(arg));
-  const call = xs.length > 0 ? evalRest(p1) : p1;
-  return withFreeVariables(xs, () => evaluate(call));
+  return boundToValue(listed(arg));
 }
 
 // the arguments after f and x (start value, expansion point) evaluated: they

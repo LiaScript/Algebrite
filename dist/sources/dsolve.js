@@ -30,6 +30,14 @@ const solve_1 = require("./solve");
 const solve_transcendental_1 = require("./solve_transcendental");
 const subst_1 = require("./subst");
 function Eval_dsolve(p1) {
+    // after x=2 the value y(2) of the solution; y itself may have a value too
+    const Y = defs_1.caddr(p1);
+    const calls = (defs_1.istensor(Y) ? Y.tensor.elem : [Y]).filter(defs_1.iscons);
+    const names = at_1.boundToValue(calls.map(defs_1.car).filter(symbol_1.is_usr_symbol));
+    return symbol_1.withFreeVariables(names, () => at_1.evalFreeThenAt(at_1.boundToValue(calls.map(defs_1.cadr)), () => evalDsolve(p1)));
+}
+exports.Eval_dsolve = Eval_dsolve;
+function evalDsolve(p1) {
     const used = [];
     symbol_1.collectUserSymbols(p1, used);
     takenConstants = used.map((v) => /^C(\d+)$/.exec(v.toString())).map((m) => (m ? +m[1] : 0));
@@ -53,7 +61,6 @@ function Eval_dsolve(p1) {
     }
     return sols.length === 1 ? sols[0] : scan_1.build_tensor(sols);
 }
-exports.Eval_dsolve = Eval_dsolve;
 // y(0)=1, y'(0)=0 or d(y(x),x)(0)=0, read without Eval: y(0)=1 would define y
 function condition(e, Ys) {
     const Y = Ys[0];
