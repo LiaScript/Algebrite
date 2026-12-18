@@ -474,6 +474,10 @@ run_test([
   '2*sin(2*w)/w',
 
   // (1-exp(-i w))/(i w)
+  // each term on its own, cut at both kinks it was 190 characters long
+  'fourier(exp(-abs(x-1))+exp(-abs(x+1)),x,w)',
+  '4*cos(w)/(1+w^2)',
+
   'fourier(heaviside(x)-heaviside(x-1),x,w)',
   '-i/w+i*cos(w)/w+sin(w)/w',
 

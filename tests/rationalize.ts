@@ -28,6 +28,13 @@ run_test([
   'rationalize(1/x^2+1/x)',
   '(x+1)/(x^2)',
 
+  // powers of one base: the highest is the common denominator
+  'rationalize(1/(s+1)^3+1/(s+1)^2)',
+  '(s+2)/((s+1)^3)',
+
+  'rationalize(a/(s^2+1)^3+b/(s^2+1)^2+c/(s^2+1))',
+  '(c*s^4+(b+2*c)*s^2+a+b+c)/((s^2+1)^3)',
+
   'rationalize(1/(x-1)+1/(x+1))',
   '2*x/((x-1)*(x+1))',
 

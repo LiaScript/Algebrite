@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.rationalize = exports.Eval_rationalize = void 0;
 const defs_1 = require("../runtime/defs");
 const add_1 = require("./add");
+const bignum_1 = require("./bignum");
 const condense_1 = require("./condense");
 const eval_1 = require("./eval");
 const gcd_1 = require("./gcd");
@@ -97,6 +98,14 @@ function __lcm(p1, p2) {
     if (i < 0) {
         return multiply_1.multiply(p1, p2);
     }
-    factors[i] = multiply_1.divide(multiply_1.multiply(factors[i], p2), gcd_1.gcd(factors[i], p2));
+    // (s+1)^2 and (s+1)^3: the higher power, gcd would expand both
+    const exponent = (f) => (defs_1.ispower(f) ? defs_1.caddr(f) : defs_1.Constants.one);
+    const [m, n] = [exponent(factors[i]), exponent(p2)];
+    if (defs_1.isNumericAtom(m) && defs_1.isNumericAtom(n)) {
+        factors[i] = bignum_1.compare_numbers(m, n) < 0 ? p2 : factors[i];
+    }
+    else {
+        factors[i] = multiply_1.divide(multiply_1.multiply(factors[i], p2), gcd_1.gcd(factors[i], p2));
+    }
     return factors.reduce((acc, f) => multiply_1.multiply(acc, f), defs_1.Constants.one);
 }

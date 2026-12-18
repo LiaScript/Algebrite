@@ -6,11 +6,13 @@ import {
   isadd,
   iscons,
   ismultiply,
+  isNumericAtom,
   ispower,
   istensor,
   U
 } from '../runtime/defs';
 import { add } from './add';
+import { compare_numbers } from './bignum';
 import { Condense } from './condense';
 import { Eval } from './eval';
 import { gcd } from './gcd';
@@ -129,6 +131,13 @@ function __lcm(p1: U, p2: U): U {
   if (i < 0) {
     return multiply(p1, p2);
   }
-  factors[i] = divide(multiply(factors[i], p2), gcd(factors[i], p2));
+  // (s+1)^2 and (s+1)^3: the higher power, gcd would expand both
+  const exponent = (f: U) => (ispower(f) ? caddr(f) : Constants.one);
+  const [m, n] = [exponent(factors[i]), exponent(p2)];
+  if (isNumericAtom(m) && isNumericAtom(n)) {
+    factors[i] = compare_numbers(m, n) < 0 ? p2 : factors[i];
+  } else {
+    factors[i] = divide(multiply(factors[i], p2), gcd(factors[i], p2));
+  }
   return factors.reduce((acc: U, f: U) => multiply(acc, f), Constants.one);
 }

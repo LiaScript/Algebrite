@@ -458,7 +458,7 @@ function fourier(f, x, w) {
     // abs, sgn and heaviside: piece by piece, the terms of
     // heaviside(x)*exp(-x) = exp(-x)/2 + sgn(x)*exp(-x)/2 have no transform
     // of their own
-    const whole = kinks(f, x).length ? piecewise(f, x, w) : null;
+    const whole = kinks(f, x).length ? termsByKinks(f, x, w) || piecewise(f, x, w) : null;
     if (whole) {
         return whole;
     }
@@ -472,6 +472,28 @@ function fourier(f, x, w) {
     return sum(results);
 }
 exports.fourier = fourier;
+// Terms with different kinks one group at a time, when every group has a
+// transform: exp(-abs(x))*x*cos(a*x)-exp(-abs(x-1)) cut at 0 and at 1 gives
+// long integrals over [0,1] and a huge common denominator.
+function termsByKinks(f, x, w) {
+    const groups = new Map();
+    terms(f).forEach((t) => {
+        const key = kinks(t, x).map(String).sort().join();
+        groups.set(key, [...(groups.get(key) || []), t]);
+    });
+    if (groups.size < 2) {
+        return null;
+    }
+    const results = [];
+    for (const [key, ts] of groups) {
+        const r = key ? piecewise(sum(ts), x, w) : sum(ts.map((t) => term(t, x, w)));
+        if (r === null || failed(r)) {
+            return null;
+        }
+        results.push(r);
+    }
+    return sum(results);
+}
 // One term: constants are pulled out. The result of a rule may hold an
 // unevaluated fourier(...), as in i*d(fourier(f(x),x,w),w).
 function term(t, x, w) {

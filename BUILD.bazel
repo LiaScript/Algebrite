@@ -1903,6 +1903,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_check_transforms",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_transforms.ts",
+)
+
+nodejs_test(
     name = "test_check_algebra",
     data = [
         ":tsc",

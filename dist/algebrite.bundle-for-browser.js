@@ -2082,6 +2082,7 @@
       exports.rationalize = exports.Eval_rationalize = void 0;
       var defs_1 = require_defs();
       var add_1 = require_add();
+      var bignum_1 = require_bignum();
       var condense_1 = require_condense();
       var eval_1 = require_eval();
       var gcd_1 = require_gcd();
@@ -2157,7 +2158,13 @@
         if (i < 0) {
           return multiply_1.multiply(p1, p2);
         }
-        factors[i] = multiply_1.divide(multiply_1.multiply(factors[i], p2), gcd_1.gcd(factors[i], p2));
+        const exponent = (f) => defs_1.ispower(f) ? defs_1.caddr(f) : defs_1.Constants.one;
+        const [m, n] = [exponent(factors[i]), exponent(p2)];
+        if (defs_1.isNumericAtom(m) && defs_1.isNumericAtom(n)) {
+          factors[i] = bignum_1.compare_numbers(m, n) < 0 ? p2 : factors[i];
+        } else {
+          factors[i] = multiply_1.divide(multiply_1.multiply(factors[i], p2), gcd_1.gcd(factors[i], p2));
+        }
         return factors.reduce((acc, f) => multiply_1.multiply(acc, f), defs_1.Constants.one);
       }
     }
@@ -13697,7 +13704,7 @@
       }
       var failed = (F) => find_1.Find(F, symbol_1.usr_symbol(FOURIER));
       function fourier(f, x, w) {
-        const whole = kinks(f, x).length ? piecewise(f, x, w) : null;
+        const whole = kinks(f, x).length ? termsByKinks(f, x, w) || piecewise(f, x, w) : null;
         if (whole) {
           return whole;
         }
@@ -13711,6 +13718,25 @@
         return sum(results);
       }
       exports.fourier = fourier;
+      function termsByKinks(f, x, w) {
+        const groups = new Map();
+        terms(f).forEach((t) => {
+          const key = kinks(t, x).map(String).sort().join();
+          groups.set(key, [...groups.get(key) || [], t]);
+        });
+        if (groups.size < 2) {
+          return null;
+        }
+        const results = [];
+        for (const [key, ts] of groups) {
+          const r = key ? piecewise(sum(ts), x, w) : sum(ts.map((t) => term(t, x, w)));
+          if (r === null || failed(r)) {
+            return null;
+          }
+          results.push(r);
+        }
+        return sum(results);
+      }
       function term(t, x, w) {
         if (!find_1.Find(t, x)) {
           return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), pi()), t), call(defs_1.DIRAC, w));
