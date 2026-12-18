@@ -2840,31 +2840,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/factorial.js
-  var require_factorial = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/factorial.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.factorial = void 0;
-      var defs_1 = require_defs();
-      var misc_1 = require_misc();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var list_1 = require_list();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var symbol_1 = require_symbol();
-      function factorial(p1) {
-        const n = bignum_1.nativeInt(p1);
-        if (n < 0 || isNaN(n)) {
-          return list_1.makeList(symbol_1.symbol(defs_1.FACTORIAL), p1);
-        }
-        return bignum_1.bignum_factorial(n);
-      }
-      exports.factorial = factorial;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/gamma.js
   var require_gamma = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/gamma.js"(exports) {
@@ -2959,9 +2934,39 @@
         for (let i = 1; i < 9; i++) {
           a += LANCZOS[i] / (x + i);
         }
-        return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a;
+        const half = Math.pow(t, (x + 0.5) / 2);
+        return Math.sqrt(2 * Math.PI) * half * Math.exp(-t) * half * a;
       }
       exports.lanczos = lanczos;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/factorial.js
+  var require_factorial = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/factorial.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.factorial = void 0;
+      var defs_1 = require_defs();
+      var misc_1 = require_misc();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var gamma_1 = require_gamma();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var symbol_1 = require_symbol();
+      function factorial(p1) {
+        const n = bignum_1.nativeInt(p1);
+        if (defs_1.isdouble(p1) && isNaN(n)) {
+          return bignum_1.double(gamma_1.lanczos(p1.d + 1));
+        }
+        if (n < 0 || isNaN(n)) {
+          return list_1.makeList(symbol_1.symbol(defs_1.FACTORIAL), p1);
+        }
+        return bignum_1.bignum_factorial(n);
+      }
+      exports.factorial = factorial;
     }
   });
 
@@ -3520,6 +3525,10 @@
             }
             case "digamma":
               return f.digamma(x());
+            case "harmonic": {
+              const h = x();
+              return f.mul(h, h).isZero() ? f.mul(h, f.mul(f.pi(), f.pi())).divide(6) : f.digamma(h.add(f.S)).add(f.eulerGamma());
+            }
             case "lambertw": {
               const start = float_1.zzfloat(p);
               if (!defs_1.isdouble(start)) {
@@ -8008,7 +8017,7 @@
     "bazel-out/k8-fastbuild/bin/sources/special.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
+      exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.digamma = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
       var defs_1 = require_defs();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
@@ -8378,13 +8387,14 @@
           return digamma(1 - x) - Math.PI / Math.tan(Math.PI * x);
         }
         let shift = 0;
-        while (x < 6) {
+        while (x < 12) {
           shift -= 1 / x;
           x += 1;
         }
         const i2 = 1 / (x * x);
         return shift + Math.log(x) - 0.5 / x - i2 * (1 / 12 - i2 * (1 / 120 - i2 * (1 / 252 - i2 * (1 / 240 - i2 / 132))));
       }
+      exports.digamma = digamma;
       function Eval_beta(p1) {
         misc_1.checkArgCount(p1, 2);
         const a = eval_1.Eval(defs_1.cadr(p1));
@@ -14255,6 +14265,7 @@
       var multiply_1 = require_multiply();
       var pollard_1 = require_pollard();
       var scan_1 = require_scan();
+      var special_1 = require_special();
       function integerArg(p) {
         return is_1.isinteger(p) ? p.a : void 0;
       }
@@ -14281,14 +14292,17 @@
         misc_1.checkArgCount(p1, 1);
         const arg = eval_1.Eval(defs_1.cadr(p1));
         const n = bignum_1.nativeInt(arg);
-        if (isNaN(n) || n < 0) {
+        if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
+          return bignum_1.double(special_1.digamma(arg.d + 1) - special_1.digamma(1));
+        }
+        if (isNaN(n) || n < 0 || n > 1e4) {
           return list_1.makeList(symbol_1.usr_symbol("harmonic"), arg);
         }
-        let sum = defs_1.Constants.zero;
-        for (let k = 1; k <= n; k++) {
-          sum = add_1.add(sum, bignum_1.rational(1, k));
-        }
-        return sum;
+        const sum = (a, b) => {
+          const m = Math.floor((a + b) / 2);
+          return a === b ? bignum_1.rational(1, a) : add_1.add(sum(a, m), sum(m + 1, b));
+        };
+        return n === 0 ? defs_1.Constants.zero : sum(1, n);
       }
       exports.Eval_harmonic = Eval_harmonic;
       function Eval_totient(p1) {

@@ -6,6 +6,7 @@ import {
   FACTORIAL,
   isadd,
   iscons,
+  isdouble,
   isfactorial,
   ismultiply,
   ispower,
@@ -15,7 +16,8 @@ import {
 } from '../runtime/defs';
 import { yyexpand } from '../sources/misc';
 import { add, subtract } from './add';
-import { integer, bignum_factorial, nativeInt } from './bignum';
+import { double, integer, bignum_factorial, nativeInt } from './bignum';
+import { lanczos } from './gamma';
 import { makeList } from './list';
 import { multiply } from './multiply';
 import { power } from './power';
@@ -23,6 +25,9 @@ import {symbol} from "../runtime/symbol";
 
 export function factorial(p1: U): U {
   const n = nativeInt(p1);
+  if (isdouble(p1) && isNaN(n)) {
+    return double(lanczos(p1.d + 1)); // 0.5! = Gamma(1.5)
+  }
   if (n < 0 || isNaN(n)) {
     return makeList(symbol(FACTORIAL), p1);
   }

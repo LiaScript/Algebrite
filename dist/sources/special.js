@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
+exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.digamma = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
@@ -389,7 +389,7 @@ function digamma(x) {
         return digamma(1 - x) - Math.PI / Math.tan(Math.PI * x);
     }
     let shift = 0;
-    while (x < 6) {
+    while (x < 12) {
         shift -= 1 / x;
         x += 1;
     }
@@ -399,6 +399,7 @@ function digamma(x) {
         0.5 / x -
         i2 * (1 / 12 - i2 * (1 / 120 - i2 * (1 / 252 - i2 * (1 / 240 - i2 / 132)))));
 }
+exports.digamma = digamma;
 // ---- functions of two arguments
 // beta(a,b) = Gamma(a)*Gamma(b)/Gamma(a+b)
 function Eval_beta(p1) {

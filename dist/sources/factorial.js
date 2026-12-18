@@ -5,12 +5,16 @@ const defs_1 = require("../runtime/defs");
 const misc_1 = require("../sources/misc");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
+const gamma_1 = require("./gamma");
 const list_1 = require("./list");
 const multiply_1 = require("./multiply");
 const power_1 = require("./power");
 const symbol_1 = require("../runtime/symbol");
 function factorial(p1) {
     const n = bignum_1.nativeInt(p1);
+    if (defs_1.isdouble(p1) && isNaN(n)) {
+        return bignum_1.double(gamma_1.lanczos(p1.d + 1)); // 0.5! = Gamma(1.5)
+    }
     if (n < 0 || isNaN(n)) {
         return list_1.makeList(symbol_1.symbol(defs_1.FACTORIAL), p1);
     }

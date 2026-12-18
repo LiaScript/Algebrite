@@ -1,4 +1,4 @@
-import { run_test } from '../test-harness';
+import { run_test, run_value_test } from '../test-harness';
 
 run_test([
   // Lambert W: W(x)*exp(W(x)) = x. W(1) = 0.5671432904, W(10) = 1.7455280027
@@ -371,4 +371,48 @@ run_test([
 
   'inf+a',
   'a+inf',
+]);
+
+// x! = Gamma(x+1) and harmonic(x) = digamma(x+1)-digamma(1) between the
+// integers, values from mpmath
+run_value_test(
+  [
+    ['(1/2)!', 0.88622692545275801],
+    ['(-3/2)!', -3.5449077018110321],
+    ['(1/3)!', 0.89297951156924921],
+    ['binomial(1/2,1/3)', 1.0697611917189898],
+    ['harmonic(1/2)', 0.61370563888010938],
+    ['harmonic(-5/2)', 1.280372305546776],
+    ['harmonic(10001)', 9.7877060260453822],
+    ['harmonic(10^20)', 46.628917524782447],
+    ['harmonic(10^400)', 921.61125286251979],
+    // t^(x+1/2) in Lanczos' formula was beyond a double: inf
+    ['gamma(321/2)/(37244054830528196*10^267)', 1],
+    ['digamma(13/2)', 1.7929113303999329],
+  ],
+  /Stop/,
+  1e-12
+);
+
+run_test([
+  '0.5!',
+  '0.886227...',
+
+  'float(harmonic(1/2),20)',
+  '0.61370563888010938117',
+
+  // pi^2/6*x
+  'float(harmonic(1/10^30),20)',
+  '1.6449340668482264365*10^(-30)',
+
+  'harmonic(1000)-harmonic(999)',
+  '1/1000',
+
+  // the fraction would have thousands of digits
+  'harmonic(10^20)',
+  'harmonic(100000000000000000000)',
+
+  // poles have no value
+  'float(harmonic(-1))',
+  'harmonic(-1.0)',
 ]);

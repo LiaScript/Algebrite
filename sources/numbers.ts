@@ -1,9 +1,9 @@
 import bigInt from 'big-integer';
-import { caddr, cadddr, cadr, Constants, ismultiply, ispower, Num, U } from '../runtime/defs';
+import { caddr, cadddr, cadr, Constants, isdouble, ismultiply, ispower, Num, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { usr_symbol } from '../runtime/symbol';
 import { add } from './add';
-import { integer, nativeInt, rational } from './bignum';
+import { double, integer, nativeInt, rational } from './bignum';
 import { Eval } from './eval';
 import { isinteger } from './is';
 import { makeList } from './list';
@@ -12,6 +12,7 @@ import { mprime } from './mprime';
 import { divide, multiply } from './multiply';
 import { factor_number } from './pollard';
 import { build_tensor } from './scan';
+import { digamma } from './special';
 
 // Number functions on integers; anything else is left as it is.
 
@@ -40,19 +41,24 @@ export function Eval_fibonacci(p1: U) {
   return new Num(fib(n)[0]);
 }
 
-// harmonic(n) = 1 + 1/2 + ... + 1/n
+// harmonic(n) = 1 + 1/2 + ... + 1/n, digamma(x+1)-digamma(1) for a float.
+// Above 10^4 the exact fraction has thousands of digits: left as it is
 export function Eval_harmonic(p1: U) {
   checkArgCount(p1, 1);
   const arg = Eval(cadr(p1));
   const n = nativeInt(arg);
-  if (isNaN(n) || n < 0) {
+  if (isdouble(arg) && (isNaN(n) || n > 1e4)) {
+    return double(digamma(arg.d + 1) - digamma(1));
+  }
+  if (isNaN(n) || n < 0 || n > 1e4) {
     return makeList(usr_symbol('harmonic'), arg);
   }
-  let sum: U = Constants.zero;
-  for (let k = 1; k <= n; k++) {
-    sum = add(sum, rational(1, k));
-  }
-  return sum;
+  // halves of equal size keep the fractions short
+  const sum = (a: number, b: number): U => {
+    const m = Math.floor((a + b) / 2);
+    return a === b ? rational(1, a) : add(sum(a, m), sum(m + 1, b));
+  };
+  return n === 0 ? Constants.zero : sum(1, n);
 }
 
 // totient(n) = n * prod (1 - 1/p) over the primes p dividing n

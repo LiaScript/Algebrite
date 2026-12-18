@@ -588,6 +588,13 @@ function evaluate(p: U, f: Fixed): Big {
       }
       case 'digamma':
         return f.digamma(x());
+      case 'harmonic': {
+        // zeta(2)*x-zeta(3)*x^2+... near 0, where the two digammas cancel
+        const h = x();
+        return f.mul(h, h).isZero()
+          ? f.mul(h, f.mul(f.pi(), f.pi())).divide(6)
+          : f.digamma(h.add(f.S)).add(f.eulerGamma());
+      }
       case 'lambertw': {
         const start = zzfloat(p);
         if (!isdouble(start)) {

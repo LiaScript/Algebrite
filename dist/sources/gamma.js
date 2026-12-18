@@ -97,6 +97,8 @@ function lanczos(x) {
     for (let i = 1; i < 9; i++) {
         a += LANCZOS[i] / (x + i);
     }
-    return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a;
+    // in two halves: t^(x+1/2) alone is beyond a double from Gamma(144) on
+    const half = Math.pow(t, (x + 0.5) / 2);
+    return Math.sqrt(2 * Math.PI) * half * Math.exp(-t) * half * a;
 }
 exports.lanczos = lanczos;

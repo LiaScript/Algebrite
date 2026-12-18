@@ -88,13 +88,6 @@ const GAPS = [
   'float(gamma(-10^400))',
   'float((10^20)!)',
   'float((10^400)!)',
-  'float(harmonic(10^20))',
-  'float(harmonic(10^400))',
-  // no numeric value for fractions
-  'float((1/2)!)',
-  'float((-5/2)!)',
-  'float(harmonic(1/2))',
-  'float(harmonic(-5/2))',
 ];
 
 const bad = /NaN|undefined|call stack|time limit|object/;

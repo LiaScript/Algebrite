@@ -416,7 +416,7 @@ function fresnel(x: number): [number, number] {
 }
 
 // psi(x): reflection below 1/2, recurrence up to 6, then the asymptotic series
-function digamma(x: number): number | undefined {
+export function digamma(x: number): number | undefined {
   if (x <= 0 && Number.isInteger(x)) {
     return undefined;
   }
@@ -424,7 +424,7 @@ function digamma(x: number): number | undefined {
     return digamma(1 - x) - Math.PI / Math.tan(Math.PI * x);
   }
   let shift = 0;
-  while (x < 6) {
+  while (x < 12) {
     shift -= 1 / x;
     x += 1;
   }

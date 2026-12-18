@@ -18,6 +18,7 @@ const mprime_1 = require("./mprime");
 const multiply_1 = require("./multiply");
 const pollard_1 = require("./pollard");
 const scan_1 = require("./scan");
+const special_1 = require("./special");
 // Number functions on integers; anything else is left as it is.
 function integerArg(p) {
     return is_1.isinteger(p) ? p.a : undefined;
@@ -43,19 +44,24 @@ function Eval_fibonacci(p1) {
     return new defs_1.Num(fib(n)[0]);
 }
 exports.Eval_fibonacci = Eval_fibonacci;
-// harmonic(n) = 1 + 1/2 + ... + 1/n
+// harmonic(n) = 1 + 1/2 + ... + 1/n, digamma(x+1)-digamma(1) for a float.
+// Above 10^4 the exact fraction has thousands of digits: left as it is
 function Eval_harmonic(p1) {
     misc_1.checkArgCount(p1, 1);
     const arg = eval_1.Eval(defs_1.cadr(p1));
     const n = bignum_1.nativeInt(arg);
-    if (isNaN(n) || n < 0) {
+    if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
+        return bignum_1.double(special_1.digamma(arg.d + 1) - special_1.digamma(1));
+    }
+    if (isNaN(n) || n < 0 || n > 1e4) {
         return list_1.makeList(symbol_1.usr_symbol('harmonic'), arg);
     }
-    let sum = defs_1.Constants.zero;
-    for (let k = 1; k <= n; k++) {
-        sum = add_1.add(sum, bignum_1.rational(1, k));
-    }
-    return sum;
+    // halves of equal size keep the fractions short
+    const sum = (a, b) => {
+        const m = Math.floor((a + b) / 2);
+        return a === b ? bignum_1.rational(1, a) : add_1.add(sum(a, m), sum(m + 1, b));
+    };
+    return n === 0 ? defs_1.Constants.zero : sum(1, n);
 }
 exports.Eval_harmonic = Eval_harmonic;
 // totient(n) = n * prod (1 - 1/p) over the primes p dividing n
