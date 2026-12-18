@@ -1001,7 +1001,7 @@ function print_SUM_codegen(p: BaseAtom): string {
     variable +
     ' = lowerlimit; ' +
     variable +
-    ' < upperlimit; ' +
+    ' <= upperlimit; ' +
     variable +
     '++) { ' +
     '   holderSum += ' +
@@ -1161,7 +1161,7 @@ function print_FOR_codegen(p: BaseAtom): string {
     variable +
     ' = lowerlimit; ' +
     variable +
-    ' < upperlimit; ' +
+    ' <= upperlimit; ' +
     variable +
     '++) { ' +
     '   ' +
@@ -1228,7 +1228,7 @@ function print_PRODUCT_codegen(p: BaseAtom): string {
     variable +
     ' = lowerlimit; ' +
     variable +
-    ' < upperlimit; ' +
+    ' <= upperlimit; ' +
     variable +
     '++) { ' +
     '   holderProduct *= ' +

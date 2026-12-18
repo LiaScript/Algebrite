@@ -33217,7 +33217,7 @@ FACTOR=${p8}`);
         const variable = defs_1.caddr(p);
         const lowerlimit = defs_1.cadddr(p);
         const upperlimit = defs_1.caddddr(p);
-        const accumulator = "(function(){ var " + variable + ";  var holderSum = 0;  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " < upperlimit; " + variable + "++) {    holderSum += " + print_expr(body) + "; }  return holderSum;})()";
+        const accumulator = "(function(){ var " + variable + ";  var holderSum = 0;  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " <= upperlimit; " + variable + "++) {    holderSum += " + print_expr(body) + "; }  return holderSum;})()";
         return accumulator;
       }
       function print_TEST_latex(p) {
@@ -33316,7 +33316,7 @@ FACTOR=${p8}`);
         const variable = defs_1.caddr(p);
         const lowerlimit = defs_1.cadddr(p);
         const upperlimit = defs_1.caddddr(p);
-        const accumulator = "(function(){ var " + variable + ";  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " < upperlimit; " + variable + "++) {    " + print_expr(body) + " } })()";
+        const accumulator = "(function(){ var " + variable + ";  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " <= upperlimit; " + variable + "++) {    " + print_expr(body) + " } })()";
         return accumulator;
       }
       function print_DO_codegen(p) {
@@ -33353,7 +33353,7 @@ FACTOR=${p8}`);
         const variable = defs_1.caddr(p);
         const lowerlimit = defs_1.cadddr(p);
         const upperlimit = defs_1.caddddr(p);
-        const accumulator = "(function(){ var " + variable + ";  var holderProduct = 1;  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " < upperlimit; " + variable + "++) {    holderProduct *= " + print_expr(body) + "; }  return holderProduct;})()";
+        const accumulator = "(function(){ var " + variable + ";  var holderProduct = 1;  var lowerlimit = " + print_expr(lowerlimit) + ";  var upperlimit = " + print_expr(upperlimit) + ";  for (" + variable + " = lowerlimit; " + variable + " <= upperlimit; " + variable + "++) {    holderProduct *= " + print_expr(body) + "; }  return holderProduct;})()";
         return accumulator;
       }
       function print_power(base, exponent) {

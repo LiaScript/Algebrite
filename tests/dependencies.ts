@@ -371,9 +371,13 @@ test('25', t => {
   t.is('', testResult[1]);
 
   t.is(
-    'piApprox = function (iterations) { return ( 4*(function(){ var k;  var holderSum = 0;  var lowerlimit = 0;  var upperlimit = iterations;  for (k = lowerlimit; k < upperlimit; k++) {    holderSum += Math.pow((-1), k)/(2*k+1); }  return holderSum;})() ); }',
+    'piApprox = function (iterations) { return ( 4*(function(){ var k;  var holderSum = 0;  var lowerlimit = 0;  var upperlimit = iterations;  for (k = lowerlimit; k <= upperlimit; k++) {    holderSum += Math.pow((-1), k)/(2*k+1); }  return holderSum;})() ); }',
     testResult[2]
   );
+
+  // the upper limit belongs to the sum, k = 0, 1, 2, 3
+  const piApprox = new Function(`let ${testResult[2]}; return piApprox;`)();
+  t.is((4 * (1 - 1 / 3 + 1 / 5 - 1 / 7)).toFixed(12), piApprox(3).toFixed(12));
 
   t.is(
     'piApprox(iterations) = 4\\sum_{k=0}^{iterations}{\\frac{(-1)^k}{(2k+1)}}',
@@ -394,9 +398,13 @@ test('26', t => {
   t.is('', testResult[1]);
 
   t.is(
-    'piApprox = function (iterations) { return ( 2*(function(){ var k;  var holderProduct = 1;  var lowerlimit = 1;  var upperlimit = iterations;  for (k = lowerlimit; k < upperlimit; k++) {    holderProduct *= 4*Math.pow(k, 2)/(4*Math.pow(k, 2)-1); }  return holderProduct;})() ); }',
+    'piApprox = function (iterations) { return ( 2*(function(){ var k;  var holderProduct = 1;  var lowerlimit = 1;  var upperlimit = iterations;  for (k = lowerlimit; k <= upperlimit; k++) {    holderProduct *= 4*Math.pow(k, 2)/(4*Math.pow(k, 2)-1); }  return holderProduct;})() ); }',
     testResult[2]
   );
+
+  // the upper limit belongs to the product, k = 1, 2, 3
+  const piApprox = new Function(`let ${testResult[2]}; return piApprox;`)();
+  t.is((2 * (4 / 3) * (16 / 15) * (36 / 35)).toFixed(12), piApprox(3).toFixed(12));
 
   t.is(
     'piApprox(iterations) = 2\\prod_{k=1}^{iterations}{\\frac{4k^2}{(4k^2-1)}}',
