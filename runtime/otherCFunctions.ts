@@ -199,12 +199,20 @@ export function append(p1: U, p2: U): U {
   return makeList(...arr);
 }
 
-// Integer-order Bessel functions from their integral representations.
-// J: (1/2pi) int_0^2pi cos(n t - x sin t) dt, the trapezoidal rule is
-// exponentially accurate for this periodic integrand.
+// Integer-order Bessel functions.
+// J for abs(n) <= abs(x): (1/2pi) int_0^2pi cos(n t - x sin t) dt, the
+// trapezoidal rule is exponentially accurate for this periodic integrand.
+// For abs(n) > abs(x) J is small (J_20(0.01) ~ 1e-66) and the integral
+// only gives rounding noise: Miller's backward recurrence instead.
 export function jn(n: number, x: number): number {
   if (x === 0) {
     return n === 0 ? 1 : 0;
+  }
+  if (Math.abs(n) > Math.abs(x)) {
+    // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
+    const odd = n % 2 !== 0;
+    const sign = odd && n < 0 !== x < 0 ? -1 : 1;
+    return sign * millerJ(Math.abs(n), Math.abs(x));
   }
   const m = 2 * Math.ceil(Math.abs(x) + Math.abs(n)) + 64;
   let sum = 0;
@@ -213,6 +221,37 @@ export function jn(n: number, x: number): number {
     sum += Math.cos(n * t - x * Math.sin(t));
   }
   return sum / m;
+}
+
+// J_n(x) for n > x > 0: J_(k-1) = 2k/x J_k - J_(k+1) downwards from an
+// even start m far above n with arbitrary values, normalised by
+// J_0 + 2 (J_2 + J_4 + ...) = 1 (Numerical Recipes' bessj); rescaled
+// against overflow, so tiny values keep their relative accuracy.
+function millerJ(n: number, x: number): number {
+  const m = 2 * Math.floor((n + Math.floor(Math.sqrt(160 * n)) + Math.ceil(x)) / 2) + 2;
+  let above = 0;
+  let here = 1;
+  let sum = 0;
+  let answer = 0;
+  for (let j = m; j > 0; j--) {
+    const below = ((2 * j) / x) * here - above;
+    above = here;
+    here = below;
+    if (Math.abs(here) > 1e250) {
+      here *= 1e-250;
+      above *= 1e-250;
+      answer *= 1e-250;
+      sum *= 1e-250;
+    }
+    // here is J_(j-1) now
+    if ((j - 1) % 2 === 0 && j > 1) {
+      sum += here;
+    }
+    if (j - 1 === n) {
+      answer = here;
+    }
+  }
+  return answer / (2 * sum + here);
 }
 
 // Y (x > 0), with Y_(-n) = (-1)^n Y_n. For x >= 25 and x >= n^2 Hankel's

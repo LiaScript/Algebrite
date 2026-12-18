@@ -116,6 +116,21 @@ run_test([
   'besselj(1,0.0)',
   '0.0',
 
+  // order above the argument: tiny values with full relative accuracy
+  // (the integral gave rounding noise near 1e-17); references from mpmath
+  'abs(besselj(20,0.01)/(3.9198996830746469195*10^(-65))-1)<10^(-13)',
+  '1',
+
+  'abs(besselj(50,1.0)/(2.9060049481732393945*10^(-80))-1)<10^(-13)',
+  '1',
+
+  // J_(-3) = -J_3, J_4(-x) = J_4(x)
+  'abs(besselj(-3,0.5)/(-0.0025637299945872440754)-1)<10^(-13)',
+  '1',
+
+  'abs(besselj(4,-0.3)/0.00002099900591295836794-1)<10^(-13)',
+  '1',
+
   // wrong number of arguments
   'besselj(x)',
   'Stop: besselj: expected 2 arguments, got 1',

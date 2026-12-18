@@ -1541,6 +1541,11 @@
         if (x === 0) {
           return n === 0 ? 1 : 0;
         }
+        if (Math.abs(n) > Math.abs(x)) {
+          const odd = n % 2 !== 0;
+          const sign = odd && n < 0 !== x < 0 ? -1 : 1;
+          return sign * millerJ(Math.abs(n), Math.abs(x));
+        }
         const m = 2 * Math.ceil(Math.abs(x) + Math.abs(n)) + 64;
         let sum = 0;
         for (let k = 0; k < m; k++) {
@@ -1550,6 +1555,31 @@
         return sum / m;
       }
       exports.jn = jn;
+      function millerJ(n, x) {
+        const m = 2 * Math.floor((n + Math.floor(Math.sqrt(160 * n)) + Math.ceil(x)) / 2) + 2;
+        let above = 0;
+        let here = 1;
+        let sum = 0;
+        let answer = 0;
+        for (let j = m; j > 0; j--) {
+          const below = 2 * j / x * here - above;
+          above = here;
+          here = below;
+          if (Math.abs(here) > 1e250) {
+            here *= 1e-250;
+            above *= 1e-250;
+            answer *= 1e-250;
+            sum *= 1e-250;
+          }
+          if ((j - 1) % 2 === 0 && j > 1) {
+            sum += here;
+          }
+          if (j - 1 === n) {
+            answer = here;
+          }
+        }
+        return answer / (2 * sum + here);
+      }
       function yn(n, x) {
         if (!(x > 0)) {
           run_1.stop("bessely: x must be positive");
