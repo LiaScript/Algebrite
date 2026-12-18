@@ -58,6 +58,7 @@ function heuristicIntegral(F, X, depth) {
     // partition splits the factors of a product, anything else is one factor
     const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
     const r = expTrig(G, X) ||
+        (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : undefined) ||
         absLinear(G, X) ||
         quadraticLog(G, X) ||
         completeSquare(G, X, depth) ||
@@ -71,7 +72,8 @@ function heuristicIntegral(F, X, depth) {
         tanWithSinCos(G, X, depth) ||
         tanSubstitution(G, X, depth) ||
         weierstrass(G, X, depth) ||
-        byParts(G, X, depth);
+        byParts(G, X, depth) ||
+        linearizeTrig(G, X, depth);
     if (r === undefined) {
         return undefined;
     }
@@ -98,18 +100,20 @@ function slope(p, X) {
     return find_1.Find(a, X) || is_1.isZeroAtomOrTensor(a) ? undefined : a;
 }
 // exp(p)*sin(q) = exp(p)*(a*sin(q)-b*cos(q))/(a^2+b^2), p' = a, q' = b,
-// and exp(p)*cos(q) = exp(p)*(a*cos(q)+b*sin(q))/(a^2+b^2)
+// and exp(p)*cos(q) = exp(p)*(a*cos(q)+b*sin(q))/(a^2+b^2); for another
+// base m^p = exp(p*log(m)) the slope a has the factor log(m)
 function expTrig(F, X) {
     const fs = factorsOf(F);
     if (fs.length !== 2) {
         return undefined;
     }
-    const ex = fs.find((f) => defs_1.ispower(f) && defs_1.cadr(f) === symbol_1.symbol(defs_1.E));
+    const ex = fs.find((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X));
     const tr = fs.find((f) => isFn(f, defs_1.SIN) || isFn(f, defs_1.COS));
     if (!ex || !tr) {
         return undefined;
     }
-    const a = slope(defs_1.caddr(ex), X);
+    const p = slope(defs_1.caddr(ex), X);
+    const a = p && multiply_1.multiply(p, log_1.logarithm(defs_1.cadr(ex)));
     const b = slope(defs_1.cadr(tr), X);
     if (!a || !b) {
         return undefined;
@@ -120,6 +124,68 @@ function expTrig(F, X) {
         ? add_1.subtract(multiply_1.multiply(a, tr), multiply_1.multiply(b, other))
         : add_1.add(multiply_1.multiply(a, tr), multiply_1.multiply(b, other));
     return eval_1.Eval(multiply_1.divide(multiply_1.multiply(ex, num), add_1.add(power_1.power(a, bignum_1.integer(2)), power_1.power(b, bignum_1.integer(2)))));
+}
+function isExpLinear(F, X) {
+    return factorsOf(F).some((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && slope(defs_1.caddr(f), X) !== undefined);
+}
+const MAX_TRIG_FACTORS = 20;
+// A product of two or more sin and cos (powers counted) of linear arguments
+// becomes a sum of single ones, cos(x)^2 = 1/2+1/2*cos(2*x), with
+//   sin(a)*sin(q) = (cos(a-q)-cos(a+q))/2,  cos(a)*cos(q) = (cos(a-q)+cos(a+q))/2,
+//   sin(a)*cos(q) = (sin(a+q)+sin(a-q))/2,  cos(a)*sin(q) = (sin(a+q)-sin(a-q))/2.
+// Every term times the other factors, exp(a*x) or a power of x, is integrated.
+function linearizeTrig(F, X, depth) {
+    const others = [];
+    const trig = [];
+    for (const f of factorsOf(F)) {
+        const [base, n] = defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f)) ? [defs_1.cadr(f), bignum_1.nativeInt(defs_1.caddr(f))] : [f, 1];
+        if ((isFn(base, defs_1.SIN) || isFn(base, defs_1.COS)) && slope(defs_1.cadr(base), X)) {
+            if (trig.length + n > MAX_TRIG_FACTORS) {
+                return undefined;
+            }
+            trig.push(...Array(n).fill(base));
+        }
+        else {
+            others.push(f);
+        }
+    }
+    if (trig.length < 2) {
+        return undefined;
+    }
+    const half = bignum_1.rational(1, 2);
+    const times = (t, f) => {
+        const g = factorsOf(t).find((p) => isFn(p, defs_1.SIN) || isFn(p, defs_1.COS));
+        if (!g) {
+            return multiply_1.multiply(t, f);
+        }
+        const c = multiply_1.multiply(half, multiply_1.divide(t, g));
+        const q = defs_1.cadr(f);
+        const [sum, difference] = [add_1.add(defs_1.cadr(g), q), add_1.subtract(defs_1.cadr(g), q)];
+        const second = isFn(g, defs_1.SIN) === isFn(f, defs_1.SIN) ? cos_1.cosine(difference) : sin_1.sine(difference);
+        const first = isFn(g, defs_1.SIN) === isFn(f, defs_1.SIN) ? cos_1.cosine(sum) : sin_1.sine(sum);
+        return isFn(f, defs_1.SIN)
+            ? isFn(g, defs_1.SIN)
+                ? multiply_1.multiply(c, add_1.subtract(second, first))
+                : multiply_1.multiply(c, add_1.subtract(first, second))
+            : multiply_1.multiply(c, add_1.add(first, second));
+    };
+    const termsOf = (p) => (defs_1.isadd(p) ? p.tail() : [p]);
+    const linear = trig.reduce((sum, f) => termsOf(sum).reduce((s, t) => add_1.add(s, times(t, f)), defs_1.Constants.zero), defs_1.Constants.one);
+    let result = defs_1.Constants.zero;
+    for (const t of termsOf(linear)) {
+        const part = tryIntegral(others.reduce(multiply_1.multiply, t), X, depth);
+        if (part === undefined) {
+            return undefined;
+        }
+        result = add_1.add(result, part);
+    }
+    // the parts are simplified; with symbols, pi or log(2) in the slopes
+    // simplifying the sum again brings it to one denominator and tears
+    // 1/(2*a) apart
+    const exps = others.filter((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X));
+    const rationalSlopes = exps.every((f) => defs_1.cadr(f) === symbol_1.symbol(defs_1.E)) &&
+        [...trig.map(defs_1.cadr), ...exps.map(defs_1.caddr)].every((q) => defs_1.isrational(derivative_1.derivative(q, X)));
+    return rationalSlopes ? result : finished(result);
 }
 // abs(g) with g = a*X+b: g*abs(g)/(2*a)
 function absLinear(F, X) {

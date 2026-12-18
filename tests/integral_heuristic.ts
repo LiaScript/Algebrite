@@ -237,4 +237,53 @@ run_test([
   // mpmath: quad(1/(x^3-3*x+1), [0.5,1]) = -0.6894278721...
   'float(defint(1/(x^3-3*x+1),x,1/2,1))',
   '-0.689428...',
+
+  // exp times a product of sin and cos: sum of single ones first.
+  // cos(x)^2 = 1/2+1/2*cos(2*x)
+  'integral(exp(x)*cos(x)^2)',
+  '1/2*exp(x)+1/10*exp(x)*cos(2*x)+1/5*exp(x)*sin(2*x)',
+
+  'chk(exp(x)*cos(x)^2)',
+  '1',
+
+  'chk(exp(2*x)*sin(x)*cos(x))',
+  '1',
+
+  'chk(exp(x)*sin(2*x)*cos(x))',
+  '1',
+
+  'chk(exp(-x)*sin(x)^3)',
+  '1',
+
+  'chk(exp(2*x+1)*cos(3*x+2)^2)',
+  '1',
+
+  'chk(x^2*exp(-x)*cos(x)^2)',
+  '1',
+
+  'chk(exp(x)*sin(x)*sin(2*x)*sin(3*x))',
+  '1',
+
+  // without exp, different angles
+  'chk(sin(x)^2*cos(2*x))',
+  '1',
+
+  // 2^x = exp(x*log(2))
+  'integral(2^x*sin(x))',
+  '-2^x*cos(x)/(1+log(2)^2)+2^x*log(2)*sin(x)/(1+log(2)^2)',
+
+  'chk(2^x*sin(x)^2)',
+  '1',
+
+  // sin(b*x)^2 = 1/2-1/2*cos(2*b*x)
+  'integral(exp(a*x)*sin(b*x)^2,x)',
+  '-a*exp(a*x)*cos(2*b*x)/(2*(a^2+4*b^2))-b*exp(a*x)*sin(2*b*x)/(a^2+4*b^2)+exp(a*x)/(2*a)',
+
+  // 1/2-1/2*1/(1+4)
+  'defint(exp(-x)*sin(x)^2,x,0,inf)',
+  '2/5',
+
+  // F(0) = -1/2-1/10, F(pi) = exp(-pi)*F(0)
+  'defint(exp(-x)*cos(x)^2,x,0,pi)',
+  '3/5-3/5*exp(-pi)',
 ]);
