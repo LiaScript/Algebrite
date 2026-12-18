@@ -541,7 +541,9 @@ function integral(F, X, depth = 0) {
         return real;
     }
     // (x^2+1)/(x^3+x+1) as a whole: term by term repeats the Cardano root
-    const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) : undefined;
+    const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X)
+        ? integral_heuristic_1.cubicDenominator(F, X) || integral_heuristic_1.biquadraticDenominator(F, X, depth)
+        : undefined;
     if (cubic !== undefined) {
         return cubic;
     }

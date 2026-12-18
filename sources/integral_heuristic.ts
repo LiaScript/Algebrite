@@ -1,7 +1,9 @@
 import {
   ABS,
   ARCCOS,
+  ARCCOSH,
   ARCSIN,
+  ARCSINH,
   ARCTAN,
   ARCTANH,
   AT,
@@ -32,6 +34,7 @@ import {
   SIN,
   SINH,
   TAN,
+  TANH,
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
@@ -60,6 +63,7 @@ import {
   ispolyexpandedform,
   isZeroAtomOrTensor
 } from './is';
+import { lcm } from './lcm';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { divide, multiply, negate } from './multiply';
@@ -70,6 +74,7 @@ import { partition } from './partition';
 import { power } from './power';
 import { divpoly } from './quotient';
 import { rationalize } from './rationalize';
+import { simplify } from './simplify';
 import { subst } from './subst';
 
 // Integration methods tried when the table (and partial fractions) fail:
@@ -113,11 +118,13 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     completeSquare(G, X, depth) ||
     specialIntegral(G, X) ||
     sqrtTan(G, X) ||
-    quarticReciprocal(G, X) ||
+    biquadraticDenominator(G, X, depth) ||
     cubicDenominator(G, X) ||
     hyperbolicToExp(G, X, depth) ||
     tanSquared(G, X, depth) ||
     bySubstitution(G, X, depth) ||
+    rootSubstitution(G, X, depth) ||
+    expSubstitution(G, X, depth) ||
     tanWithSinCos(G, X, depth) ||
     tanSubstitution(G, X, depth) ||
     weierstrass(G, X, depth) ||
@@ -273,10 +280,17 @@ function trigOfLog(F: U, X: U, depth: number): U | undefined {
 
 // X^(m/2), m odd, times exp, sin or cos of a linear argument: u = sqrt(X)
 // gives 2*u^(m+1)*exp(a*u^2), an erf (or a Fresnel integral). Below -1/2 one
-// integration by parts raises the power first.
+// integration by parts raises the power first, also from X^(-n) to 1/X (Si,
+// Ci, Ei); above it lowers the power beside sin and cos.
 function halfPower(F: U, X: U, depth: number): U | undefined {
   const fs = factorsOf(F);
-  const half = fs.find((f) => ispower(f) && cadr(f) === X && equalq(fraction(caddr(f)), 1, 2));
+  const isInverse = (n: U) => isinteger(n) && isnegativenumber(add(n, Constants.one));
+  const half = fs.find(
+    (f) =>
+      ispower(f) &&
+      cadr(f) === X &&
+      (equalq(fraction(caddr(f)), 1, 2) || isInverse(caddr(f)))
+  );
   if (!half || fs.length !== 2) {
     return undefined;
   }
@@ -290,6 +304,9 @@ function halfPower(F: U, X: U, depth: number): U | undefined {
     const next = power(X, p1);
     const rest = tryIntegral(multiply(next, derivative(other, X)), X, depth);
     return rest && divide(subtract(multiply(next, other), rest), p1);
+  }
+  if (trig && !isnegativenumber(caddr(half))) {
+    return parts(half, other, X, depth);
   }
   // exp(a*x+c) = exp(c)*exp(a*x), the table has no exp(a*u^2+c)
   const c = trig ? Constants.one : Eval(subst(other, X, Constants.zero));
@@ -366,6 +383,13 @@ function specialIntegral(F: U, X: U): U | undefined {
       }
     }
   }
+  // 1/cosh(g)^2 is the derivative of tanh(g), 1/sinh(g)^2 of -1/tanh(g)
+  if (ispower(F) && equalq(caddr(F), -2, 1) && (isFn(cadr(F), COSH) || isFn(cadr(F), SINH))) {
+    const g = cadr(cadr(F));
+    const a = slope(g, X);
+    const tanh = makeList(symbol(TANH), g);
+    return a && divide(isFn(cadr(F), COSH) ? tanh : negate(power(tanh, Constants.negOne)), a);
+  }
   if (isFn(F, SIN) || isFn(F, COS)) {
     const a = divide(cadr(F), power(X, integer(2)));
     if (!Find(a, X) && isPositive(a) === true) {
@@ -376,45 +400,189 @@ function specialIntegral(F: U, X: U): U | undefined {
   return undefined;
 }
 
-// 1/(c4*X^4+c0) with c = c0/c4 > 0 and a = c^(1/4):
-// log((X^2+sqrt(2)*a*X+a^2)/(X^2-sqrt(2)*a*X+a^2))/(4*sqrt(2)*a^3)
-// + (arctan(sqrt(2)*X/a+1)+arctan(sqrt(2)*X/a-1))/(2*sqrt(2)*a^3), over c4
-function quarticReciprocal(F: U, X: U): U | undefined {
-  if (!ispower(F) || !equal(caddr(F), Constants.negOne) || !ispolyexpandedform(cadr(F), X)) {
+// P/(c4*X^4+c2*X^2+c0) with deg P < 4, b = c2/c4, c = c0/c4. The odd part of
+// P goes through u = X^2. For the even part p0+p2*X^2:
+// b^2 > 4*c: A/(X^2+r) + B/(X^2+s) with r, s = (b -+ sqrt(b^2-4*c))/2
+// b^2 < 4*c: with q = sqrt(c), p = sqrt(2*q-b), w = sqrt(2*q+b)
+// (A*X+B)/(X^2+p*X+q) + (-A*X+B)/(X^2-p*X+q), a log and two arctan
+export function biquadraticDenominator(F: U, X: U, depth: number): U | undefined {
+  const [N, D] = [numerator(F), denominator(F)];
+  if (!Find(D, X) || !ispolyexpandedform(D, X) || (Find(N, X) && !ispolyexpandedform(N, X))) {
     return undefined;
   }
-  const k = coeff(cadr(F), X);
-  if (k.length !== 5 || !k.slice(1, 4).every((c) => isZeroAtomOrTensor(c))) {
+  const d = coeff(D, X);
+  const n = coeff(N, X);
+  if (d.length !== 5 || n.length > 4 || ![d[1], d[3]].every(isZeroAtomOrTensor)) {
     return undefined;
   }
-  const c = divide(k[0], k[4]);
-  if (isPositive(c) !== true) {
+  // partial fractions are nicer when D has factors over the rationals
+  if (d.every(isrational) && factorsOf(factor(D, X)).filter((f) => Find(f, X)).length !== 1) {
     return undefined;
   }
-  const a = power(c, rational(1, 4));
-  const r2 = power(integer(2), rational(1, 2));
-  const a2 = power(a, integer(2));
-  const mid = multiply(multiply(r2, a), X);
-  const x2 = power(X, integer(2));
-  const log = makeList(
-    symbol(LOG),
-    divide(add(add(x2, mid), a2), add(subtract(x2, mid), a2))
-  );
-  const u = divide(multiply(r2, X), a);
-  const atan = add(
-    makeList(symbol(ARCTAN), add(u, Constants.one)),
-    makeList(symbol(ARCTAN), subtract(u, Constants.one))
-  );
-  const a3 = power(a, integer(3));
+  const two = integer(2);
+  const root = (p: U) => simplify(power(p, rational(1, 2)));
+  const [p0, p1, p2, p3] = [0, 1, 2, 3].map((i) => (i < n.length ? divide(n[i], d[4]) : Constants.zero));
+  const [b, c] = [divide(d[2], d[4]), divide(d[0], d[4])];
+  const disc = subtract(power(b, two), multiply(integer(4), c));
+
+  let odd: U = Constants.zero;
+  if (!isZeroAtomOrTensor(p1) || !isZeroAtomOrTensor(p3)) {
+    const u = usr_symbol('integral_u' + depth); // X may be integral_u
+    const G = divide(add(p1, multiply(p3, u)), add(power(u, two), add(multiply(b, u), c)));
+    const I = tryIntegral(divide(G, two), u, depth);
+    if (I === undefined) {
+      return undefined;
+    }
+    odd = Eval(subst(I, u, power(X, two)));
+  }
+  if (isZeroAtomOrTensor(p0) && isZeroAtomOrTensor(p2)) {
+    return odd;
+  }
+
+  if (isPositive(disc) === true) {
+    const s = root(disc);
+    const part = (r: U, other: U): U | undefined => {
+      const A = simplify(divide(subtract(p0, multiply(p2, r)), subtract(other, r)));
+      return isZeroAtomOrTensor(A) ? A : mapDefined(inverseSquarePlus(r, X), (I) => multiply(A, I));
+    };
+    const [r, t] = [divide(subtract(b, s), two), divide(add(b, s), two)];
+    const [I, J] = [part(r, t), part(t, r)];
+    return I && J && add(odd, add(I, J));
+  }
+  if (isNegative(disc) !== true) {
+    return undefined;
+  }
+  const q = root(c);
+  const [p, w] = [root(subtract(multiply(two, q), b)), root(add(multiply(two, q), b))];
+  const B = divide(p0, multiply(two, q));
+  const A = divide(subtract(multiply(two, B), p2), multiply(two, p));
+  const x2 = power(X, two);
+  const mid = multiply(p, X);
+  const log = makeList(symbol(LOG), divide(add(add(x2, mid), q), add(subtract(x2, mid), q)));
+  const at = (k: U) =>
+    makeList(symbol(ARCTAN), add(divide(multiply(two, X), w), k));
+  const k = divide(p, w);
   return Eval(
-    divide(
+    add(
+      odd,
       add(
-        divide(log, multiply(multiply(integer(4), r2), a3)),
-        divide(atan, multiply(multiply(integer(2), r2), a3))
-      ),
-      k[4]
+        multiply(simplify(divide(A, two)), log),
+        multiply(
+          simplify(divide(subtract(multiply(two, B), multiply(A, p)), w)),
+          add(at(k), at(negate(k)))
+        )
+      )
     )
   );
+}
+
+const mapDefined = (p: U | undefined, f: (p: U) => U): U | undefined => (p === undefined ? p : f(p));
+
+// the integral of 1/(X^2+r) for a constant r of known sign
+function inverseSquarePlus(r: U, X: U): U | undefined {
+  if (isPositive(r) === true) {
+    const s = simplify(power(r, rational(1, 2)));
+    return divide(makeList(symbol(ARCTAN), divide(X, s)), s);
+  }
+  if (isNegative(r) === true) {
+    const s = simplify(power(negate(r), rational(1, 2)));
+    const abs = (p: U) => makeList(symbol(ABS), p);
+    const log = makeList(symbol(LOG), divide(abs(subtract(X, s)), abs(add(X, s))));
+    return divide(log, multiply(integer(2), s));
+  }
+  return undefined;
+}
+
+// A rational function of X and roots of one linear g = a*X+b: u = g^(1/n)
+// with n the common denominator of the exponents, X = (u^n-b)/a
+function rootSubstitution(F: U, X: U, depth: number): U | undefined {
+  let g: U | undefined;
+  let n = 1;
+  const collect = (p: U): boolean => {
+    if (ispower(p) && isrational(caddr(p)) && !isinteger(caddr(p)) && Find(cadr(p), X)) {
+      g = g || cadr(p);
+      n = nativeInt(lcm(integer(n), denominator(caddr(p))));
+      return equal(g, cadr(p));
+    }
+    return !iscons(p) || p.tail().every(collect);
+  };
+  const a = collect(F) && g && slope(g, X);
+  if (!a || n > 12) {
+    return undefined;
+  }
+  const u = usr_symbol('integral_u' + depth);
+  const roots = (p: U): U =>
+    ispower(p) && equal(cadr(p), g)
+      ? power(u, multiply(integer(n), caddr(p)))
+      : iscons(p)
+      ? makeList(car(p), ...p.tail().map(roots))
+      : p;
+  const x = divide(subtract(power(u, integer(n)), Eval(subst(g, X, Constants.zero))), a);
+  const G = simplify(
+    multiply(Eval(subst(roots(F), X, x)), divide(multiply(integer(n), power(u, integer(n - 1))), a))
+  );
+  return isRationalIn(G, u)
+    ? mapDefined(tryIntegral(G, u, depth), (I) => Eval(subst(I, u, power(g, rational(1, n)))))
+    : undefined;
+}
+
+function isRationalIn(p: U, u: U): boolean {
+  const isPoly = (q: U) => !Find(q, u) || ispolyexpandedform(doexpand(Eval, q), u);
+  return isPoly(numerator(p)) && isPoly(denominator(p));
+}
+
+// A rational function of exp(s1*X), exp(s2*X), ... and hyperbolic functions
+// of linear arguments, the slopes being rational multiples of one another:
+// u = exp(s*X) with all slopes integer multiples of s
+function expSubstitution(F: U, X: U, depth: number): U | undefined {
+  const e = symbol(E);
+  const toExp = (p: U): U => {
+    if (!iscons(p)) {
+      return p;
+    }
+    const [f, g] = [makeList(car(p), ...p.tail().map(toExp)), cadr(p)];
+    if (![SINH, COSH, TANH].some((name) => isFn(p, name)) || !slope(g, X)) {
+      return f;
+    }
+    const [plus, minus] = [power(e, g), power(e, negate(g))];
+    const [sinh, cosh] = [subtract(plus, minus), add(plus, minus)];
+    return isFn(p, TANH)
+      ? divide(sinh, cosh)
+      : divide(isFn(p, SINH) ? sinh : cosh, integer(2));
+  };
+  const G = Eval(toExp(F));
+  const slopes: (U | undefined)[] = [];
+  const collect = (p: U) => {
+    if (ispower(p) && cadr(p) === e && Find(caddr(p), X)) {
+      slopes.push(slope(caddr(p), X));
+    } else if (iscons(p)) {
+      p.tail().forEach(collect);
+    }
+  };
+  collect(G);
+  if (slopes.length === 0 || slopes.includes(undefined)) {
+    return undefined;
+  }
+  const ratios = slopes.map((s) => divide(s, slopes[0]));
+  if (!ratios.every(isrational)) {
+    return undefined;
+  }
+  const s = divide(slopes[0], ratios.reduce((n, r) => lcm(n, denominator(r)), Constants.one));
+  const u = usr_symbol('integral_u' + depth);
+  // exp(s1*X+c) = exp(c)*u^(s1/s)
+  const inU = (p: U): U =>
+    ispower(p) && cadr(p) === e && Find(caddr(p), X)
+      ? multiply(
+          power(e, Eval(subst(caddr(p), X, Constants.zero))),
+          power(u, divide(slope(caddr(p), X), s))
+        )
+      : iscons(p)
+      ? makeList(car(p), ...p.tail().map(inU))
+      : p;
+  const H = simplify(divide(Eval(inU(G)), multiply(s, u)));
+  return !Find(H, X) && isRationalIn(H, u)
+    ? mapDefined(tryIntegral(H, u, depth), (I) => Eval(subst(I, u, power(e, multiply(s, X)))))
+    : undefined;
 }
 
 // P/Q with Q an irreducible cubic over the rationals and deg P < 3. With r
@@ -1042,7 +1210,7 @@ function evenPowers(p: U, fn: U, square: U): U {
 function byParts(F: U, X: U, depth: number): U | undefined {
   const fs = factorsOf(F).filter((f) => Find(f, X));
   const isL = (f: U): boolean =>
-    [LOG, ARCSIN, ARCCOS, ARCTAN, ERF].some((n) => isFn(f, n)) ||
+    [LOG, ARCSIN, ARCCOS, ARCTAN, ARCSINH, ARCCOSH, ARCTANH, ERF].some((n) => isFn(f, n)) ||
     (ispower(f) && isL(cadr(f)) && isposint(caddr(f)));
   const L = fs.filter(isL);
   const rest = fs.filter((f) => !isL(f));
@@ -1082,6 +1250,8 @@ function parts(u: U, dv: U, X: U, depth: number): U | undefined {
   if (v === undefined) {
     return undefined;
   }
-  const J = tryIntegral(Eval(multiply(v, derivative(u, X))), X, depth);
+  const rest = Eval(multiply(v, derivative(u, X)));
+  // log(X+sqrt(X^2+1)) has the derivative 1/sqrt(X^2+1) only when simplified
+  const J = tryIntegral(rest, X, depth) || tryIntegral(simplify(rest), X, depth);
   return J === undefined ? undefined : subtract(multiply(u, v), J);
 }

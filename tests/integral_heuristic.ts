@@ -162,8 +162,9 @@ run_test([
   'integral(sin(x)/x,x)',
   'Si(x)',
 
+  // by parts, then Ci
   'integral(sin(x)/x^2,x)',
-  'Stop: integral: sorry, could not find a solution',
+  'Ci(x)-sin(x)/x',
 
   'integral(x^x,x)',
   'Stop: integral: sorry, could not find a solution',

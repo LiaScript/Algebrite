@@ -59,6 +59,7 @@ import { softBuiltin } from './soft_builtins';
 import { transform } from './transform';
 import { mapQuantity } from './quantity';
 import {
+  biquadraticDenominator,
   cubicDenominator,
   heuristicIntegral,
   isFinalForm,
@@ -596,7 +597,10 @@ export function integral(F: U, X: U, depth = 0): U {
   }
 
   // (x^2+1)/(x^3+x+1) as a whole: term by term repeats the Cardano root
-  const cubic = isadd(F) && !ispolyexpandedform(F, X) ? cubicDenominator(F, X) : undefined;
+  const cubic =
+    isadd(F) && !ispolyexpandedform(F, X)
+      ? cubicDenominator(F, X) || biquadraticDenominator(F, X, depth)
+      : undefined;
   if (cubic !== undefined) {
     return cubic;
   }

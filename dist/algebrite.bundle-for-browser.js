@@ -12307,7 +12307,7 @@
     "bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.heuristicIntegral = exports.isFinalForm = void 0;
+      exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.biquadraticDenominator = exports.heuristicIntegral = exports.isFinalForm = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var abs_1 = require_abs();
@@ -12326,6 +12326,7 @@
       var factor_1 = require_factor();
       var roots_1 = require_roots();
       var is_1 = require_is();
+      var lcm_1 = require_lcm();
       var list_1 = require_list();
       var log_1 = require_log();
       var multiply_1 = require_multiply();
@@ -12336,6 +12337,7 @@
       var power_1 = require_power();
       var quotient_1 = require_quotient();
       var rationalize_1 = require_rationalize();
+      var simplify_1 = require_simplify();
       var subst_1 = require_subst();
       var MAX_DEPTH = 5;
       var finalForms = new WeakSet();
@@ -12352,7 +12354,7 @@
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
+        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || biquadraticDenominator(G, X, depth) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || rootSubstitution(G, X, depth) || expSubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
         if (r === void 0) {
           return void 0;
         }
@@ -12463,7 +12465,8 @@
       }
       function halfPower(F, X, depth) {
         const fs = factorsOf(F);
-        const half = fs.find((f2) => defs_1.ispower(f2) && defs_1.cadr(f2) === X && is_1.equalq(fraction(defs_1.caddr(f2)), 1, 2));
+        const isInverse = (n) => is_1.isinteger(n) && is_1.isnegativenumber(add_1.add(n, defs_1.Constants.one));
+        const half = fs.find((f2) => defs_1.ispower(f2) && defs_1.cadr(f2) === X && (is_1.equalq(fraction(defs_1.caddr(f2)), 1, 2) || isInverse(defs_1.caddr(f2))));
         if (!half || fs.length !== 2) {
           return void 0;
         }
@@ -12477,6 +12480,9 @@
           const next = power_1.power(X, p1);
           const rest = tryIntegral(multiply_1.multiply(next, derivative_1.derivative(other, X)), X, depth);
           return rest && multiply_1.divide(add_1.subtract(multiply_1.multiply(next, other), rest), p1);
+        }
+        if (trig && !is_1.isnegativenumber(defs_1.caddr(half))) {
+          return parts(half, other, X, depth);
         }
         const c = trig ? defs_1.Constants.one : eval_1.Eval(subst_1.subst(other, X, defs_1.Constants.zero));
         const f = trig ? other : power_1.power(defs_1.cadr(other), multiply_1.multiply(slope(defs_1.caddr(other), X), X));
@@ -12532,6 +12538,12 @@
             }
           }
         }
+        if (defs_1.ispower(F) && is_1.equalq(defs_1.caddr(F), -2, 1) && (isFn(defs_1.cadr(F), defs_1.COSH) || isFn(defs_1.cadr(F), defs_1.SINH))) {
+          const g = defs_1.cadr(defs_1.cadr(F));
+          const a = slope(g, X);
+          const tanh = list_1.makeList(symbol_1.symbol(defs_1.TANH), g);
+          return a && multiply_1.divide(isFn(defs_1.cadr(F), defs_1.COSH) ? tanh : multiply_1.negate(power_1.power(tanh, defs_1.Constants.negOne)), a);
+        }
         if (isFn(F, defs_1.SIN) || isFn(F, defs_1.COS)) {
           const a = multiply_1.divide(defs_1.cadr(F), power_1.power(X, bignum_1.integer(2)));
           if (!find_1.Find(a, X) && assume_1.isPositive(a) === true) {
@@ -12541,28 +12553,137 @@
         }
         return void 0;
       }
-      function quarticReciprocal(F, X) {
-        if (!defs_1.ispower(F) || !misc_1.equal(defs_1.caddr(F), defs_1.Constants.negOne) || !is_1.ispolyexpandedform(defs_1.cadr(F), X)) {
+      function biquadraticDenominator(F, X, depth) {
+        const [N, D] = [numerator_1.numerator(F), denominator_1.denominator(F)];
+        if (!find_1.Find(D, X) || !is_1.ispolyexpandedform(D, X) || find_1.Find(N, X) && !is_1.ispolyexpandedform(N, X)) {
           return void 0;
         }
-        const k = coeff_1.coeff(defs_1.cadr(F), X);
-        if (k.length !== 5 || !k.slice(1, 4).every((c2) => is_1.isZeroAtomOrTensor(c2))) {
+        const d = coeff_1.coeff(D, X);
+        const n = coeff_1.coeff(N, X);
+        if (d.length !== 5 || n.length > 4 || ![d[1], d[3]].every(is_1.isZeroAtomOrTensor)) {
           return void 0;
         }
-        const c = multiply_1.divide(k[0], k[4]);
-        if (assume_1.isPositive(c) !== true) {
+        if (d.every(defs_1.isrational) && factorsOf(factor_1.factor(D, X)).filter((f) => find_1.Find(f, X)).length !== 1) {
           return void 0;
         }
-        const a = power_1.power(c, bignum_1.rational(1, 4));
-        const r2 = power_1.power(bignum_1.integer(2), bignum_1.rational(1, 2));
-        const a2 = power_1.power(a, bignum_1.integer(2));
-        const mid = multiply_1.multiply(multiply_1.multiply(r2, a), X);
-        const x2 = power_1.power(X, bignum_1.integer(2));
-        const log = list_1.makeList(symbol_1.symbol(defs_1.LOG), multiply_1.divide(add_1.add(add_1.add(x2, mid), a2), add_1.add(add_1.subtract(x2, mid), a2)));
-        const u = multiply_1.divide(multiply_1.multiply(r2, X), a);
-        const atan = add_1.add(list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), add_1.add(u, defs_1.Constants.one)), list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), add_1.subtract(u, defs_1.Constants.one)));
-        const a3 = power_1.power(a, bignum_1.integer(3));
-        return eval_1.Eval(multiply_1.divide(add_1.add(multiply_1.divide(log, multiply_1.multiply(multiply_1.multiply(bignum_1.integer(4), r2), a3)), multiply_1.divide(atan, multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), r2), a3))), k[4]));
+        const two = bignum_1.integer(2);
+        const root = (p4) => simplify_1.simplify(power_1.power(p4, bignum_1.rational(1, 2)));
+        const [p0, p1, p2, p3] = [0, 1, 2, 3].map((i) => i < n.length ? multiply_1.divide(n[i], d[4]) : defs_1.Constants.zero);
+        const [b, c] = [multiply_1.divide(d[2], d[4]), multiply_1.divide(d[0], d[4])];
+        const disc = add_1.subtract(power_1.power(b, two), multiply_1.multiply(bignum_1.integer(4), c));
+        let odd = defs_1.Constants.zero;
+        if (!is_1.isZeroAtomOrTensor(p1) || !is_1.isZeroAtomOrTensor(p3)) {
+          const u = symbol_1.usr_symbol("integral_u" + depth);
+          const G = multiply_1.divide(add_1.add(p1, multiply_1.multiply(p3, u)), add_1.add(power_1.power(u, two), add_1.add(multiply_1.multiply(b, u), c)));
+          const I = tryIntegral(multiply_1.divide(G, two), u, depth);
+          if (I === void 0) {
+            return void 0;
+          }
+          odd = eval_1.Eval(subst_1.subst(I, u, power_1.power(X, two)));
+        }
+        if (is_1.isZeroAtomOrTensor(p0) && is_1.isZeroAtomOrTensor(p2)) {
+          return odd;
+        }
+        if (assume_1.isPositive(disc) === true) {
+          const s = root(disc);
+          const part = (r2, other) => {
+            const A2 = simplify_1.simplify(multiply_1.divide(add_1.subtract(p0, multiply_1.multiply(p2, r2)), add_1.subtract(other, r2)));
+            return is_1.isZeroAtomOrTensor(A2) ? A2 : mapDefined(inverseSquarePlus(r2, X), (I2) => multiply_1.multiply(A2, I2));
+          };
+          const [r, t] = [multiply_1.divide(add_1.subtract(b, s), two), multiply_1.divide(add_1.add(b, s), two)];
+          const [I, J] = [part(r, t), part(t, r)];
+          return I && J && add_1.add(odd, add_1.add(I, J));
+        }
+        if (assume_1.isNegative(disc) !== true) {
+          return void 0;
+        }
+        const q = root(c);
+        const [p, w] = [root(add_1.subtract(multiply_1.multiply(two, q), b)), root(add_1.add(multiply_1.multiply(two, q), b))];
+        const B = multiply_1.divide(p0, multiply_1.multiply(two, q));
+        const A = multiply_1.divide(add_1.subtract(multiply_1.multiply(two, B), p2), multiply_1.multiply(two, p));
+        const x2 = power_1.power(X, two);
+        const mid = multiply_1.multiply(p, X);
+        const log = list_1.makeList(symbol_1.symbol(defs_1.LOG), multiply_1.divide(add_1.add(add_1.add(x2, mid), q), add_1.add(add_1.subtract(x2, mid), q)));
+        const at = (k2) => list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), add_1.add(multiply_1.divide(multiply_1.multiply(two, X), w), k2));
+        const k = multiply_1.divide(p, w);
+        return eval_1.Eval(add_1.add(odd, add_1.add(multiply_1.multiply(simplify_1.simplify(multiply_1.divide(A, two)), log), multiply_1.multiply(simplify_1.simplify(multiply_1.divide(add_1.subtract(multiply_1.multiply(two, B), multiply_1.multiply(A, p)), w)), add_1.add(at(k), at(multiply_1.negate(k)))))));
+      }
+      exports.biquadraticDenominator = biquadraticDenominator;
+      var mapDefined = (p, f) => p === void 0 ? p : f(p);
+      function inverseSquarePlus(r, X) {
+        if (assume_1.isPositive(r) === true) {
+          const s = simplify_1.simplify(power_1.power(r, bignum_1.rational(1, 2)));
+          return multiply_1.divide(list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(X, s)), s);
+        }
+        if (assume_1.isNegative(r) === true) {
+          const s = simplify_1.simplify(power_1.power(multiply_1.negate(r), bignum_1.rational(1, 2)));
+          const abs = (p) => list_1.makeList(symbol_1.symbol(defs_1.ABS), p);
+          const log = list_1.makeList(symbol_1.symbol(defs_1.LOG), multiply_1.divide(abs(add_1.subtract(X, s)), abs(add_1.add(X, s))));
+          return multiply_1.divide(log, multiply_1.multiply(bignum_1.integer(2), s));
+        }
+        return void 0;
+      }
+      function rootSubstitution(F, X, depth) {
+        let g;
+        let n = 1;
+        const collect = (p) => {
+          if (defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p)) && find_1.Find(defs_1.cadr(p), X)) {
+            g = g || defs_1.cadr(p);
+            n = bignum_1.nativeInt(lcm_1.lcm(bignum_1.integer(n), denominator_1.denominator(defs_1.caddr(p))));
+            return misc_1.equal(g, defs_1.cadr(p));
+          }
+          return !defs_1.iscons(p) || p.tail().every(collect);
+        };
+        const a = collect(F) && g && slope(g, X);
+        if (!a || n > 12) {
+          return void 0;
+        }
+        const u = symbol_1.usr_symbol("integral_u" + depth);
+        const roots = (p) => defs_1.ispower(p) && misc_1.equal(defs_1.cadr(p), g) ? power_1.power(u, multiply_1.multiply(bignum_1.integer(n), defs_1.caddr(p))) : defs_1.iscons(p) ? list_1.makeList(defs_1.car(p), ...p.tail().map(roots)) : p;
+        const x = multiply_1.divide(add_1.subtract(power_1.power(u, bignum_1.integer(n)), eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero))), a);
+        const G = simplify_1.simplify(multiply_1.multiply(eval_1.Eval(subst_1.subst(roots(F), X, x)), multiply_1.divide(multiply_1.multiply(bignum_1.integer(n), power_1.power(u, bignum_1.integer(n - 1))), a)));
+        return isRationalIn(G, u) ? mapDefined(tryIntegral(G, u, depth), (I) => eval_1.Eval(subst_1.subst(I, u, power_1.power(g, bignum_1.rational(1, n))))) : void 0;
+      }
+      function isRationalIn(p, u) {
+        const isPoly = (q) => !find_1.Find(q, u) || is_1.ispolyexpandedform(defs_1.doexpand(eval_1.Eval, q), u);
+        return isPoly(numerator_1.numerator(p)) && isPoly(denominator_1.denominator(p));
+      }
+      function expSubstitution(F, X, depth) {
+        const e = symbol_1.symbol(defs_1.E);
+        const toExp = (p) => {
+          if (!defs_1.iscons(p)) {
+            return p;
+          }
+          const [f, g] = [list_1.makeList(defs_1.car(p), ...p.tail().map(toExp)), defs_1.cadr(p)];
+          if (![defs_1.SINH, defs_1.COSH, defs_1.TANH].some((name) => isFn(p, name)) || !slope(g, X)) {
+            return f;
+          }
+          const [plus, minus] = [power_1.power(e, g), power_1.power(e, multiply_1.negate(g))];
+          const [sinh, cosh] = [add_1.subtract(plus, minus), add_1.add(plus, minus)];
+          return isFn(p, defs_1.TANH) ? multiply_1.divide(sinh, cosh) : multiply_1.divide(isFn(p, defs_1.SINH) ? sinh : cosh, bignum_1.integer(2));
+        };
+        const G = eval_1.Eval(toExp(F));
+        const slopes = [];
+        const collect = (p) => {
+          if (defs_1.ispower(p) && defs_1.cadr(p) === e && find_1.Find(defs_1.caddr(p), X)) {
+            slopes.push(slope(defs_1.caddr(p), X));
+          } else if (defs_1.iscons(p)) {
+            p.tail().forEach(collect);
+          }
+        };
+        collect(G);
+        if (slopes.length === 0 || slopes.includes(void 0)) {
+          return void 0;
+        }
+        const ratios = slopes.map((s2) => multiply_1.divide(s2, slopes[0]));
+        if (!ratios.every(defs_1.isrational)) {
+          return void 0;
+        }
+        const s = multiply_1.divide(slopes[0], ratios.reduce((n, r) => lcm_1.lcm(n, denominator_1.denominator(r)), defs_1.Constants.one));
+        const u = symbol_1.usr_symbol("integral_u" + depth);
+        const inU = (p) => defs_1.ispower(p) && defs_1.cadr(p) === e && find_1.Find(defs_1.caddr(p), X) ? multiply_1.multiply(power_1.power(e, eval_1.Eval(subst_1.subst(defs_1.caddr(p), X, defs_1.Constants.zero))), power_1.power(u, multiply_1.divide(slope(defs_1.caddr(p), X), s))) : defs_1.iscons(p) ? list_1.makeList(defs_1.car(p), ...p.tail().map(inU)) : p;
+        const H = simplify_1.simplify(multiply_1.divide(eval_1.Eval(inU(G)), multiply_1.multiply(s, u)));
+        return !find_1.Find(H, X) && isRationalIn(H, u) ? mapDefined(tryIntegral(H, u, depth), (I) => eval_1.Eval(subst_1.subst(I, u, power_1.power(e, multiply_1.multiply(s, X))))) : void 0;
       }
       function cubicDenominator(F, X) {
         const [N, D] = [numerator_1.numerator(F), denominator_1.denominator(F)];
@@ -13009,7 +13130,7 @@
       }
       function byParts(F, X, depth) {
         const fs = factorsOf(F).filter((f) => find_1.Find(f, X));
-        const isL = (f) => [defs_1.LOG, defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTAN, defs_1.ERF].some((n2) => isFn(f, n2)) || defs_1.ispower(f) && isL(defs_1.cadr(f)) && is_1.isposint(defs_1.caddr(f));
+        const isL = (f) => [defs_1.LOG, defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTAN, defs_1.ARCSINH, defs_1.ARCCOSH, defs_1.ARCTANH, defs_1.ERF].some((n2) => isFn(f, n2)) || defs_1.ispower(f) && isL(defs_1.cadr(f)) && is_1.isposint(defs_1.caddr(f));
         const L = fs.filter(isL);
         const rest = fs.filter((f) => !isL(f));
         if (L.length === 1) {
@@ -13040,7 +13161,8 @@
         if (v === void 0) {
           return void 0;
         }
-        const J = tryIntegral(eval_1.Eval(multiply_1.multiply(v, derivative_1.derivative(u, X))), X, depth);
+        const rest = eval_1.Eval(multiply_1.multiply(v, derivative_1.derivative(u, X)));
+        const J = tryIntegral(rest, X, depth) || tryIntegral(simplify_1.simplify(rest), X, depth);
         return J === void 0 ? void 0 : add_1.subtract(multiply_1.multiply(u, v), J);
       }
     }
@@ -13364,7 +13486,7 @@
         if (real !== void 0) {
           return real;
         }
-        const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) : void 0;
+        const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) || integral_heuristic_1.biquadraticDenominator(F, X, depth) : void 0;
         if (cubic !== void 0) {
           return cubic;
         }

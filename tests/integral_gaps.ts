@@ -657,8 +657,9 @@ run_test([
   'integral(1/(x+sin(x)),x)',
   'Stop: integral: sorry, could not find a solution',
 
+  // by parts, then Ci
   'integral(sin(x)/x^2,x)',
-  'Stop: integral: sorry, could not find a solution',
+  'Ci(x)-sin(x)/x',
 
   // two different arguments
   'integral(1/(sin(x)+cos(2*x)+3),x)',

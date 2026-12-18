@@ -715,6 +715,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_integral_roots",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/integral_roots.ts",
+)
+
+nodejs_test(
     name = "test_integral_unknown",
     data = [
         ":tsc",
