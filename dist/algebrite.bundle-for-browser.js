@@ -9082,7 +9082,7 @@
         const shifted = add_1.add(multiply_1.multiply(c2, power_1.power(u, bignum_1.integer(2))), add_1.subtract(c0, multiply_1.divide(power_1.power(c1, bignum_1.integer(2)), multiply_1.multiply(bignum_1.integer(4), c2))));
         const G = subst_1.subst(subst_1.subst(F, defs_1.cadr(q), shifted), X, add_1.subtract(u, h));
         const I = tryIntegral(defs_1.doexpand(eval_1.Eval, G), u, depth);
-        return I && realRootLogs(eval_1.Eval(subst_1.subst(I, u, add_1.add(X, h))), X);
+        return I && eval_1.Eval(subst_1.subst(I, u, add_1.add(X, h)));
       }
       function realRootLogs(F, X) {
         const isRoot = (p) => defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p)) && find_1.Find(defs_1.cadr(p), X) && is_1.ispolyexpandedform(defs_1.cadr(p), X);

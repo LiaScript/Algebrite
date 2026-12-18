@@ -233,6 +233,16 @@ run_test([
   'defint(1/(exp(x)+1),x,0,inf)',
   'log(2)',
 
+  // x^2+2*x-3 = (x+3)*(x-1) < 0 on (-2,0): the integrand is
+  // -i/sqrt(4-(x+1)^2), the integral -i*(arcsin(1/2)-arcsin(-1/2)) =
+  // -i*pi/3. log(abs(1+x+sqrt(x^2+2*x-3))) is log(2) there and gave 0
+  'float(defint(1/sqrt(x^2+2*x-3),x,-2,0))',
+  '-1.047198...*i',
+
+  // i*int_(-1)^1 sqrt(4-u^2) du = i*(sqrt(3)+2*pi/3)
+  'float(defint(sqrt(x^2+2*x-3),x,-2,0))',
+  '3.826446...*i',
+
   // a removable singularity is not a pole: this is x+1
   'defint((x^2-1)/(x-1),x,0,2)',
   '4',

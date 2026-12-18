@@ -342,7 +342,9 @@ function completeSquare(F: U, X: U, depth: number): U | undefined {
   );
   const G = subst(subst(F, cadr(q), shifted), X, subtract(u, h));
   const I = tryIntegral(doexpand(Eval, G), u, depth);
-  return I && realRootLogs(Eval(subst(I, u, add(X, h))), X);
+  // log(w) as it is, abs only in what integral() shows: defint needs log(w)
+  // where the root is imaginary, log(abs(w)) has derivative Re(w'/w) there
+  return I && Eval(subst(I, u, add(X, h)));
 }
 
 // A term c*log(w), c free of X and w with a root in it, becomes
@@ -350,8 +352,9 @@ function completeSquare(F: U, X: U, depth: number): U | undefined {
 // d/dX log|w| = w'/w wherever w is real, so this is the same antiderivative
 // for w > 0 and the real one for w < 0. realLogs of integral.ts asks for a
 // provably real w, which a root of a quadratic with real roots is not.
-// ponytail: where the root is imaginary abs is no antiderivative any more;
-// the integrand has the same root as a factor and is not real there either.
+// Only for the result integral() shows: where the root is imaginary,
+// log(abs(w)) has derivative Re(w'/w), not w'/w, so defint takes the
+// antiderivative without this.
 export function realRootLogs(F: U, X: U): U {
   // roots of a polynomial only: the logs of sqrt(tan(X)) are positive as they are
   const isRoot = (p: U) =>
