@@ -6,6 +6,7 @@ const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const assume_1 = require("./assume");
 const bigfloat_1 = require("./bigfloat");
 const bignum_1 = require("./bignum");
 const decimals_1 = require("./decimals");
@@ -26,9 +27,49 @@ function Eval_float(p1) {
     // exactly first, like N[] elsewhere: gcd, roots, the integral table and
     // primality tests give wrong answers or none on float input
     const exact = defs_1.noFloats(eval_1.Eval, defs_1.cadr(p1));
-    return defs_1.evalFloats(() => eval_1.Eval(yyfloat(exact)));
+    const toDouble = (p) => defs_1.evalFloats(() => eval_1.Eval(yyfloat(p)));
+    const result = toDouble(exact);
+    return beyondDouble(exact) || beyondDouble(result)
+        ? toDouble(constantsToDouble(exact))
+        : result;
 }
 exports.Eval_float = Eval_float;
+// a number in p that is +-inf, NaN or wrongly 0 as a double: 10^400, 1/10^400
+function beyondDouble(p) {
+    if (defs_1.isdouble(p)) {
+        return !Number.isFinite(p.d);
+    }
+    if (defs_1.isrational(p)) {
+        const d = bignum_1.convert_rational_to_double(p);
+        return !Number.isFinite(d) || (d === 0 && !p.a.isZero());
+    }
+    return defs_1.istensor(p) ? p.elem.some(beyondDouble) : defs_1.iscons(p) && [...p].some(beyondDouble);
+}
+// The constants of p as doubles, each one computed as a whole by bigFloat:
+// log(10^400) is 921.03, with 10^400 rounded first it is inf. What bigFloat
+// cannot do or what is too large itself stays exact.
+function constantsToDouble(p) {
+    if (defs_1.istensor(p)) {
+        const t = tensor_1.copy_tensor(p);
+        t.elem = t.elem.map(constantsToDouble);
+        return t;
+    }
+    if (!defs_1.iscons(p) || [defs_1.DEFINT, defs_1.SUM, defs_1.PRODUCT].some((f) => defs_1.car(p) === symbol_1.symbol(f))) {
+        return p;
+    }
+    if (!assume_1.hasSymbol(p)) {
+        try {
+            const { d } = bigfloat_1.bigFloat(p, 17);
+            if (Number.isFinite(d)) {
+                return bignum_1.double(d);
+            }
+        }
+        catch (e) {
+            // complex or without a method there: its parts
+        }
+    }
+    return list_1.makeList(defs_1.car(p), ...p.tail().map(constantsToDouble));
+}
 function checkFloatHasWorkedOutCompletely(nodeToCheck) {
     const numberOfPowers = count_1.countOccurrencesOfSymbol(symbol_1.symbol(defs_1.POWER), nodeToCheck);
     const numberOfPIs = count_1.countOccurrencesOfSymbol(symbol_1.symbol(defs_1.PI), nodeToCheck);

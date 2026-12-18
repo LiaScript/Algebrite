@@ -33,8 +33,9 @@ import {
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
+import { hasSymbol } from './assume';
 import { bigFloat, MAX_DIGITS } from './bigfloat';
-import { bignum_float, double, nativeInt } from './bignum';
+import { bignum_float, convert_rational_to_double, double, nativeInt } from './bignum';
 import { decimalsToFractions, fractionsToDecimals, hasDouble } from './decimals';
 import { Eval } from './eval';
 import { isfloating } from './is';
@@ -54,7 +55,48 @@ export function Eval_float(p1: U) {
   // exactly first, like N[] elsewhere: gcd, roots, the integral table and
   // primality tests give wrong answers or none on float input
   const exact = noFloats(Eval, cadr(p1));
-  return evalFloats(() => Eval(yyfloat(exact)));
+  const toDouble = (p: U) => evalFloats(() => Eval(yyfloat(p)));
+  const result = toDouble(exact);
+  return beyondDouble(exact) || beyondDouble(result)
+    ? toDouble(constantsToDouble(exact))
+    : result;
+}
+
+// a number in p that is +-inf, NaN or wrongly 0 as a double: 10^400, 1/10^400
+function beyondDouble(p: U): boolean {
+  if (isdouble(p)) {
+    return !Number.isFinite(p.d);
+  }
+  if (isrational(p)) {
+    const d = convert_rational_to_double(p);
+    return !Number.isFinite(d) || (d === 0 && !p.a.isZero());
+  }
+  return istensor(p) ? p.elem.some(beyondDouble) : iscons(p) && [...p].some(beyondDouble);
+}
+
+// The constants of p as doubles, each one computed as a whole by bigFloat:
+// log(10^400) is 921.03, with 10^400 rounded first it is inf. What bigFloat
+// cannot do or what is too large itself stays exact.
+function constantsToDouble(p: U): U {
+  if (istensor(p)) {
+    const t = copy_tensor(p);
+    t.elem = t.elem.map(constantsToDouble);
+    return t;
+  }
+  if (!iscons(p) || [DEFINT, SUM, PRODUCT].some((f) => car(p) === symbol(f))) {
+    return p;
+  }
+  if (!hasSymbol(p)) {
+    try {
+      const { d } = bigFloat(p, 17) as Double;
+      if (Number.isFinite(d)) {
+        return double(d);
+      }
+    } catch (e) {
+      // complex or without a method there: its parts
+    }
+  }
+  return makeList(car(p), ...p.tail().map(constantsToDouble));
 }
 
 function checkFloatHasWorkedOutCompletely(nodeToCheck) {

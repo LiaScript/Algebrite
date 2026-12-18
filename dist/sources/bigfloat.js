@@ -48,9 +48,8 @@ class Fixed {
     // leading digits only: good enough for starting values and reductions
     toNumber(a) {
         const s = a.abs().toString();
-        const mant = Number(s.slice(0, 17));
         const e = s.length - Math.min(s.length, 17) - this.P;
-        return (a.isNegative() ? -1 : 1) * mant * Math.pow(10, e);
+        return (a.isNegative() ? -1 : 1) * Number(`${s.slice(0, 17)}e${e}`);
     }
     mul(a, b) {
         return a.multiply(b).divide(this.S);
@@ -83,7 +82,12 @@ class Fixed {
         if (a.isNegative()) {
             throw new Error('root of a negative number');
         }
-        let y = this.fromNumber(Math.pow(this.toNumber(a), 1 / q));
+        // the start through the logarithm: a itself may be beyond a double
+        const digits = a.toString();
+        const log10 = (Math.log10(Number(`0.${digits.slice(0, 17)}`)) + digits.length - this.P) / q;
+        const k = Math.floor(log10) + this.P;
+        const lead = big_integer_1.default(Math.round(Math.pow(10, log10 - Math.floor(log10) + 15)));
+        let y = k >= 15 ? lead.multiply(big_integer_1.default(10).pow(k - 15)) : lead.divide(big_integer_1.default(10).pow(15 - k));
         for (let i = 0; i < 200; i++) {
             const next = y
                 .multiply(q - 1)

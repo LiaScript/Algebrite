@@ -3110,9 +3110,8 @@
         }
         toNumber(a) {
           const s = a.abs().toString();
-          const mant = Number(s.slice(0, 17));
           const e = s.length - Math.min(s.length, 17) - this.P;
-          return (a.isNegative() ? -1 : 1) * mant * Math.pow(10, e);
+          return (a.isNegative() ? -1 : 1) * Number(`${s.slice(0, 17)}e${e}`);
         }
         mul(a, b) {
           return a.multiply(b).divide(this.S);
@@ -3144,7 +3143,11 @@
           if (a.isNegative()) {
             throw new Error("root of a negative number");
           }
-          let y = this.fromNumber(Math.pow(this.toNumber(a), 1 / q));
+          const digits = a.toString();
+          const log10 = (Math.log10(Number(`0.${digits.slice(0, 17)}`)) + digits.length - this.P) / q;
+          const k = Math.floor(log10) + this.P;
+          const lead = big_integer_1.default(Math.round(Math.pow(10, log10 - Math.floor(log10) + 15)));
+          let y = k >= 15 ? lead.multiply(big_integer_1.default(10).pow(k - 15)) : lead.divide(big_integer_1.default(10).pow(15 - k));
           for (let i = 0; i < 200; i++) {
             const next = y.multiply(q - 1).add(this.div(a, this.powInt(y, q - 1))).divide(q);
             const done = next.subtract(y).abs().leq(1);
@@ -4765,6 +4768,7 @@
       var find_1 = require_find();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var assume_1 = require_assume();
       var bigfloat_1 = require_bigfloat();
       var bignum_1 = require_bignum();
       var decimals_1 = require_decimals();
@@ -4782,9 +4786,41 @@
           return bigfloat_1.bigFloat(defs_1.noFloats(eval_1.Eval, defs_1.cadr(p1)), n);
         }
         const exact = defs_1.noFloats(eval_1.Eval, defs_1.cadr(p1));
-        return defs_1.evalFloats(() => eval_1.Eval(yyfloat(exact)));
+        const toDouble = (p) => defs_1.evalFloats(() => eval_1.Eval(yyfloat(p)));
+        const result = toDouble(exact);
+        return beyondDouble(exact) || beyondDouble(result) ? toDouble(constantsToDouble(exact)) : result;
       }
       exports.Eval_float = Eval_float;
+      function beyondDouble(p) {
+        if (defs_1.isdouble(p)) {
+          return !Number.isFinite(p.d);
+        }
+        if (defs_1.isrational(p)) {
+          const d = bignum_1.convert_rational_to_double(p);
+          return !Number.isFinite(d) || d === 0 && !p.a.isZero();
+        }
+        return defs_1.istensor(p) ? p.elem.some(beyondDouble) : defs_1.iscons(p) && [...p].some(beyondDouble);
+      }
+      function constantsToDouble(p) {
+        if (defs_1.istensor(p)) {
+          const t = tensor_1.copy_tensor(p);
+          t.elem = t.elem.map(constantsToDouble);
+          return t;
+        }
+        if (!defs_1.iscons(p) || [defs_1.DEFINT, defs_1.SUM, defs_1.PRODUCT].some((f) => defs_1.car(p) === symbol_1.symbol(f))) {
+          return p;
+        }
+        if (!assume_1.hasSymbol(p)) {
+          try {
+            const { d } = bigfloat_1.bigFloat(p, 17);
+            if (Number.isFinite(d)) {
+              return bignum_1.double(d);
+            }
+          } catch (e) {
+          }
+        }
+        return list_1.makeList(defs_1.car(p), ...p.tail().map(constantsToDouble));
+      }
       function evalExactly(f, p1) {
         const decimal = decimals_1.hasDouble(p1);
         const asFloats = defs_1.defs.evaluatingAsFloats || decimal;
