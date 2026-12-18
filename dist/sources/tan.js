@@ -22,6 +22,12 @@ function tangent(p1) {
     if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTAN)) {
         return defs_1.cadr(p1);
     }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSIN)) {
+        return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOS)) {
+        return multiply_1.divide(sin_1.rootOneMinusSquare(defs_1.cadr(p1)), defs_1.cadr(p1));
+    }
     // tan has period pi: tan(k*pi) = 0 and tan(x + k*pi) = tan(x) for
     // integer k
     if (sin_1.integerTimesPi(p1)) {

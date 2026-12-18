@@ -1,5 +1,6 @@
 import {
   ARCCOS,
+  ARCSIN,
   ARCTAN,
   cadr,
   car,
@@ -18,7 +19,7 @@ import { isnegative, isnpi } from './is';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
-import { integerTimesPi, sine, specialSine } from './sin';
+import { integerTimesPi, rootOneMinusSquare, sine, specialSine } from './sin';
 import { requireDimensionless } from './quantity';
 
 /* cos =====================================================================
@@ -95,6 +96,11 @@ function cosine_of_angle(p1: U): U {
   if (car(p1) === symbol(ARCTAN)) {
     const base = add(Constants.one, power(cadr(p1), integer(2)));
     return power(base, rational(-1, 2));
+  }
+
+  // cos(arcsin(x)) = sqrt(1-x^2)
+  if (car(p1) === symbol(ARCSIN)) {
+    return rootOneMinusSquare(cadr(p1));
   }
 
   // multiply by 180/pi to go from radians to degrees.

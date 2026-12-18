@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.specialSineAngle = exports.specialSine = exports.integerTimesPi = exports.sine = exports.Eval_sin = void 0;
+exports.specialSineAngle = exports.specialSine = exports.rootOneMinusSquare = exports.integerTimesPi = exports.sine = exports.Eval_sin = void 0;
 const assume_1 = require("./assume");
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
@@ -77,6 +77,10 @@ function sine_of_angle(p1) {
     if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTAN)) {
         return multiply_1.multiply(defs_1.cadr(p1), power_1.power(add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2)));
     }
+    // sin(arccos(x)) = sqrt(1-x^2)
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOS)) {
+        return rootOneMinusSquare(defs_1.cadr(p1));
+    }
     // multiply by 180/pi to go from radians to degrees.
     // we go from radians to degrees because it's much
     // easier to calculate symbolic results of most (not all) "classic"
@@ -125,11 +129,16 @@ function sine_of_angle(p1) {
             return specialSine(n % 360) || list_1.makeList(symbol_1.symbol(defs_1.SIN), p1);
     }
 }
+function rootOneMinusSquare(x) {
+    return power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(x, bignum_1.integer(2))), bignum_1.rational(1, 2));
+}
+exports.rootOneMinusSquare = rootOneMinusSquare;
 // sin of n degrees, 0 <= n < 360, for the odd multiples of 15:
 // sin(15) = (6^(1/2)-2^(1/2))/4, sin(75) = (6^(1/2)+2^(1/2))/4 and their
 // mirror images. cos uses it through cos(n) = sin(90-n).
-// ponytail: multiples of 18 degrees (pi/10) are left alone on purpose, their
-// nested radicals make roots of unity and arg() results unreadable.
+// Multiples of 18 degrees (pi/10) are left alone on purpose, their nested
+// radicals make roots of unity and arg() results unreadable; simplify knows
+// them (trigConstant in simplify_rewrites.ts).
 function specialSine(n) {
     if (n > 180) {
         const s = specialSine(n - 180);

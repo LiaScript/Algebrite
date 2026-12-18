@@ -2557,7 +2557,7 @@
     "bazel-out/k8-fastbuild/bin/sources/sin.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.specialSineAngle = exports.specialSine = exports.integerTimesPi = exports.sine = exports.Eval_sin = void 0;
+      exports.specialSineAngle = exports.specialSine = exports.rootOneMinusSquare = exports.integerTimesPi = exports.sine = exports.Eval_sin = void 0;
       var assume_1 = require_assume();
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
@@ -2622,6 +2622,9 @@
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTAN)) {
           return multiply_1.multiply(defs_1.cadr(p1), power_1.power(add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2)));
         }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOS)) {
+          return rootOneMinusSquare(defs_1.cadr(p1));
+        }
         const n = bignum_1.nativeInt(multiply_1.divide(multiply_1.multiply(p1, bignum_1.integer(180)), defs_1.Constants.Pi()));
         if (n < 0 || isNaN(n)) {
           return list_1.makeList(symbol_1.symbol(defs_1.SIN), p1);
@@ -2656,6 +2659,10 @@
             return specialSine(n % 360) || list_1.makeList(symbol_1.symbol(defs_1.SIN), p1);
         }
       }
+      function rootOneMinusSquare(x) {
+        return power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(x, bignum_1.integer(2))), bignum_1.rational(1, 2));
+      }
+      exports.rootOneMinusSquare = rootOneMinusSquare;
       function specialSine(n) {
         if (n > 180) {
           const s = specialSine(n - 180);
@@ -2749,6 +2756,9 @@
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTAN)) {
           const base = add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2)));
           return power_1.power(base, bignum_1.rational(-1, 2));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSIN)) {
+          return sin_1.rootOneMinusSquare(defs_1.cadr(p1));
         }
         const n = bignum_1.nativeInt(multiply_1.divide(multiply_1.multiply(p1, bignum_1.integer(180)), defs_1.Constants.Pi()));
         if (n < 0 || isNaN(n)) {
@@ -4867,6 +4877,88 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/infinity.js
+  var require_infinity = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/infinity.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.settleInfinity = exports.valueAtInfinity = exports.infinitySign = void 0;
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var bignum_1 = require_bignum();
+      var is_1 = require_is();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      function infinitySign(p) {
+        if (p === symbol_1.symbol(defs_1.INF)) {
+          return 1;
+        }
+        return defs_1.ismultiply(p) && misc_1.length(p) === 3 && is_1.isminusone(defs_1.cadr(p)) && defs_1.caddr(p) === symbol_1.symbol(defs_1.INF) ? -1 : 0;
+      }
+      exports.infinitySign = infinitySign;
+      function valueAtInfinity(f, sign) {
+        const inf = symbol_1.symbol(defs_1.INF);
+        const name = defs_1.issymbol(f) ? f.printname : "";
+        const s = bignum_1.integer(sign);
+        switch (name) {
+          case defs_1.ARCTAN:
+          case "Si":
+            return multiply_1.multiply(bignum_1.rational(sign, 2), defs_1.Constants.Pi());
+          case defs_1.TANH:
+          case defs_1.ERF:
+          case defs_1.SGN:
+            return s;
+          case "fresnels":
+          case "fresnelc":
+            return bignum_1.rational(sign, 2);
+          case defs_1.ERFC:
+            return bignum_1.integer(1 - sign);
+          case defs_1.SINH:
+          case defs_1.ARCSINH:
+          case defs_1.FLOOR:
+          case defs_1.CEILING:
+          case defs_1.ROUND:
+            return sign > 0 ? inf : multiply_1.negate(inf);
+          case defs_1.COSH:
+          case defs_1.ABS:
+            return inf;
+          case "Ei":
+            return sign > 0 ? inf : defs_1.Constants.zero;
+        }
+        if (sign < 0) {
+          return void 0;
+        }
+        switch (name) {
+          case defs_1.LOG:
+          case defs_1.ARCCOSH:
+          case defs_1.FACTORIAL:
+          case "Gamma":
+          case "digamma":
+            return inf;
+          case "Ci":
+            return defs_1.Constants.zero;
+          case "zeta":
+            return defs_1.Constants.one;
+        }
+        return void 0;
+      }
+      exports.valueAtInfinity = valueAtInfinity;
+      function settleInfinity(p) {
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        if (defs_1.ismultiply(p)) {
+          const call = defs_1.caddr(p);
+          const r = is_1.isminusone(defs_1.cadr(p)) && misc_1.length(p) === 3 ? settleInfinity(call) : call;
+          return r === call ? p : multiply_1.negate(r);
+        }
+        const sign = misc_1.length(p) === 2 ? infinitySign(defs_1.cadr(p)) : 0;
+        return sign !== 0 && valueAtInfinity(defs_1.car(p), sign) || p;
+      }
+      exports.settleInfinity = settleInfinity;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/mroot.js
   var require_mroot = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/mroot.js"(exports) {
@@ -6408,6 +6500,7 @@
       var float_1 = require_float();
       var imag_1 = require_imag();
       var is_1 = require_is();
+      var infinity_1 = require_infinity();
       var list_1 = require_list();
       var multiply_1 = require_multiply();
       var qpow_1 = require_qpow();
@@ -6431,6 +6524,20 @@
         return yypower(p1, p2);
       }
       exports.power = power;
+      function powerToInfinity(base, sign) {
+        if (is_1.isone(base)) {
+          run_1.stop("indeterminate form: 1^inf");
+        }
+        const above = base === symbol_1.symbol(defs_1.INF) || base === symbol_1.symbol(defs_1.E) || assume_1.isPositive(add_1.subtract(base, defs_1.Constants.one));
+        const below = !above && (is_1.isZeroAtom(base) || assume_1.isPositive(base) && assume_1.isPositive(add_1.subtract(defs_1.Constants.one, base)));
+        if (!above && !below) {
+          return void 0;
+        }
+        if (is_1.isZeroAtom(base) && sign < 0) {
+          run_1.stop("divide by zero");
+        }
+        return above === sign > 0 ? symbol_1.symbol(defs_1.INF) : defs_1.Constants.zero;
+      }
       function yypower(base, exponent) {
         if (DEBUG_POWER) {
           defs_1.breakpoint;
@@ -6448,6 +6555,13 @@
             run_1.stop("indeterminate form: inf^0");
           }
           return is_1.isnegativenumber(exponent) ? defs_1.Constants.zero : base;
+        }
+        const toInfinity = infinity_1.infinitySign(exponent);
+        if (toInfinity !== 0) {
+          const result2 = powerToInfinity(base, toInfinity);
+          if (result2 !== void 0) {
+            return result2;
+          }
         }
         if (misc_1.equal(base, defs_1.Constants.one) || is_1.isZeroAtomOrTensor(exponent)) {
           const one = defs_1.Constants.One();
@@ -8188,11 +8302,15 @@
       exports.ycosh = exports.Eval_cosh = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
+      var add_1 = require_add();
       var bignum_1 = require_bignum();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var quantity_1 = require_quantity();
+      var sin_1 = require_sin();
       function Eval_cosh(p1) {
         return ycosh(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "cosh"));
       }
@@ -8200,6 +8318,12 @@
       function ycosh(p1) {
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
           return defs_1.cadr(p1);
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
+          return power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
+          return multiply_1.divide(defs_1.Constants.one, sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.cosh(p1.d);
@@ -14724,11 +14848,15 @@
       exports.ysinh = exports.Eval_sinh = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
+      var add_1 = require_add();
       var bignum_1 = require_bignum();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var quantity_1 = require_quantity();
+      var sin_1 = require_sin();
       function Eval_sinh(p1) {
         return ysinh(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "sinh"));
       }
@@ -14736,6 +14864,12 @@
       function ysinh(p1) {
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
           return defs_1.cadr(p1);
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
+          return power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
+          return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.sinh(p1.d);
@@ -15152,6 +15286,7 @@
       var power_1 = require_power();
       var list_1 = require_list();
       var misc_1 = require_misc();
+      var infinity_1 = require_infinity();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var rationalize_1 = require_rationalize();
@@ -15726,41 +15861,9 @@
             run_1.stop("limit: jump function at its jump");
           }
         }
-        if (args.length === 1 && isInfinite(arg)) {
-          const s = arg === inf ? defs_1.Constants.one : defs_1.Constants.negOne;
-          switch (head) {
-            case symbol_1.symbol(defs_1.ARCTAN):
-              return multiply_1.multiply(s, multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2)));
-            case symbol_1.symbol(defs_1.TANH):
-            case symbol_1.symbol(defs_1.ERF):
-            case symbol_1.symbol(defs_1.SGN):
-              return s;
-            case symbol_1.symbol(defs_1.ERFC):
-              return arg === inf ? defs_1.Constants.zero : bignum_1.integer(2);
-            case symbol_1.symbol(defs_1.SINH):
-              return arg;
-            case symbol_1.symbol(defs_1.COSH):
-            case symbol_1.symbol(defs_1.ABS):
-              return inf;
-            case symbol_1.symbol(defs_1.LOG):
-              if (arg === inf) {
-                return inf;
-              }
-          }
-          switch (defs_1.issymbol(head) ? head.printname : "") {
-            case "Si":
-              return multiply_1.multiply(s, multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2)));
-            case "fresnels":
-            case "fresnelc":
-              return multiply_1.multiply(s, bignum_1.rational(1, 2));
-            case "Ci":
-              if (arg === inf) {
-                return defs_1.Constants.zero;
-              }
-              break;
-            case "Ei":
-              return arg === inf ? inf : defs_1.Constants.zero;
-          }
+        const value = args.length === 1 && isInfinite(arg) ? infinity_1.valueAtInfinity(head, infinity_1.infinitySign(arg)) : void 0;
+        if (value !== void 0) {
+          return value;
         }
         return signedInf(eval_1.Eval(list_1.makeList(head, ...args)));
       }
@@ -16561,15 +16664,20 @@
     "bazel-out/k8-fastbuild/bin/sources/simplify_rewrites.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.simplify_quotients = exports.simplify_hyperbolic = exports.simplify_logs = void 0;
+      exports.simplify_trig_constants = exports.simplify_inverse_trig = exports.simplify_bases = exports.simplify_radicals = exports.simplify_quotients = exports.simplify_hyperbolic = exports.simplify_logs = void 0;
       var count_1 = require_count();
       var defs_1 = require_defs();
       var find_1 = require_find();
       var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
       var add_1 = require_add();
+      var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var denominator_1 = require_denominator();
+      var derivative_1 = require_derivative();
       var eval_1 = require_eval();
+      var factorpoly_1 = require_factorpoly();
+      var gcd_1 = require_gcd();
       var is_1 = require_is();
       var list_1 = require_list();
       var misc_1 = require_misc();
@@ -16578,13 +16686,26 @@
       var pollard_1 = require_pollard();
       var power_1 = require_power();
       var rationalize_1 = require_rationalize();
+      var sgn_1 = require_sgn();
+      var sin_1 = require_sin();
       var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
+      var tensor_1 = require_tensor();
       function mapTree(p, f) {
         const r = f(p);
         if (r !== void 0) {
           return r;
         }
-        return defs_1.iscons(p) ? list_1.makeList(...p.map((el) => mapTree(el, f))) : p;
+        if (!defs_1.iscons(p)) {
+          return p;
+        }
+        const before = [...p];
+        const after = before.map((el) => mapTree(el, f));
+        return after.some((el, i) => el !== before[i]) ? list_1.makeList(...after) : p;
+      }
+      function rewrite(p, f) {
+        const r = mapTree(p, f);
+        return r === p ? p : eval_1.Eval(r);
       }
       function shorter(candidate, p) {
         return count_1.count(candidate) < count_1.count(p) ? candidate : p;
@@ -16665,6 +16786,203 @@
           return void 0;
         });
         return shorter(eval_1.Eval(collected), p1);
+      }
+      function simplify_radicals(p1) {
+        const isRadical = (q) => defs_1.ispower(q) && defs_1.isadd(defs_1.cadr(q)) && defs_1.isrational(defs_1.caddr(q)) && !is_1.isinteger(defs_1.caddr(q));
+        return shorter(rewrite(p1, (q) => isRadical(q) ? outOfRoot(defs_1.cadr(q), defs_1.caddr(q)) : void 0), p1);
+      }
+      exports.simplify_radicals = simplify_radicals;
+      function outOfRoot(base, e) {
+        const leaves = [];
+        const names = [];
+        const plain = (p) => {
+          if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
+            return list_1.makeList(defs_1.car(p), ...p.tail().map(plain));
+          }
+          if (defs_1.ispower(p) && is_1.isinteger(defs_1.caddr(p)) && is_1.ispositivenumber(defs_1.caddr(p))) {
+            return list_1.makeList(defs_1.car(p), plain(defs_1.cadr(p)), defs_1.caddr(p));
+          }
+          if (!defs_1.iscons(p)) {
+            return p;
+          }
+          let i = leaves.findIndex((l) => misc_1.equal(l, p));
+          if (i < 0) {
+            i = leaves.push(p) - 1;
+            names.push(symbol_1.usr_symbol("simplify_u" + i));
+          }
+          return names[i];
+        };
+        const P = eval_1.Eval(plain(base));
+        const vars = [];
+        symbol_1.collectUserSymbols(P, vars);
+        const X = vars.find((v) => is_1.ispolyexpandedform(P, v) && find_1.Find(gcd_1.gcd(P, derivative_1.derivative(P, v)), v));
+        if (X === void 0) {
+          return void 0;
+        }
+        const F = factorpoly_1.factorpoly(P, X);
+        let inside = defs_1.Constants.one;
+        let outside = defs_1.Constants.one;
+        for (const f of defs_1.ismultiply(F) ? F.tail() : [F]) {
+          const [g, m] = defs_1.ispower(f) && is_1.isinteger(defs_1.caddr(f)) ? [defs_1.cadr(f), defs_1.caddr(f)] : [f, void 0];
+          const original = leaves.reduce((acc, l, i) => subst_1.subst(acc, names[i], l), g);
+          const even = m && m.a.isEven() ? m : m && add_1.add(m, defs_1.Constants.negOne);
+          const out = even && multiply_1.multiply(even, e);
+          if (out && !is_1.isZeroAtomOrTensor(out) && is_1.isinteger(out) && assume_1.isReal(eval_1.Eval(original))) {
+            outside = multiply_1.multiply_noexpand(outside, power_1.power(abs_1.absval(eval_1.Eval(original)), out));
+            inside = multiply_1.multiply(inside, m === even ? defs_1.Constants.one : original);
+          } else {
+            inside = multiply_1.multiply(inside, m ? power_1.power(original, m) : original);
+          }
+        }
+        return outside === defs_1.Constants.one ? void 0 : multiply_1.multiply_noexpand(outside, power_1.power(inside, e));
+      }
+      function simplify_bases(p1) {
+        const isPower = (q) => defs_1.ispower(q) && defs_1.isrational(defs_1.cadr(q)) && is_1.ispositivenumber(defs_1.cadr(q)) && !defs_1.isNumericAtom(defs_1.caddr(q));
+        const split = rewrite(p1, (q) => {
+          if (!isPower(q)) {
+            return void 0;
+          }
+          const e = defs_1.caddr(q);
+          const primes = (n) => {
+            const f = is_1.isone(n) ? n : pollard_1.factor_number(n);
+            return defs_1.ismultiply(f) ? f.tail() : [f];
+          };
+          const part = (n, sign) => primes(n).map((f) => defs_1.ispower(f) ? power_1.power(defs_1.cadr(f), multiply_1.multiply(multiply_1.multiply(sign, defs_1.caddr(f)), e)) : power_1.power(f, multiply_1.multiply(sign, e)));
+          return multiply_1.multiply_all([
+            ...part(numerator_1.numerator(defs_1.cadr(q)), defs_1.Constants.one),
+            ...part(denominator_1.denominator(defs_1.cadr(q)), defs_1.Constants.negOne)
+          ]);
+        });
+        p1 = shorter(split, p1);
+        const collected = rewrite(p1, (q) => {
+          const powers = defs_1.ismultiply(q) ? q.tail().filter(isPower) : [];
+          for (const a of powers) {
+            const same = powers.filter((b) => misc_1.equal(defs_1.caddr(a), defs_1.caddr(b)));
+            if (same.length > 1) {
+              const others = q.tail().filter((f) => !same.includes(f));
+              return multiply_1.multiply_all([...others, power_1.power(multiply_1.multiply_all(same.map(defs_1.cadr)), defs_1.caddr(a))]);
+            }
+          }
+          return void 0;
+        });
+        return shorter(collected, p1);
+      }
+      exports.simplify_bases = simplify_bases;
+      function simplify_inverse_trig(p1) {
+        const arcs = [defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTAN];
+        if (!arcs.some((f) => find_1.Find(p1, symbol_1.symbol(f)))) {
+          return p1;
+        }
+        const isArc = (p, names = arcs) => names.some((f) => defs_1.car(p) === symbol_1.symbol(f));
+        p1 = rewrite(p1, (q) => {
+          const angle = defs_1.cadr(q);
+          return [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(q) === symbol_1.symbol(f)) && defs_1.ismultiply(angle) && angle.tail().length === 2 && isArc(defs_1.caddr(angle)) && (is_1.equaln(defs_1.cadr(angle), 2) || is_1.equaln(defs_1.cadr(angle), -2)) ? ofDoubleArc(defs_1.car(q), defs_1.caddr(angle), defs_1.cadr(angle)) : void 0;
+        });
+        const halfPi = () => multiply_1.multiply(bignum_1.rational(1, 2), symbol_1.symbol(defs_1.PI));
+        const paired = rewrite(p1, (q) => {
+          if (!defs_1.isadd(q)) {
+            return void 0;
+          }
+          const terms = q.tail().map((t) => {
+            const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+            const arc = fs.find((f) => isArc(f));
+            return { t, arc, c: multiply_1.multiply_all(fs.filter((f) => f !== arc)) };
+          });
+          for (const a of terms) {
+            for (const b of terms) {
+              if (a === b || !a.arc || !b.arc || !misc_1.equal(a.c, b.c)) {
+                continue;
+              }
+              const [u, v] = [defs_1.cadr(a.arc), defs_1.cadr(b.arc)];
+              const complementary = isArc(a.arc, [defs_1.ARCSIN]) && isArc(b.arc, [defs_1.ARCCOS]) && misc_1.equal(u, v);
+              const reciprocal = isArc(a.arc, [defs_1.ARCTAN]) && isArc(b.arc, [defs_1.ARCTAN]) && is_1.isone(simplify_1.simplify(multiply_1.multiply(u, v)));
+              if (complementary || reciprocal && assume_1.isReal(u)) {
+                const value = multiply_1.multiply(a.c, complementary ? halfPi() : multiply_1.multiply(halfPi(), sgn_1.sgn(u)));
+                return add_1.add_all([value, ...terms.filter((s) => s !== a && s !== b).map((s) => s.t)]);
+              }
+            }
+          }
+          return void 0;
+        });
+        return shorter(paired, p1);
+      }
+      exports.simplify_inverse_trig = simplify_inverse_trig;
+      function ofDoubleArc(f, arc, k) {
+        const u = defs_1.cadr(arc);
+        const u2 = power_1.power(u, bignum_1.integer(2));
+        const two = bignum_1.integer(2);
+        if (defs_1.car(arc) === symbol_1.symbol(defs_1.ARCTAN)) {
+          const d = add_1.add(defs_1.Constants.one, u2);
+          return f === symbol_1.symbol(defs_1.COS) ? add_1.subtract(multiply_1.divide(two, d), defs_1.Constants.one) : multiply_1.divide(multiply_1.multiply(k, u), f === symbol_1.symbol(defs_1.SIN) ? d : add_1.subtract(defs_1.Constants.one, u2));
+        }
+        const s = multiply_1.multiply(multiply_1.multiply(k, u), sin_1.rootOneMinusSquare(u));
+        const c = add_1.subtract(defs_1.Constants.one, multiply_1.multiply(two, u2));
+        const cos = defs_1.car(arc) === symbol_1.symbol(defs_1.ARCCOS) ? multiply_1.negate(c) : c;
+        return f === symbol_1.symbol(defs_1.SIN) ? s : f === symbol_1.symbol(defs_1.COS) ? cos : multiply_1.divide(s, cos);
+      }
+      function simplify_trig_constants(p1) {
+        if (defs_1.istensor(p1)) {
+          const T = tensor_1.copy_tensor(p1);
+          T.elem = T.elem.map(simplify_trig_constants);
+          return T;
+        }
+        const constant = (q) => [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(q) === symbol_1.symbol(f)) ? trigConstant(defs_1.car(q), defs_1.cadr(q)) : void 0;
+        const r = rewrite(p1, constant);
+        if (r === p1) {
+          return p1;
+        }
+        const factors = defs_1.ismultiply(p1) ? p1.tail() : [p1];
+        const alone = factors.length <= 2 && factors.every((f) => defs_1.isrational(f) || constant(f));
+        return alone ? r : shorter(simplify_1.simplify(r), p1);
+      }
+      exports.simplify_trig_constants = simplify_trig_constants;
+      function trigConstant(f, angle) {
+        const q = multiply_1.divide(multiply_1.multiply(bignum_1.integer(360), angle), symbol_1.symbol(defs_1.PI));
+        if (!is_1.isinteger(q)) {
+          return void 0;
+        }
+        const halfDegrees = (q.a.toJSNumber() % 720 + 720) % 720;
+        const root = (p) => power_1.power(p, bignum_1.rational(1, 2));
+        const [r2, r5] = [root(bignum_1.integer(2)), root(bignum_1.integer(5))];
+        const sin = (n) => {
+          n = (n % 720 + 720) % 720;
+          if (n > 360) {
+            const s = sin(n - 360);
+            return s && multiply_1.negate(s);
+          }
+          const nested = (a, b, d) => multiply_1.multiply(bignum_1.rational(1, d), root(add_1.add(bignum_1.integer(a), b)));
+          switch (n > 180 ? 360 - n : n) {
+            case 36:
+              return multiply_1.multiply(bignum_1.rational(1, 4), add_1.add(r5, defs_1.Constants.negOne));
+            case 108:
+              return multiply_1.multiply(bignum_1.rational(1, 4), add_1.add(r5, defs_1.Constants.one));
+            case 72:
+              return nested(10, multiply_1.multiply(bignum_1.integer(-2), r5), 4);
+            case 144:
+              return nested(10, multiply_1.multiply(bignum_1.integer(2), r5), 4);
+            case 45:
+              return nested(2, multiply_1.negate(r2), 2);
+            case 135:
+              return nested(2, r2, 2);
+          }
+          return void 0;
+        };
+        if (f === symbol_1.symbol(defs_1.SIN)) {
+          return sin(halfDegrees);
+        }
+        if (f === symbol_1.symbol(defs_1.COS)) {
+          return sin(180 - halfDegrees);
+        }
+        const t = halfDegrees % 360;
+        const tan = {
+          36: () => multiply_1.multiply(bignum_1.rational(1, 5), root(add_1.subtract(bignum_1.integer(25), multiply_1.multiply(bignum_1.integer(10), r5)))),
+          45: () => add_1.subtract(r2, defs_1.Constants.one),
+          72: () => root(add_1.subtract(bignum_1.integer(5), multiply_1.multiply(bignum_1.integer(2), r5))),
+          108: () => multiply_1.multiply(bignum_1.rational(1, 5), root(add_1.add(bignum_1.integer(25), multiply_1.multiply(bignum_1.integer(10), r5)))),
+          135: () => add_1.add(r2, defs_1.Constants.one),
+          144: () => root(add_1.add(bignum_1.integer(5), multiply_1.multiply(bignum_1.integer(2), r5)))
+        };
+        return tan[t] ? tan[t]() : tan[360 - t] && multiply_1.negate(tan[360 - t]());
       }
     }
   });
@@ -17210,7 +17528,7 @@
       var factor_1 = require_factor();
       var numerator_1 = require_numerator();
       function Eval_simplify(p1) {
-        return decimals_1.withFractions((p) => simplify(eval_1.Eval(runUserDefinedSimplifications(p))), defs_1.cadr(p1));
+        return decimals_1.withFractions((p) => simplify_rewrites_1.simplify_trig_constants(simplify(eval_1.Eval(runUserDefinedSimplifications(p)))), defs_1.cadr(p1));
       }
       exports.Eval_simplify = Eval_simplify;
       function runUserDefinedSimplifications(p) {
@@ -17329,6 +17647,9 @@
         p1 = simplify_rewrites_1.simplify_logs(p1);
         p1 = simplify_rewrites_1.simplify_hyperbolic(p1);
         p1 = simplify_rewrites_1.simplify_quotients(p1);
+        p1 = simplify_rewrites_1.simplify_radicals(p1);
+        p1 = simplify_rewrites_1.simplify_bases(p1);
+        p1 = simplify_rewrites_1.simplify_inverse_trig(p1);
         return p1;
       }
       function rationalize_sqrt_denominator(p1) {
@@ -18937,6 +19258,7 @@ FACTOR=${p8}`);
       var factorpoly_1 = require_factorpoly();
       var hermite_1 = require_hermite();
       var hilbert_1 = require_hilbert();
+      var infinity_1 = require_infinity();
       var inv_1 = require_inv();
       var is_1 = require_is();
       var list_1 = require_list();
@@ -19025,9 +19347,9 @@ FACTOR=${p8}`);
           run_1.stop("cons?");
         }
         if (cons_head.keyword) {
-          return cons_head.keyword(p1);
+          return infinity_1.settleInfinity(cons_head.keyword(p1));
         }
-        return userfunc_1.Eval_user_function(p1);
+        return infinity_1.settleInfinity(userfunc_1.Eval_user_function(p1));
       }
       exports.Eval_cons = Eval_cons;
       function Eval_binding(p1) {
@@ -26545,6 +26867,12 @@ FACTOR=${p8}`);
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTAN)) {
           return defs_1.cadr(p1);
         }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSIN)) {
+          return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOS)) {
+          return multiply_1.divide(sin_1.rootOneMinusSquare(defs_1.cadr(p1)), defs_1.cadr(p1));
+        }
         if (sin_1.integerTimesPi(p1)) {
           return defs_1.Constants.zero;
         }
@@ -26620,10 +26948,13 @@ FACTOR=${p8}`);
       exports.Eval_tanh = void 0;
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
+      var add_1 = require_add();
       var bignum_1 = require_bignum();
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var quantity_1 = require_quantity();
       function Eval_tanh(p1) {
         return tanh(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "tanh"));
@@ -26632,6 +26963,12 @@ FACTOR=${p8}`);
       function tanh(p1) {
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
           return defs_1.cadr(p1);
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
+          return multiply_1.divide(defs_1.cadr(p1), power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
+          return multiply_1.divide(power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)), defs_1.cadr(p1));
         }
         if (defs_1.isdouble(p1)) {
           let d = Math.tanh(p1.d);

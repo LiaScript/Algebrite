@@ -76,6 +76,10 @@ function cosine_of_angle(p1) {
         const base = add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2)));
         return power_1.power(base, bignum_1.rational(-1, 2));
     }
+    // cos(arcsin(x)) = sqrt(1-x^2)
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSIN)) {
+        return sin_1.rootOneMinusSquare(defs_1.cadr(p1));
+    }
     // multiply by 180/pi to go from radians to degrees.
     // we go from radians to degrees because it's much
     // easier to calculate symbolic results of most (not all) "classic"

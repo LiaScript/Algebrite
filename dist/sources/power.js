@@ -19,6 +19,7 @@ const factorial_1 = require("./factorial");
 const float_1 = require("./float");
 const imag_1 = require("./imag");
 const is_1 = require("./is");
+const infinity_1 = require("./infinity");
 const list_1 = require("./list");
 const multiply_1 = require("./multiply");
 const qpow_1 = require("./qpow");
@@ -42,6 +43,22 @@ function power(p1, p2) {
     return yypower(p1, p2);
 }
 exports.power = power;
+// base^inf (sign 1) or base^(-inf) (sign -1): 2^inf = inf, exp(-inf) = 0.
+// undefined when the base is negative or not known to be above or below 1.
+function powerToInfinity(base, sign) {
+    if (is_1.isone(base)) {
+        run_1.stop('indeterminate form: 1^inf');
+    }
+    const above = base === symbol_1.symbol(defs_1.INF) || base === symbol_1.symbol(defs_1.E) || assume_1.isPositive(add_1.subtract(base, defs_1.Constants.one));
+    const below = !above && (is_1.isZeroAtom(base) || (assume_1.isPositive(base) && assume_1.isPositive(add_1.subtract(defs_1.Constants.one, base))));
+    if (!above && !below) {
+        return undefined;
+    }
+    if (is_1.isZeroAtom(base) && sign < 0) {
+        run_1.stop('divide by zero');
+    }
+    return above === sign > 0 ? symbol_1.symbol(defs_1.INF) : defs_1.Constants.zero;
+}
 function yypower(base, exponent) {
     if (DEBUG_POWER) {
         defs_1.breakpoint;
@@ -64,6 +81,13 @@ function yypower(base, exponent) {
             run_1.stop('indeterminate form: inf^0');
         }
         return is_1.isnegativenumber(exponent) ? defs_1.Constants.zero : base;
+    }
+    const toInfinity = infinity_1.infinitySign(exponent);
+    if (toInfinity !== 0) {
+        const result = powerToInfinity(base, toInfinity);
+        if (result !== undefined) {
+            return result;
+        }
     }
     // first, some very basic simplifications right away
     //  1 ^ a    ->  1

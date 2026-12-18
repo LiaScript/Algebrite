@@ -88,9 +88,13 @@ import { roots } from './roots';
 import { subst } from './subst';
 import { simfac } from './simfac';
 import {
+  simplify_bases,
   simplify_hyperbolic,
+  simplify_inverse_trig,
   simplify_logs,
-  simplify_quotients
+  simplify_quotients,
+  simplify_radicals,
+  simplify_trig_constants
 } from './simplify_rewrites';
 import { check_tensor_dimensions } from './tensor';
 import { transform } from './transform';
@@ -104,7 +108,10 @@ import { numerator } from "./numerator";
 
 export function Eval_simplify(p1: U) {
   // fractions from the start: 0.1*x+0.2*x-0.3*x is 5.6e-17*x otherwise
-  return withFractions((p) => simplify(Eval(runUserDefinedSimplifications(p))), cadr(p1));
+  return withFractions(
+    (p) => simplify_trig_constants(simplify(Eval(runUserDefinedSimplifications(p)))),
+    cadr(p1)
+  );
 }
 
 function runUserDefinedSimplifications(p: U): U {
@@ -293,6 +300,9 @@ function simplifyExactly(p1: U): U {
   p1 = simplify_logs(p1);
   p1 = simplify_hyperbolic(p1);
   p1 = simplify_quotients(p1);
+  p1 = simplify_radicals(p1);
+  p1 = simplify_bases(p1);
+  p1 = simplify_inverse_trig(p1);
 
   return p1;
 }

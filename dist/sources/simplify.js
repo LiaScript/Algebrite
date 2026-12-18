@@ -42,7 +42,7 @@ const factor_1 = require("./factor");
 const numerator_1 = require("./numerator");
 function Eval_simplify(p1) {
     // fractions from the start: 0.1*x+0.2*x-0.3*x is 5.6e-17*x otherwise
-    return decimals_1.withFractions((p) => simplify(eval_1.Eval(runUserDefinedSimplifications(p))), defs_1.cadr(p1));
+    return decimals_1.withFractions((p) => simplify_rewrites_1.simplify_trig_constants(simplify(eval_1.Eval(runUserDefinedSimplifications(p)))), defs_1.cadr(p1));
 }
 exports.Eval_simplify = Eval_simplify;
 function runUserDefinedSimplifications(p) {
@@ -199,6 +199,9 @@ function simplifyExactly(p1) {
     p1 = simplify_rewrites_1.simplify_logs(p1);
     p1 = simplify_rewrites_1.simplify_hyperbolic(p1);
     p1 = simplify_rewrites_1.simplify_quotients(p1);
+    p1 = simplify_rewrites_1.simplify_radicals(p1);
+    p1 = simplify_rewrites_1.simplify_bases(p1);
+    p1 = simplify_rewrites_1.simplify_inverse_trig(p1);
     return p1;
 }
 // Multiply by the conjugate (sqrt(r) -> -sqrt(r)) until no square root of a

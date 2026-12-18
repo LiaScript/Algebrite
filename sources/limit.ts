@@ -12,8 +12,6 @@ import {
   COS,
   E,
   ERF,
-  ERFC,
-  COSH,
   FLOOR,
   GAMMA,
   INF,
@@ -31,7 +29,6 @@ import {
   ROUND,
   SGN,
   SIN,
-  SINH,
   TAN,
   TANH,
   U,
@@ -91,6 +88,7 @@ import {
 import { power } from './power';
 import { makeList } from './list';
 import { checkArgCount, equal, exponential, yyexpand } from './misc';
+import { infinitySign, valueAtInfinity } from './infinity';
 import { divide, inverse, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
@@ -859,43 +857,10 @@ function resolveInf(p: U): U {
     }
   }
   // before Eval, which would turn arctan(-inf) into -arctan(inf)
-  if (args.length === 1 && isInfinite(arg)) {
-    const s = arg === inf ? Constants.one : Constants.negOne;
-    switch (head) {
-      case symbol(ARCTAN):
-        return multiply(s, divide(Constants.Pi(), integer(2)));
-      case symbol(TANH):
-      case symbol(ERF):
-      case symbol(SGN):
-        return s;
-      case symbol(ERFC):
-        return arg === inf ? Constants.zero : integer(2);
-      case symbol(SINH):
-        return arg;
-      case symbol(COSH):
-      case symbol(ABS):
-        return inf;
-      case symbol(LOG):
-        if (arg === inf) {
-          return inf;
-        }
-    }
-    // Si(+-inf) = +-pi/2, the Fresnel integrals +-1/2, Ci(inf) = 0,
-    // Ei(inf) = inf, Ei(-inf) = 0
-    switch (issymbol(head) ? head.printname : '') {
-      case 'Si':
-        return multiply(s, divide(Constants.Pi(), integer(2)));
-      case 'fresnels':
-      case 'fresnelc':
-        return multiply(s, rational(1, 2));
-      case 'Ci':
-        if (arg === inf) {
-          return Constants.zero;
-        }
-        break;
-      case 'Ei':
-        return arg === inf ? inf : Constants.zero;
-    }
+  const value =
+    args.length === 1 && isInfinite(arg) ? valueAtInfinity(head, infinitySign(arg)) : undefined;
+  if (value !== undefined) {
+    return value;
   }
   return signedInf(Eval(makeList(head, ...args)));
 }

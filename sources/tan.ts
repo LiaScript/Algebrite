@@ -1,4 +1,6 @@
 import {
+  ARCCOS,
+  ARCSIN,
   ARCTAN,
   cadr,
   car,
@@ -18,7 +20,7 @@ import { divide, multiply, negate } from './multiply';
 import { power } from './power';
 import { requireDimensionless } from './quantity';
 import { add, subtract } from './add';
-import { integerTimesPi } from './sin';
+import { integerTimesPi, rootOneMinusSquare } from './sin';
 
 // Tangent function of numerical and symbolic arguments
 export function Eval_tan(p1: U) {
@@ -28,6 +30,12 @@ export function Eval_tan(p1: U) {
 function tangent(p1: U): U {
   if (car(p1) === symbol(ARCTAN)) {
     return cadr(p1);
+  }
+  if (car(p1) === symbol(ARCSIN)) {
+    return divide(cadr(p1), rootOneMinusSquare(cadr(p1)));
+  }
+  if (car(p1) === symbol(ARCCOS)) {
+    return divide(rootOneMinusSquare(cadr(p1)), cadr(p1));
   }
 
   // tan has period pi: tan(k*pi) = 0 and tan(x + k*pi) = tan(x) for

@@ -50,6 +50,7 @@ import { factorial } from './factorial';
 import { factorpoly } from './factorpoly';
 import { hermite } from './hermite';
 import { hilbert } from './hilbert';
+import { settleInfinity } from './infinity';
 import { inv, invg } from './inv';
 import { isfloating, isinteger, isintegerorintegerfloat, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
 import { makeList } from './list';
@@ -198,10 +199,10 @@ export function Eval_cons(p1: Cons): U {
   }
 
   if (cons_head.keyword) {
-    return cons_head.keyword(p1);
+    return settleInfinity(cons_head.keyword(p1));
   }
 
-  return Eval_user_function(p1);
+  return settleInfinity(Eval_user_function(p1));
 }
 
 export function Eval_binding(p1: U) {

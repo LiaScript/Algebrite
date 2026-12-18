@@ -67,6 +67,7 @@ import {
   isZeroAtom,
   isZeroAtomOrTensor
 } from './is';
+import { infinitySign } from './infinity';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { qpow } from './qpow';
@@ -90,6 +91,23 @@ export function Eval_power(p1: U) {
 
 export function power(p1: U, p2: U): U {
   return yypower(p1, p2);
+}
+
+// base^inf (sign 1) or base^(-inf) (sign -1): 2^inf = inf, exp(-inf) = 0.
+// undefined when the base is negative or not known to be above or below 1.
+function powerToInfinity(base: U, sign: number): U | undefined {
+  if (isone(base)) {
+    stop('indeterminate form: 1^inf');
+  }
+  const above = base === symbol(INF) || base === symbol(E) || isPositive(subtract(base, Constants.one));
+  const below = !above && (isZeroAtom(base) || (isPositive(base) && isPositive(subtract(Constants.one, base))));
+  if (!above && !below) {
+    return undefined;
+  }
+  if (isZeroAtom(base) && sign < 0) {
+    stop('divide by zero');
+  }
+  return above === sign > 0 ? symbol(INF) : Constants.zero;
 }
 
 function yypower(base: U, exponent: U): U {
@@ -120,6 +138,14 @@ function yypower(base: U, exponent: U): U {
       stop('indeterminate form: inf^0');
     }
     return isnegativenumber(exponent) ? Constants.zero : base;
+  }
+
+  const toInfinity = infinitySign(exponent);
+  if (toInfinity !== 0) {
+    const result = powerToInfinity(base, toInfinity);
+    if (result !== undefined) {
+      return result;
+    }
   }
 
   // first, some very basic simplifications right away

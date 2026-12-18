@@ -3,10 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.Eval_tanh = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
+const add_1 = require("./add");
 const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
+const multiply_1 = require("./multiply");
+const power_1 = require("./power");
 const quantity_1 = require("./quantity");
 //             exp(2 x) - 1
 //  tanh(x) = --------------
@@ -18,6 +21,12 @@ exports.Eval_tanh = Eval_tanh;
 function tanh(p1) {
     if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
         return defs_1.cadr(p1);
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
+        return multiply_1.divide(defs_1.cadr(p1), power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)));
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
+        return multiply_1.divide(power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2)), defs_1.cadr(p1));
     }
     if (defs_1.isdouble(p1)) {
         let d = Math.tanh(p1.d);

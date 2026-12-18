@@ -24,6 +24,7 @@ const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
+const infinity_1 = require("./infinity");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
@@ -761,43 +762,9 @@ function resolveInf(p) {
         }
     }
     // before Eval, which would turn arctan(-inf) into -arctan(inf)
-    if (args.length === 1 && isInfinite(arg)) {
-        const s = arg === inf ? defs_1.Constants.one : defs_1.Constants.negOne;
-        switch (head) {
-            case symbol_1.symbol(defs_1.ARCTAN):
-                return multiply_1.multiply(s, multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2)));
-            case symbol_1.symbol(defs_1.TANH):
-            case symbol_1.symbol(defs_1.ERF):
-            case symbol_1.symbol(defs_1.SGN):
-                return s;
-            case symbol_1.symbol(defs_1.ERFC):
-                return arg === inf ? defs_1.Constants.zero : bignum_1.integer(2);
-            case symbol_1.symbol(defs_1.SINH):
-                return arg;
-            case symbol_1.symbol(defs_1.COSH):
-            case symbol_1.symbol(defs_1.ABS):
-                return inf;
-            case symbol_1.symbol(defs_1.LOG):
-                if (arg === inf) {
-                    return inf;
-                }
-        }
-        // Si(+-inf) = +-pi/2, the Fresnel integrals +-1/2, Ci(inf) = 0,
-        // Ei(inf) = inf, Ei(-inf) = 0
-        switch (defs_1.issymbol(head) ? head.printname : '') {
-            case 'Si':
-                return multiply_1.multiply(s, multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2)));
-            case 'fresnels':
-            case 'fresnelc':
-                return multiply_1.multiply(s, bignum_1.rational(1, 2));
-            case 'Ci':
-                if (arg === inf) {
-                    return defs_1.Constants.zero;
-                }
-                break;
-            case 'Ei':
-                return arg === inf ? inf : defs_1.Constants.zero;
-        }
+    const value = args.length === 1 && isInfinite(arg) ? infinity_1.valueAtInfinity(head, infinity_1.infinitySign(arg)) : undefined;
+    if (value !== undefined) {
+        return value;
     }
     return signedInf(eval_1.Eval(list_1.makeList(head, ...args)));
 }

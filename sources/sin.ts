@@ -1,5 +1,6 @@
 import { isInteger } from './assume';
 import {
+  ARCCOS,
   ARCSIN,
   ARCTAN,
   cadr,
@@ -101,6 +102,11 @@ function sine_of_angle(p1: U): U {
     );
   }
 
+  // sin(arccos(x)) = sqrt(1-x^2)
+  if (car(p1) === symbol(ARCCOS)) {
+    return rootOneMinusSquare(cadr(p1));
+  }
+
   // multiply by 180/pi to go from radians to degrees.
   // we go from radians to degrees because it's much
   // easier to calculate symbolic results of most (not all) "classic"
@@ -152,11 +158,16 @@ function sine_of_angle(p1: U): U {
   }
 }
 
+export function rootOneMinusSquare(x: U): U {
+  return power(subtract(Constants.one, power(x, integer(2))), rational(1, 2));
+}
+
 // sin of n degrees, 0 <= n < 360, for the odd multiples of 15:
 // sin(15) = (6^(1/2)-2^(1/2))/4, sin(75) = (6^(1/2)+2^(1/2))/4 and their
 // mirror images. cos uses it through cos(n) = sin(90-n).
-// ponytail: multiples of 18 degrees (pi/10) are left alone on purpose, their
-// nested radicals make roots of unity and arg() results unreadable.
+// Multiples of 18 degrees (pi/10) are left alone on purpose, their nested
+// radicals make roots of unity and arg() results unreadable; simplify knows
+// them (trigConstant in simplify_rewrites.ts).
 export function specialSine(n: number): U | undefined {
   if (n > 180) {
     const s = specialSine(n - 180);

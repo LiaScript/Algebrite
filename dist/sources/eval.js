@@ -15,6 +15,7 @@ const factorial_1 = require("./factorial");
 const factorpoly_1 = require("./factorpoly");
 const hermite_1 = require("./hermite");
 const hilbert_1 = require("./hilbert");
+const infinity_1 = require("./infinity");
 const inv_1 = require("./inv");
 const is_1 = require("./is");
 const list_1 = require("./list");
@@ -145,9 +146,9 @@ function Eval_cons(p1) {
         run_1.stop('cons?');
     }
     if (cons_head.keyword) {
-        return cons_head.keyword(p1);
+        return infinity_1.settleInfinity(cons_head.keyword(p1));
     }
-    return userfunc_1.Eval_user_function(p1);
+    return infinity_1.settleInfinity(userfunc_1.Eval_user_function(p1));
 }
 exports.Eval_cons = Eval_cons;
 function Eval_binding(p1) {

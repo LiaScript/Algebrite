@@ -3,11 +3,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ysinh = exports.Eval_sinh = void 0;
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
+const add_1 = require("./add");
 const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
+const multiply_1 = require("./multiply");
+const power_1 = require("./power");
 const quantity_1 = require("./quantity");
+const sin_1 = require("./sin");
 //            exp(x) - exp(-x)
 //  sinh(x) = ----------------
 //                   2
@@ -18,6 +22,12 @@ exports.Eval_sinh = Eval_sinh;
 function ysinh(p1) {
     if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
         return defs_1.cadr(p1);
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
+        return power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2));
+    }
+    if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
+        return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
     }
     if (defs_1.isdouble(p1)) {
         let d = Math.sinh(p1.d);

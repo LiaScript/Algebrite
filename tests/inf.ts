@@ -135,3 +135,68 @@ run_test([
   'inf^0',
   'Stop: indeterminate form: inf^0',
 ]);
+
+// functions with a value at inf
+run_test([
+  'exp(-inf)',
+  '0',
+
+  'exp(inf)',
+  'inf',
+
+  '2^inf',
+  'inf',
+
+  '(1/2)^inf',
+  '0',
+
+  '1^inf',
+  'Stop: indeterminate form: 1^inf',
+
+  // no limit
+  '(-2)^inf',
+  '(-2)^inf',
+
+  'arctan(inf)',
+  '1/2*pi',
+
+  'arctan(-inf)',
+  '-1/2*pi',
+
+  'tanh(-inf)',
+  '-1',
+
+  'erf(inf)',
+  '1',
+
+  'erfc(-inf)',
+  '2',
+
+  'log(inf)',
+  'inf',
+
+  'sinh(-inf)',
+  '-inf',
+
+  'abs(-inf)',
+  'inf',
+
+  'sgn(-inf)',
+  '-1',
+
+  'factorial(inf)',
+  'inf',
+
+  'zeta(inf)',
+  '1',
+
+  'sin(inf)',
+  'sin(inf)',
+
+  'exp(-inf)*inf',
+  'Stop: indeterminate form: 0*inf or inf/inf',
+
+  // a number of unknown sign
+  'arctan(x*inf)',
+  'arctan(inf*x)',
+]);
