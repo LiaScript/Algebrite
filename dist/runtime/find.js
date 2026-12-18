@@ -32,12 +32,10 @@ function findPossibleClockForm(p, p1) {
     }
     if (defs_1.ispower(p) && !is_1.isinteger(defs_1.caddr(p1))) {
         if (Find(defs_1.cadr(p), defs_1.Constants.imaginaryunit)) {
-            //console.log "found i^fraction " + p
             return true;
         }
     }
     if (defs_1.ispower(p) && is_1.equaln(defs_1.cadr(p), -1) && !is_1.isinteger(defs_1.caddr(p1))) {
-        //console.log "found -1^fraction in " + p
         return true;
     }
     if (defs_1.istensor(p)) {

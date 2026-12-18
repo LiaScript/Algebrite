@@ -366,7 +366,6 @@ function print_a_over_b(p: BaseAtom): string {
     p1 = cdr(p1);
   }
 
-  //breakpoint
   if (defs.printMode === PRINTMODE_LATEX) {
     accumulator += print_str('\\frac{');
   }
@@ -1244,7 +1243,6 @@ function print_PRODUCT_codegen(p: BaseAtom): string {
 function print_power(base: BaseAtom, exponent: BaseAtom) {
   let accumulator = '';
 
-  //breakpoint
   if (DEBUG) {
     console.log('power base: ' + base + ' ' + ' exponent: ' + exponent);
   }
@@ -1422,7 +1420,6 @@ function print_power(base: BaseAtom, exponent: BaseAtom) {
     }
 
     // print the power symbol
-    //breakpoint
     if (defs.printMode === PRINTMODE_HUMAN && !defs.test_flag) {
       //print_str(" ^ ")
       accumulator += print_str(power_str);
@@ -1506,7 +1503,6 @@ function print_factor(
   omitParens = false,
   pastFirstFactor = false
 ): string {
-  // breakpoint
   let accumulator = '';
   if (isNumericAtom(p)) {
     // in an evaluated term, all the numeric parts
@@ -1590,22 +1586,6 @@ function print_factor(
     return accumulator;
   }
 
-  //  if (car(p) == _list) {
-  //    print_str("{")
-  //    p = cdr(p)
-  //    if (iscons(p)) {
-  //      print_expr(car(p))
-  //      p = cdr(p)
-  //    }
-  //    while (iscons(p)) {
-  //      print_str(",")
-  //      print_expr(car(p))
-  //      p = cdr(p)
-  //    }
-  //    print_str("}")
-  //    return
-  //  }
-
   if (car(p) === symbol(FUNCTION)) {
     const fbody = cadr(p);
 
@@ -1656,7 +1636,6 @@ function print_factor(
     accumulator += print_ABS_latex(p);
     return accumulator;
   } else if (car(p) === symbol(SQRT) && defs.printMode === PRINTMODE_LATEX) {
-    //breakpoint
     accumulator += print_SQRT_latex(p);
     return accumulator;
   } else if (isfactorial(p)) {
@@ -1881,10 +1860,6 @@ function print_factor(
   }
 
   if (iscons(p)) {
-    //if (car(p) == symbol(FORMAL) && cadr(p)->k == SYM) {
-    //  print_str(((struct symbol *) cadr(p))->name)
-    //  return
-    //}
     const latexName =
       defs.printMode === PRINTMODE_LATEX && !defs.codeGen && issymbol(car(p))
         ? latexFunctionName(get_printname(car(p)))
@@ -2032,8 +2007,6 @@ function is_denominator(p: BaseAtom): boolean {
 // we want 2/3*a*b*c instead of 2*a*b*c/3
 function any_denominators(p: BaseAtom): boolean {
   p = cdr(p);
-  //  if (isfraction(car(p)))
-  //    return 1
   while (iscons(p)) {
     const q = car(p);
     if (is_denominator(q)) {

@@ -14,9 +14,7 @@ const print_1 = require("./print");
   Optional third argument is a boolean test which
   adds conditions to when the rule is applied.
 */
-// same as Eval_pattern but only leaves
-// NIL on stack at return, hence gives no
-// printout
+// same as Eval_pattern but returns NIL, hence gives no printout
 function Eval_silentpattern(p1) {
     Eval_pattern(p1);
     return symbol_1.symbol(defs_1.NIL);
@@ -43,7 +41,6 @@ function Eval_pattern(p1) {
     if (misc_1.equal(firstArgument, secondArgument)) {
         run_1.stop('recursive pattern');
     }
-    // console.log "Eval_pattern of " + cdr(p1)
     // this is likely to create garbage collection
     // problems in the C version as it's an
     // untracked reference
@@ -55,7 +52,6 @@ function Eval_pattern(p1) {
     const patternPosition = defs_1.defs.userSimplificationsInStringForm.indexOf(stringKey);
     // if pattern is not there yet, add it, otherwise replace it
     if (patternPosition === -1) {
-        //console.log "adding pattern because it doesn't exist: " + cdr(p1)
         defs_1.defs.userSimplificationsInStringForm.push(stringKey);
         defs_1.defs.userSimplificationsInListForm.push(defs_1.cdr(p1));
     }

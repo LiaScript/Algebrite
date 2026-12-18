@@ -109,7 +109,6 @@ function Eval_user_function(p1) {
     if (S.length) {
         F = rewrite_args(F, S);
     }
-    //console.log("rewritten body: " + F)
     return eval_1.Eval(F);
 }
 exports.Eval_user_function = Eval_user_function;
@@ -121,8 +120,6 @@ exports.Eval_user_function = Eval_user_function;
  * is what needs to be substituted and with what
  */
 function rewrite_args(p1, p2) {
-    //console.log "subst. list " + p2
-    //console.log "expr: " + p1
     if (defs_1.istensor(p1)) {
         return rewrite_args_tensor(p1, p2);
     }

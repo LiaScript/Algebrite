@@ -30,11 +30,6 @@ const limit_1 = require("./limit");
 const rationalize_1 = require("./rationalize");
 const sum_gosper_1 = require("./sum_gosper");
 // 'sum' function
-//define A p3
-//define B p4
-//define I p5
-//define X p6
-// leaves the sum at the top of the stack
 function Eval_sum(p1) {
     // exact even inside float(): a float inf bound would never end the loop
     return float_1.evalExactly(evalSum, p1);

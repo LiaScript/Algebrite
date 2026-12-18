@@ -50,7 +50,7 @@ function pushTryNotToDuplicateLocal(localStack: U[], item: U) {
   return true;
 }
 
-// returns constant expressions on the stack
+// returns the parts of p1 that are constant in p2
 export function decomp(generalTransform: boolean, p1: U, p2: U): U[] {
   if (DEBUG) {
     console.log(`DECOMPOSING ${p1}`);

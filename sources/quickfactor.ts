@@ -25,9 +25,8 @@ export function quickfactor(BASE: Num, EXPO: Num): U {
     arr.push(...quickpower(arr[i] as Num, multiply(arr[i + 1], EXPO) as Num)); // factored base, factored exponent * EXPO
   }
 
-  // arr0 has n results from factor_number_raw()
-  // on top of that are all the expressions from quickpower()
-  // multiply the quickpower() results
+  // arr[0..n-1] are the pairs from factor_small_number(), behind them the
+  // results of quickpower(): multiply those
   return multiply_all(arr.slice(n));
 }
 

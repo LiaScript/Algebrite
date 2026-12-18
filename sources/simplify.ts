@@ -393,7 +393,6 @@ function f10(p1: U): U {
         arg1 = stop('f10: nothing to pop.');
       }
 
-      // const p2 = noexpand(transpose, arg1, Constants.one, integer(2));
       const p2 = noexpand(() => {
         return transpose(arg1, Constants.one, integer(2));
       });
@@ -534,7 +533,6 @@ function simplify_rational_expressions(p1: U): U {
 // look better in clock form i.e.  6*(-1)^(2/9)
 function simplify_rectToClock(p1: U): U {
   let p2: U;
-  //breakpoint
 
   if (!Find(p1, symbol(SIN)) && !Find(p1, symbol(COS))) {
     return p1;
@@ -617,9 +615,6 @@ function simplify_nested_radicals(p1: U): [boolean, U] {
     yycondense,
     simplificationWithoutCondense
   );
-
-  //console.log("occurrences of powers in " + simplificationWithoutCondense + " :" + countOccurrencesOfSymbol(symbol(POWER),simplificationWithoutCondense))
-  //console.log("occurrences of powers in " + simplificationWithCondense + " :" + countOccurrencesOfSymbol(symbol(POWER),simplificationWithCondense))
 
   p1 =
     countOccurrencesOfSymbol(symbol(POWER), simplificationWithoutCondense) <
@@ -710,11 +705,8 @@ function hasRationalLookingRoot(poly: U): boolean {
 }
 
 function _nestedPowerSymbol(p1: U): [U, boolean] {
-    //console.log("ok it's a power ")
     const base = cadr(p1);
     const exponent = caddr(p1);
-    //console.log("possible double radical base: " + base)
-    //console.log("possible double radical exponent: " + exponent)
 
     if (
     isminusone(exponent) ||
@@ -725,7 +717,6 @@ function _nestedPowerSymbol(p1: U): [U, boolean] {
     return [p1, false];
   }
 
-      //console.log("ok there is a radix with a term inside")
       const firstTerm = cadr(base);
       take_care_of_nested_radicals(firstTerm);
       const secondTerm = caddr(base);
@@ -828,7 +819,6 @@ function _nestedPowerSymbol(p1: U): [U, boolean] {
 
       const possibleRationalSolutions: U[] = [];
       const realOfpossibleRationalSolutions: number[] = [];
-      //console.log("checking the one with maximum real part ")
   for (const i of Array.from(possibleSolutions)) {
         const result = nativeDouble(yyfloat(real(i)));
         possibleRationalSolutions.push(i);

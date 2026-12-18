@@ -95,7 +95,6 @@ function yymultiply(p1: U, p2: U): U {
   }
 
   // is either operand a sum?
-  //console.log("yymultiply: expanding: " + expanding)
   if (defs.expanding && isadd(p1)) {
     return p1
       .tail()
@@ -205,13 +204,6 @@ function yymultiply(p1: U, p2: U): U {
       : Constants.one;
   }
 
-  // this hack should not be necessary, unless power returns a multiply
-  //for (i = h; i < tos; i++) {
-  //  if (car(stack[i]) == symbol(MULTIPLY)) {
-  //    multiply_all(tos - h)
-  //    return
-  //  }
-  //}
   if (defs.expanding) {
     for (let i = 0; i < factors.length; i++) {
       if (isadd(factors[i])) {
@@ -220,7 +212,7 @@ function yymultiply(p1: U, p2: U): U {
     }
   }
 
-  // n is the number of result factors on the stack
+  // n is the number of result factors
   const n = factors.length;
   if (n === 1) {
     return factors.pop();
@@ -321,8 +313,7 @@ export function multiply_noexpand(arg1: U, arg2: U): U {
   return noexpand(multiply, arg1, arg2);
 }
 
-// multiply n factors on stack
-// n an integer
+// the product of the factors in n
 export function multiply_all(n: U[]): U {
   if (n.length === 1) {
     return n[0];
@@ -337,7 +328,6 @@ export function multiply_all(n: U[]): U {
   return temp;
 }
 
-// n an integer
 export function multiply_all_noexpand(arr: U[]): U {
   return noexpand(multiply_all, arr);
 }
@@ -345,10 +335,6 @@ export function multiply_all_noexpand(arr: U[]): U {
 //-----------------------------------------------------------------------------
 //
 //  Symbolic division, or numeric division if doubles are found.
-//
-//  Input:    Dividend and divisor on stack
-//
-//  Output:    Quotient on stack
 //
 //-----------------------------------------------------------------------------
 export function divide(p1: U, p2: U): U {
@@ -388,11 +374,8 @@ export function negate_noexpand(p1: U): U {
 //
 //  Normalize radical factors
 //
-//  Input:    stack[h]  Coefficient factor, possibly 1
 //
-//      stack[h + 1]  Second factor
 //
-//      stack[tos - 1]  Last factor
 //
 //  Output:    Reduced coefficent and normalized radicals (maybe)
 //
@@ -432,7 +415,6 @@ function __normalize_radical_factors(factors:U[]) {
 
   // numerator
   let A: U = mp_numerator(factors[0]);
-  //console.log("__normalize_radical_factors numerator: " + stack[tos-1])
 
   for (let i = 1; i < factors.length; i++) {
     if (isplusone(A) || isminusone(A)) {
@@ -467,7 +449,6 @@ function __normalize_radical_factors(factors:U[]) {
 
   // denominator
   let B: U = mp_denominator(factors[0]);
-  //console.log("__normalize_radical_factors denominator: " + stack[tos-1])
 
   for (let i = 1; i < factors.length; i++) {
     if (isplusone(B)) {
@@ -492,14 +473,10 @@ function __normalize_radical_factors(factors:U[]) {
     if (!isinteger(TMP)) {
       continue;
     }
-    //console.log("__new radical TMP: " + TMP.toString())
-    //console.log("__new radical top stack: " + stack[tos-1])
 
     // reduce denominator
     B = TMP;
 
-    //console.log("__new radical BASE: " + BASE.toString())
-    //console.log("__new radical EXPO: " + EXPO.toString())
     const subtracted = subtract(EXPO, Constants.one);
 
     if (dontCreateNewRadicalsInDenominatorWhenEvalingMultiplication) {
@@ -520,7 +497,6 @@ function __normalize_radical_factors(factors:U[]) {
         break;
       }
     }
-    //console.log("__new radical exponent: " + stack[tos-1])
 
     // invert radical
     factors[i] = makeList(symbol(POWER), BASE, subtracted);

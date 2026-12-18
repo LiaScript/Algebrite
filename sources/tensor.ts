@@ -113,10 +113,6 @@ export function Eval_tensor(a: Tensor): U {
 //
 //  Add tensors
 //
-//  Input:    Operands on stack
-//
-//  Output:    Result on stack
-//
 //-----------------------------------------------------------------------------
 export function tensor_plus_tensor(p1: Tensor, p2: Tensor): U {
   // are the dimension lists equal?

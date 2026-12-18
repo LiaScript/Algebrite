@@ -176,28 +176,22 @@ function approxRationalsOfRadicals(theFloat: number): ApproxResult {
 
   for (let i of [2, 3, 5, 6, 7, 8, 10]) {
     for (let j = 1; j <= 10; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.sqrt(i) / j;
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * sqrt( ${i} ) / ${j}`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_ratioOfRadical,
@@ -241,28 +235,22 @@ function approxRadicalsOfRationals(theFloat: number): ApproxResult {
   // above (and in a better form)
   for (let i of [1, 2, 3, 5, 6, 7, 8, 10]) {
     for (let j of [1, 2, 3, 5, 6, 7, 8, 10]) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.sqrt(i / j);
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * (sqrt( ${i} / ${j} )`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_radicalOfRatio,
@@ -374,21 +362,17 @@ export function approxRationalsOfLogs(theFloat: number): ApproxResult {
   // simple rationals of logs
   for (let i = 2; i <= 5; i++) {
     for (let j = 1; j <= 5; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.log(i) / j;
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
 
       // it does happen that due to roundings
       // a "higher multiple" is picked, which is obviously
@@ -408,10 +392,8 @@ export function approxRationalsOfLogs(theFloat: number): ApproxResult {
       if (error < 2.2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * log( ${i} ) / ${j}`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_rationalsOfLogarithms,
@@ -452,28 +434,22 @@ function approxLogsOfRationals(theFloat: number): ApproxResult {
   // simple logs of rationals
   for (let i = 1; i <= 5; i++) {
     for (let j = 1; j <= 5; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.log(i / j);
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 1.96 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * log( ${i} / ${j} )`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_logarithmsOfRationals,
@@ -514,28 +490,22 @@ function approxRationalsOfPowersOfE(theFloat: number): ApproxResult {
   // simple rationals of a few powers of e
   for (let i = 1; i <= 2; i++) {
     for (let j = 1; j <= 12; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.pow(Math.E, i) / j;
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * (e ^ ${i} ) / ${j}`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_rationalOfE,
@@ -584,28 +554,22 @@ function approxRationalsOfPowersOfPI(theFloat: number): ApproxResult {
   // simple rationals of a few powers of PI
   for (let i = 1; i <= 5; i++) {
     for (let j = 1; j <= 12; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const hypothesis = Math.pow(Math.PI, i) / j;
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * (pi ^ ${i} ) / ${j} )`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_rationalOfPi,
@@ -618,7 +582,6 @@ function approxRationalsOfPowersOfPI(theFloat: number): ApproxResult {
     }
   }
 
-  //console.log "approxRationalsOfPowersOfPI returning: " + bestResultSoFar
   return bestResultSoFar;
 }
 
@@ -686,29 +649,23 @@ function approxSineOfRationals(theFloat: number): ApproxResult {
   // we stop at rationals that mention up to 10
   for (let i = 1; i <= 4; i++) {
     for (let j = 1; j <= 4; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const fraction = i / j;
       const hypothesis = Math.sin(fraction);
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       if (error < 2 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * sin( ${i}/${j} )`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_sine_of_rational,
@@ -749,30 +706,24 @@ function approxSineOfRationalMultiplesOfPI(theFloat: number): ApproxResult {
   // check rational multiples of pi
   for (let i = 1; i <= 13; i++) {
     for (let j = 1; j <= 13; j++) {
-      //console.log  "i,j: " + i + "," + j
       let error: number, likelyMultiplier: number, ratio: number;
       const fraction = i / j;
       const hypothesis = Math.sin(Math.PI * fraction);
-      //console.log  "hypothesis: " + hypothesis
       if (Math.abs(hypothesis) > 1e-10) {
         ratio = theFloat / hypothesis;
         likelyMultiplier = Math.round(ratio);
-        //console.log  "ratio: " + ratio
         error = Math.abs(1 - ratio / likelyMultiplier);
       } else {
         ratio = 1;
         likelyMultiplier = 1;
         error = Math.abs(theFloat - hypothesis);
       }
-      //console.log  "error: " + error
       // magic number 23 comes from the case sin(pi/10)
       if (error < 23 * precision) {
         const complexity = simpleComplexityMeasure(likelyMultiplier, i, j);
         if (complexity < minimumComplexity) {
-          //console.log "MINIMUM MULTIPLIER SO FAR"
           minimumComplexity = complexity;
           const result = `${likelyMultiplier} * sin( ${i}/${j} * pi )`;
-          //console.log result + " error: " + error
           bestResultSoFar = [
             result,
             approx_sine_of_pi_times_rational,

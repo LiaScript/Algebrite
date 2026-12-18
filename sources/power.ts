@@ -77,13 +77,6 @@ import { sine } from './sin';
 import { power_tensor } from './tensor';
 import { requireDimensionless } from './quantity';
 
-/* Power function
-
-  Input:    push  Base
-      push  Exponent
-
-  Output:    Result on stack
-*/
 const DEBUG_POWER = false;
 
 export function Eval_power(p1: U) {
@@ -106,7 +99,6 @@ function yypower(base: U, exponent: U): U {
 
   const inputExp = exponent;
   const inputBase = base;
-  //breakpoint
 
   if (DEBUG_POWER) {
     console.log(`POWER: ${base} ^ ${exponent}`);
@@ -548,7 +540,6 @@ function yypower(base: U, exponent: U): U {
       // need to evaluate PI to its actual double
       // value
 
-      //console.log("power pushing PI when base is: " + base + " and exponent is:" + exponent)
       const pi =
         defs.evaluatingAsFloats ||
           (iscomplexnumberdouble(base) && isdouble(exponent))
@@ -654,8 +645,6 @@ function powerOfComplexExponent(base: U, exponent: U): U | undefined {
 //
 //      n  exponent
 //
-//  Output:    Result on stack
-//
 //  Note:
 //
 //  Uses the multinomial series (see Math World)
@@ -712,8 +701,6 @@ function power_sum(n: number, p1: U): U {
 //      p1  n!
 //
 //      A  factor array
-//
-//  Output:    Result on stack
 //
 //  Note:
 //

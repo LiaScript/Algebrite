@@ -96,10 +96,6 @@ exports.Eval_tensor = Eval_tensor;
 //
 //  Add tensors
 //
-//  Input:    Operands on stack
-//
-//  Output:    Result on stack
-//
 //-----------------------------------------------------------------------------
 function tensor_plus_tensor(p1, p2) {
     // are the dimension lists equal?

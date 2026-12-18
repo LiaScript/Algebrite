@@ -21,10 +21,6 @@ B: 1...9
 3rd and 4th are the limits
 
 */
-//define A p3
-//define B p4
-//define I p5
-//define X p6
 function Eval_for(p1) {
     const loopingVariable = defs_1.caddr(p1);
     if (!defs_1.issymbol(loopingVariable)) {

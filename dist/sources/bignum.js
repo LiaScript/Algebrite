@@ -66,38 +66,6 @@ function makePositive(a) {
     return a;
 }
 exports.makePositive = makePositive;
-// n is an int
-/*
-mtotal = 0
-MP_MIN_SIZE = 2
-MP_MAX_FREE  = 1000
-
-mnew = (n) ->
-  if (n < MP_MIN_SIZE)
-    n = MP_MIN_SIZE
-  if (n == MP_MIN_SIZE && mfreecount)
-    p = free_stack[--mfreecount]
-  else
-    p = [] #(unsigned int *) malloc((n + 3) * sizeof (int))
-    *if (p == 0)
-    *  stop("malloc failure")
-  p[0] = n
-  mtotal += n
-  return p[3]
-*/
-// p is the index of array of ints
-// !!! array wasn't passed here
-/*
-free_stack = []
-
-mfree = (array, p) ->
-  p -= 3
-  mtotal -= array[p]
-  if (array[p] == MP_MIN_SIZE && mfreecount < MP_MAX_FREE)
-    free_stack[mfreecount++] = p
-  else
-    free(p)
-*/
 // convert int to bignum
 // n is an int
 /*
@@ -154,7 +122,6 @@ ge = (a, b, len) ->
     return 0
 */
 function add_numbers(p1, p2) {
-    //if DEBUG then console.log("add_numbers adding numbers: " + print_list(stack[tos - 1]) + " and " + print_list(stack[tos - 2]))
     if (defs_1.isrational(p1) && defs_1.isrational(p2)) {
         return qadd_1.qadd(p1, p2);
     }
@@ -384,8 +351,6 @@ function print_number(p, signed) {
 }
 exports.print_number = print_number;
 function gcd_numbers(p1, p2) {
-    //  if (!isinteger(p1) || !isinteger(p2))
-    //    stop("integer args expected for gcd")
     // largest r with p1/r and p2/r integers: gcd of the numerators over the
     // lcm of the denominators, gcd(1/2,1/3) = 1/6
     const a = mgcd_1.mgcd(p1.q.a, p2.q.a);

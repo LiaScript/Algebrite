@@ -28,7 +28,6 @@ function sine(p1) {
     return sine_of_angle(p1);
 }
 exports.sine = sine;
-//console.log "sine end ---- "
 // Use angle sum formula for special angles.
 // decompose sum sin(alpha+beta) into
 // sin(alpha)*cos(beta)+sin(beta)*cos(alpha)

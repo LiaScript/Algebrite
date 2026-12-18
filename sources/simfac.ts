@@ -58,40 +58,6 @@ export function simfac(p1: U): U {
   return simfac_term(p1);
 }
 
-//else
-/*
-void
-simfac(void)
-{
-  int h
-  save()
-  p1 = pop()
-  if (car(p1) == symbol(ADD)) {
-    h = tos
-    p1 = cdr(p1)
-    while (p1 != symbol(NIL)) {
-      push(car(p1))
-      simfac_term()
-      p1 = cdr(p1)
-    }
-    addk(tos - h)
-    p1 = pop()
-    if (find(p1, symbol(FACTORIAL))) {
-      push(p1)
-      if (car(p1) == symbol(ADD)) {
-        Condense()
-        simfac_term()
-      }
-    }
-  } else {
-    push(p1)
-    simfac_term()
-  }
-  restore()
-}
-
-*endif
-*/
 function simfac_term(p1: U): U {
   // if not a product of factors then done
   if (!ismultiply(p1)) {

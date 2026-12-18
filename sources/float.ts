@@ -92,9 +92,6 @@ export function evalExactly(f: (p1: U) => U, p1: U): U {
 
 export function zzfloat(p1: U): U {
   evalFloats(() => {
-    //p1 = pop()
-    //push(cadr(p1))
-    //push(p1)
     p1 = Eval(p1);
     p1 = yyfloat(p1);
     p1 = Eval(p1); // normalize
@@ -106,7 +103,6 @@ export function zzfloat(p1: U): U {
 // in many of the tests there should be indeed
 // a float, this line comes handy to highlight
 // when that doesn't happen for those tests.
-//checkFloatHasWorkedOutCompletely(stack[tos-1])
 
 export function yyfloat(p1: U): U {
   return evalFloats(yyfloat_, p1);

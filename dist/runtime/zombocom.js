@@ -51,9 +51,8 @@ function parse(argu) {
     return data;
 }
 exports.parse = parse;
-// exec handles the running ia JS of all the algebrite
-// functions. The function name is passed in "name" and
-// the corresponding function is pushed at the top of the stack
+// exec runs an algebrite function from JS: the function name is passed in
+// "name", the JS arguments are converted and the call is evaluated
 function exec(name, ...argus) {
     let result;
     const fn = symbol_1.get_binding(symbol_1.usr_symbol(name));

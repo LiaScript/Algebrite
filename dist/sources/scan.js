@@ -81,19 +81,13 @@ let scanningParameters = null;
 let functionInvokationsScanningStack = null;
 let skipRootVariableToBeSolved = false;
 let assignmentFound = null;
-// Returns number of chars scanned and expr on stack.
-// Returns zero when nothing left to scan.
+// Returns the number of chars scanned and the expression, zero chars when
+// nothing is left to scan.
 let scanned = '';
 function scan(s) {
     if (defs_1.DEBUG) {
         console.log(`#### scanning ${s}`);
     }
-    //if s=="y=x"
-    //  breakpoint
-    //if s=="y"
-    //  breakpoint
-    //if s=="i=sqrt(-1)"
-    //  breakpoint
     lastFoundSymbol = null;
     symbolsRightOfAssignment = [];
     symbolsLeftOfAssignment = [];
@@ -356,7 +350,6 @@ function scan_power(lhs) {
     return lhs;
 }
 function scan_index(lhs) {
-    //console.log "[ as index"
     get_next_token();
     const items = [symbol_1.symbol(defs_1.INDEX), lhs, scan_expression()];
     while (token === ',') {
@@ -370,7 +363,6 @@ function scan_index(lhs) {
     return list_1.makeList(...items);
 }
 function scan_factor() {
-    //console.log "scan_factor token: " + token
     let firstFactorIsNumber = false;
     let result;
     if (token === '(') {
@@ -390,8 +382,6 @@ function scan_factor() {
         result = at_1.primeCall(name, order, scan_subexpr());
     }
     else if (token === '[') {
-        //console.log "[ as tensor"
-        //breakpoint
         result = scan_tensor();
     }
     else if (token === T_INTEGER) {
@@ -426,7 +416,6 @@ function scan_factor() {
             result = scan_index(result);
         }
         else if (token === '(') {
-            //console.log "( as function call without function name "
             result = scan_function_call_without_function_name(result);
         }
     }
@@ -504,7 +493,6 @@ function scan_symbol() {
     else {
         result = (symbol_1.usr_symbol(token_buf));
     }
-    //console.log "found symbol: " + token_buf
     if (scanningParameters.length === 0) {
         if (defs_1.DEBUG) {
             console.log(`out of scanning parameters, processing ${token_buf}`);
@@ -709,13 +697,11 @@ function scan_tensor() {
         scan_error('[ expected');
     }
     get_next_token();
-    //console.log "scanning the next statement"
     const elements = [scan_stmt()];
     while (token === ',') {
         token = get_next_token();
         elements.push(scan_stmt());
     }
-    //console.log "building tensor with elements number: " + n
     const result = build_tensor(elements);
     if (token !== ']') {
         scan_error('] expected');
@@ -742,13 +728,9 @@ function scan_error(errmsg) {
     defs_1.defs.errorMessage += '\n';
     run_1.stop(errmsg);
 }
-// There are n expressions on the stack, possibly tensors.
-//
-// This function assembles the stack expressions into a single tensor.
-//
-// For example, at the top level of the expression ((a,b),(c,d)), the vectors
-// (a,b) and (c,d) would be on the stack.
-// takes an integer
+// Assembles the expressions in elements, possibly tensors, into a single
+// tensor. For example, at the top level of the expression ((a,b),(c,d)),
+// elements are the vectors (a,b) and (c,d).
 function build_tensor(elements) {
     const p2 = alloc_1.alloc_tensor(elements.length);
     p2.tensor.ndim = 1;
@@ -774,8 +756,6 @@ function get_next_token() {
     }
     return token;
 }
-//if token == ')'
-//  breakpoint
 function get_token() {
     // skip spaces
     while (otherCFunctions_1.isspace(scanned[scan_str])) {
@@ -853,7 +833,6 @@ function get_token() {
     if (scanned[scan_str] === '"') {
         scan_str++;
         while (scanned[scan_str] !== '"') {
-            //if (scan_str == scanned.length || scanned[scan_str] == '\n' || scanned[scan_str] == '\r')
             if (scan_str === scanned.length - 1) {
                 scan_str++;
                 scan_error('runaway string');

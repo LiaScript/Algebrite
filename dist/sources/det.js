@@ -44,7 +44,7 @@ function det(p1) {
     }
 }
 exports.det = det;
-// determinant of n * n matrix elements on the stack
+// determinant of the n * n matrix given by its elements row by row
 function determinant(elements, n) {
     // the empty (0x0) determinant is 1, e.g. the cofactor of a 1x1 matrix;
     // the permutation loop below would never terminate for n = 0
@@ -65,9 +65,6 @@ function determinant(elements, n) {
     let q = 0;
     const a = [];
     //int *a, *c, *d
-    //a = (int *) malloc(3 * n * sizeof (int))
-    //if (a == NULL)
-    //  out_of_memory()
     for (let i = 0; i < n; i++) {
         a[i] = i;
         a[i + n] = 0;
@@ -118,12 +115,6 @@ function determinant(elements, n) {
 }
 exports.determinant = determinant;
 //-----------------------------------------------------------------------------
-//
-//  Input:    Matrix on stack
-//
-//  Output:    Determinant on stack
-//
-//  Note:
 //
 //  Uses Gaussian elimination which is faster for numerical matrices.
 //

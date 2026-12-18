@@ -58,11 +58,7 @@ export function evaluate_integer(p: U): number {
   return nativeInt(Eval(p));
 }
 
-// Evaluate an expression, for example...
-//
-//  push(p1)
-//  Eval()
-//  p2 = pop()
+// Evaluate an expression
 export function Eval(p1: U): U {
   let willEvaluateAsFloats: boolean;
   check_esc_flag();

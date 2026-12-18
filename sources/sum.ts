@@ -63,12 +63,6 @@ import { gosper } from './sum_gosper';
 
 // 'sum' function
 
-//define A p3
-//define B p4
-//define I p5
-//define X p6
-
-// leaves the sum at the top of the stack
 export function Eval_sum(p1: U) {
   // exact even inside float(): a float inf bound would never end the loop
   return evalExactly(evalSum, p1);

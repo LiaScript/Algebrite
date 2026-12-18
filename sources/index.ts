@@ -4,10 +4,7 @@ import { stop } from '../runtime/run';
 import { nativeInt } from './bignum';
 import { check_tensor_dimensions } from './tensor';
 
-// n is the total number of things on the stack. The first thing on the stack
-// is the object to be indexed, followed by the indices themselves.
-
-// called by Eval_index
+// p1[indices], called by Eval_index
 export function index_function(p1: Tensor, indices:U[]):U {
   const { ndim } = p1.tensor;
 

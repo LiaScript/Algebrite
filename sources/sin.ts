@@ -40,7 +40,6 @@ export function sine(p1: U): U {
   }
   return sine_of_angle(p1);
 }
-//console.log "sine end ---- "
 
 // Use angle sum formula for special angles.
 

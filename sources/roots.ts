@@ -51,13 +51,6 @@ const log = {
 
 const flatten = (arr: any[]) => [].concat(...arr);
 
-//define POLY p1
-//define X p2
-//define A p3
-//define B p4
-//define C p5
-//define Y p6
-
 // Normalizes a call expression of the form `f(expr, x)` or `f(lhs == rhs, x)`
 // into a [POLY1, X1] pair where POLY1 is `lhs - rhs` (or the bare expr) and
 // X1 is the given variable, or a guessed one if omitted. Shared by roots()
@@ -666,7 +659,6 @@ function _solveDegree4ZeroB(A: U, B: U, C: U, D: U, E: U): U[] {
   log.debug(`resolventCubicSolutions: ${resolventCubicSolutions}`);
 
         let R_m = null;
-        //R_m = resolventCubicSolutions.tensor.elem[1]
   for (const sol of resolventCubicSolutions) {
     log.debug(`examining solution: ${sol}`);
 

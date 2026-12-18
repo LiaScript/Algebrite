@@ -90,12 +90,9 @@ function contract(p1, p2, p3) {
             for (let k = 0; k < ndim; k++) {
                 h = h * an[k] + ai[k];
             }
-            //console.log "a[h]: " + a[h]
             temp = add_1.add(temp, a[h]);
         }
-        //console.log "tos: " + stack[tos-1]
         b[i] = temp;
-        //console.log "b[i]: " + b[i]
         for (let j = ndim - 1; j >= 0; j--) {
             if (j === l || j === m) {
                 continue;

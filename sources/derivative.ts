@@ -70,10 +70,6 @@ import { mapQuantity } from './quantity';
 
 // derivative
 
-//define F p3
-//define X p4
-//define N p5
-
 export function Eval_derivative(p1: U): U {
   checkArgCount(p1, 1, Infinity);
   // evaluate 1st arg to get function F

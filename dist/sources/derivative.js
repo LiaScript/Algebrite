@@ -32,9 +32,6 @@ const subst_1 = require("./subst");
 const tensor_1 = require("./tensor");
 const quantity_1 = require("./quantity");
 // derivative
-//define F p3
-//define X p4
-//define N p5
 function Eval_derivative(p1) {
     misc_1.checkArgCount(p1, 1, Infinity);
     // evaluate 1st arg to get function F

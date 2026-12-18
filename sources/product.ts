@@ -25,12 +25,6 @@ import { checkArgCount } from './misc';
 
 // 'product' function
 
-//define A p3
-//define B p4
-//define I p5
-//define X p6
-
-// leaves the product at the top of the stack
 export function Eval_product(p1: U) {
   return evalExactly(evalProduct, p1);
 }

@@ -18,13 +18,11 @@ function Condense(p1) {
 }
 exports.Condense = Condense;
 function yycondense(p1) {
-    //expanding = 0
     if (!defs_1.isadd(p1)) {
         return p1;
     }
     // get gcd of all terms
     const termsGCD = p1.tail().reduce(gcd_1.gcd);
-    //console.log "condense: this is the gcd of all the terms: " + stack[tos - 1]
     // divide each term by gcd
     const p2 = multiply_1.inverse(termsGCD);
     const temp2 = p1

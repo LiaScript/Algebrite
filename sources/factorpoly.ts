@@ -48,15 +48,6 @@ import { rect } from './rect';
 
 // Factor a polynomial
 
-//define POLY p1
-//define X p2
-//define Z p3
-//define A p4
-//define B p5
-//define Q p6
-//define RESULT p7
-//define FACTOR p8
-
 export function factorpoly(POLY: U, X: U): U {
   if (!Find(POLY, X)) {
     return POLY;
@@ -163,7 +154,6 @@ function yyfactorpoly(p1: U, p2: U): U {
       p4 = Constants.one;
       p5 = Constants.zero;
     } else {
-      //console.log("trying to find a " + whichRootsAreWeFinding + " root")
       if (whichRootsAreWeFinding === 'real') {
         [foundRealRoot, p4, p5] = get_factor_from_real_root(
           polycoeff,
@@ -196,30 +186,14 @@ function yyfactorpoly(p1: U, p2: U): U {
           console.log(`success\nFACTOR=${p8}`);
         }
 
-        // factor out negative sign (not req'd because p4 > 1)
-        //if 0
-        /*
-        if (isnegativeterm(p4))
-          push(p8)
-          negate()
-          p8 = pop()
-          push(p7)
-          negate_noexpand()
-          p7 = pop()
-        */
-        //endif
-
         // p7 is the part of the polynomial that was factored so far,
         // add the newly found factor to it. Note that we are not actually
         // multiplying the polynomials fully, we are just leaving them
         // expressed as (P1)*(P2), we are not expanding the product.
         p7 = multiply_noexpand(p7, p8);
 
-        // ok now on stack we have the coefficients of the
-        // remaining part of the polynomial still to factor.
-        // Divide it by the newly-found factor so that
-        // the stack then contains the coefficients of the
-        // polynomial part still left to factor.
+        // polycoeff holds the coefficients of the part still to factor:
+        // divide it by the newly found factor.
         yydivpoly(p4, p5, polycoeff, factpoly_expo);
 
         while (factpoly_expo && isZeroAtomOrTensor(polycoeff[factpoly_expo])) {
@@ -233,33 +207,15 @@ function yyfactorpoly(p1: U, p2: U): U {
         }
         remainingPoly = temp;
       }
-      //console.log("real branch remainingPoly: " + remainingPoly)
     } else if (whichRootsAreWeFinding === 'complex') {
       if (foundComplexRoot === false) {
         break;
       } else {
         p8 = quadratic;
 
-        //if (factpoly_expo > 0 && isnegativeterm(polycoeff[factpoly_expo]))
-        //  negate()
-        //  negate_noexpand()
-
         if (DEBUG) {
           console.log(`success\nFACTOR=${p8}`);
         }
-
-        // factor out negative sign (not req'd because p4 > 1)
-        //if 0
-        /*
-        if (isnegativeterm(p4))
-          push(p8)
-          negate()
-          p8 = pop()
-          push(p7)
-          negate_noexpand()
-          p7 = pop()
-        */
-        //endif
 
         // p7 is the part of the polynomial that was factored so far,
         // add the newly found factor to it. Note that we are not actually
@@ -268,14 +224,9 @@ function yyfactorpoly(p1: U, p2: U): U {
 
         const previousFactorisation = p7;
 
-        //console.log("previousFactorisation: " + previousFactorisation)
-
         p7 = multiply_noexpand(p7, p8);
 
-        //console.log("new prospective factorisation: " + p7)
-
         // build the polynomial of the unfactored part
-        //console.log("build the polynomial of the unfactored part factpoly_expo: " + factpoly_expo)
 
         if (remainingPoly == null) {
           let temp: U = Constants.zero;
@@ -285,13 +236,7 @@ function yyfactorpoly(p1: U, p2: U): U {
           }
           remainingPoly = temp;
         }
-        //console.log("original polynomial (dividend): " + remainingPoly)
 
-        //push(dividend)
-        //degree()
-        //startingDegree = pop()
-
-        //console.log("dividing " + stack[tos-1].toString() + " by " + p8)
         const X = p2;
         const divisor = p8;
         const dividend = remainingPoly;
@@ -300,9 +245,6 @@ function yyfactorpoly(p1: U, p2: U): U {
         const checkingTheDivision = multiply(remainingPoly, p8);
 
         if (!equal(checkingTheDivision, dividend)) {
-          //push(dividend)
-          //gcd_sum()
-          //console.log("gcd top of stack: " + stack[tos-1].toString())
 
           if (DEBUG) {
             console.log(
@@ -314,12 +256,6 @@ function yyfactorpoly(p1: U, p2: U): U {
           }
           return multiply_noexpand(previousFactorisation, noexpand(yycondense, dividend));
         }
-
-        //console.log("result: (still to be factored) " + remainingPoly)
-
-        //push(remainingPoly)
-        //degree()
-        //remainingDegree = pop()
 
         /*
         if compare_numbers(startingDegree, remainingDegree)
@@ -339,7 +275,6 @@ function yyfactorpoly(p1: U, p2: U): U {
       }
     }
   }
-  //console.log("factpoly_expo: " + factpoly_expo)
 
   // build the remaining unfactored part of the polynomial
 
@@ -409,7 +344,6 @@ function rationalize_coefficients(coefficients: U[]): U {
   }
   return p7;
 }
-//console.log print_list(p7)
 
 function get_factor_from_real_root(
   polycoeff: U[],
@@ -447,7 +381,6 @@ function get_factor_from_real_root(
   // try roots
   for (let rootsTries_i = 0; rootsTries_i < an.length; rootsTries_i++) {
     for (let rootsTries_j = 0; rootsTries_j < a0.length; rootsTries_j++) {
-      //if DEBUG then console.log "nan: " + nan + " na0: " + na0 + " i: " + rootsTries_i + " j: " + rootsTries_j
       p4 = an[rootsTries_i];
       p5 = a0[rootsTries_j];
 
@@ -563,13 +496,11 @@ function get_factor_from_complex_root(
           multiply(integer(rootsTries_j), Constants.imaginaryunit)
         )
       );
-      //console.log("complex root finding: trying simple complex combination: " + p4)
 
       const p3 = p4;
 
       const p6 = Evalpoly(p3, polycoeff, factpoly_expo);
 
-      //console.log("complex root finding result: " + p6)
       if (isZeroAtomOrTensor(p6)) {
         if (DEBUG) {
           console.log(`found complex root: ${p6}`);
@@ -658,15 +589,13 @@ function dividesExactly(cs: U[], n: number, d: number[]): boolean {
 //
 //  Divide a polynomial by Ax+B
 //
-//  Input:  on stack:  polycoeff  Dividend coefficients
+//  Input:    polycoeff      dividend coefficients
 //
-//      factpoly_expo    Degree of dividend
+//      factpoly_expo    degree of dividend
 //
-//      A (p4)    As above
+//      p4, p5    A and B
 //
-//      B (p5)    As above
-//
-//  Output:   on stack: polycoeff  Contains quotient coefficients
+//  Output:    polycoeff      quotient coefficients, in place
 //
 //-----------------------------------------------------------------------------
 function yydivpoly(p4: U, p5: U, polycoeff: U[], factpoly_expo: number) {
@@ -682,7 +611,6 @@ function yydivpoly(p4: U, p5: U, polycoeff: U[], factpoly_expo: number) {
     console.log('yydivpoly Q:');
   }
 }
-//console.log print_list(p6)
 
 function Evalpoly(p3: U, polycoeff: U[], factpoly_expo: number): U {
   let temp: U = Constants.zero;

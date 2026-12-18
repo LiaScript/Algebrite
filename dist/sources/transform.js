@@ -16,7 +16,7 @@ Transform an expression using a pattern. The
 pattern can come from the integrals table or
 the user-defined patterns.
 
-The expression and free variable are on the stack.
+F is the expression and X the free variable.
 
 The argument s is a null terminated list of transform rules.
 
@@ -34,17 +34,11 @@ Internally, the following symbols are used:
 
   C  list of conditional expressions
 
-Puts the final expression on top of stack
-(whether it's transformed or not) and returns
-true is successful, false if not.
+Returns the final expression (whether it's transformed or
+not) and true if successful, false if not.
 
 */
 // p1 and p2 are tmps
-//define F p3
-//define X p4
-//define A p5
-//define B p6
-//define C p7
 function transform(F, X, s, generalTransform) {
     if (defs_1.DEBUG) {
         console.log(`         !!!!!!!!!   transform on: ${F}`);

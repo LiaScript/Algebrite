@@ -578,7 +578,6 @@ export function isNumericAtomOrTensor(p: U): p is NumbericTensor {
   }
 
   if (!istensor(p)) {
-    //console.log "p not an atom nor a tensor: " + p
     return false;
   }
 
@@ -587,7 +586,6 @@ export function isNumericAtomOrTensor(p: U): p is NumbericTensor {
 
   for (let i = 0; i < n; i++) {
     if (!isNumericAtomOrTensor(a[i])) {
-      //console.log "non-numeric element: " + a[i]
       return false;
     }
   }

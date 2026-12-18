@@ -9,7 +9,7 @@ const defs_1 = require("../runtime/defs");
 //       2
 //     3x  + 2x + 1
 //
-// Output on stack
+// Output
 //
 //     [  3  ]
 //     [ x^2 ]

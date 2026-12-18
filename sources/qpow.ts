@@ -134,9 +134,7 @@ function qpowf(BASE: Num, EXPO: Num): U {
 //
 //  Normalize the angle of unit imaginary, i.e. (-1) ^ N
 //
-//  Input:    N on stack (must be rational, not float)
-//
-//  Output:    Result on stack
+//  Input:    N (must be rational, not float)
 //
 //  Note:
 //

@@ -149,14 +149,11 @@ let cmp_terms_count = 0;
 // Compare terms for order.
 function cmp_terms(p1: U, p2: U): Sign {
   cmp_terms_count++;
-  //if cmp_terms_count == 52
-  //  breakpoint
 
   // numbers can be combined
 
   if (isNumericAtom(p1) && isNumericAtom(p2)) {
     flag = 1;
-    //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 0"
     return 0;
   }
 
@@ -164,25 +161,20 @@ function cmp_terms(p1: U, p2: U): Sign {
 
   if (istensor(p1) && istensor(p2)) {
     if (p1.tensor.ndim < p2.tensor.ndim) {
-      //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns -1"
       return -1;
     }
     if (p1.tensor.ndim > p2.tensor.ndim) {
-      //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 1"
       return 1;
     }
     for (let i = 0; i < p1.tensor.ndim; i++) {
       if (p1.tensor.dim[i] < p2.tensor.dim[i]) {
-        //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns -1"
         return -1;
       }
       if (p1.tensor.dim[i] > p2.tensor.dim[i]) {
-        //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 1"
         return 1;
       }
     }
     flag = 1;
-    //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 0"
     return 0;
   }
 
@@ -212,7 +204,6 @@ function cmp_terms(p1: U, p2: U): Sign {
     flag = 1;
   }
 
-  //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns " + t
   return t;
 }
 

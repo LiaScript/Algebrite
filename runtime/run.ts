@@ -50,9 +50,6 @@ import {
 
 // s is a string here
 export function stop(s: string): never {
-  //if (draw_flag == 2)
-  //  longjmp(draw_stop_return, 1)
-  //else
   // A fallback method that catches every error and then gives up with a
   // message of its own (solve: no solution) would hide the timeout.
   if (defs.timedOut) {
@@ -60,14 +57,11 @@ export function stop(s: string): never {
   }
   defs.errorMessage += 'Stop: ';
   defs.errorMessage += s;
-  //breakpoint
   const message = defs.errorMessage;
 
   defs.errorMessage = '';
   throw new Error(message);
 }
-
-//longjmp(stop_return, 1)
 
 // Figuring out dependencies is key to automatically
 // generating a method signature when generating JS code
@@ -159,7 +153,6 @@ export function findDependenciesInScript(
         console.log(error);
       }
       defs.errorMessage = error + '';
-      //breakpoint
       reset_after_error();
       break;
     }
@@ -257,7 +250,6 @@ export function findDependenciesInScript(
         console.log(error);
       }
       defs.errorMessage = error.toString();
-      // breakpoint
       init();
     }
 
@@ -366,7 +358,6 @@ export function findDependenciesInScript(
             console.log(error);
           }
           defs.errorMessage = error + '';
-          //breakpoint
           init();
         }
 
@@ -375,7 +366,6 @@ export function findDependenciesInScript(
           indexOfEachReplacement < replacementsFrom.length;
           indexOfEachReplacement++
         ) {
-          //console.log "replacing back " + replacementsTo[indexOfEachReplacement] + " into: " + replacementsFrom[indexOfEachReplacement]
           v = subst(
             v,
             replacementsTo[indexOfEachReplacement],
@@ -605,7 +595,6 @@ function recursiveDependencies(
         }
         cyclesDescription += ' ... then ' + i + ' again';
         cyclesDescriptions.push(cyclesDescription);
-        //if DEBUG then console.log "    --> cycle through " + i
         // we want to flesh-out i but it's already been
         // fleshed-out, just add it to the variables
         // with cycles and move on
@@ -626,7 +615,6 @@ function recursiveDependencies(
         chainBeingChecked.pop();
       }
     }
-    //variablesAlreadyFleshedOut.pop()
 
     arrayWhereDependenciesWillBeAdded;
   }
@@ -653,7 +641,6 @@ function turnErrorMessageToLatex(theErrorMessage: string): string {
     '}\\enspace ' + latexErrorSign + ' \\enspace  \\text{'
   );
   theErrorMessage = '$$\\text{' + theErrorMessage.replace(/\n/g, '') + '}$$';
-  //console.log "theErrorMessage: " + theErrorMessage
   return theErrorMessage;
 }
 
@@ -695,18 +682,7 @@ export function run(
   let stringToBeReturned: string | string[];
   const timeStart = new Date().getTime();
 
-  //stringToBeRun = stringToBeRun + "\n"
   stringToBeRun = normaliseDots(stringToBeRun);
-
-  //console.log "run running: " + stringToBeRun
-
-  // if (stringToBeRun === "selftest") {
-  //   selftest();
-  //   return;
-  // }
-
-  //if (setjmp(stop_return))
-  //  return
 
   if (!defs.inited) {
     defs.inited = true;
@@ -733,10 +709,8 @@ export function run(
       if (PRINTOUTRESULT) {
         console.log(error);
       }
-      //breakpoint
       allReturnedPlainStrings += error.message;
       if (generateLatex) {
-        //breakpoint
         const theErrorMessage = turnErrorMessageToLatex(error.message);
         allReturnedLatexStrings += theErrorMessage;
       }
@@ -755,8 +729,6 @@ export function run(
     try {
       defs.stringsEmittedByUserPrintouts = '';
       p2 = top_level_eval(p1);
-      //console.log "emitted string after top_level_eval(): >" + stringsEmittedByUserPrintouts + "<"
-      //console.log "allReturnedPlainStrings string after top_level_eval(): >" + allReturnedPlainStrings + "<"
 
       check_stack();
 
@@ -772,18 +744,14 @@ export function run(
       // if the return value is nil there isn't much point
       // in adding "nil" to the printout
       if (p2 === symbol(NIL)) {
-        //collectedPlainResult = stringsEmittedByUserPrintouts
         collectedPlainResult = defs.stringsEmittedByUserPrintouts;
         if (generateLatex) {
           collectedLatexResult =
             '$$' + defs.stringsEmittedByUserPrintouts + '$$';
         }
       } else {
-        //console.log "emitted string before collectPlainStringFromReturnValue: >" + stringsEmittedByUserPrintouts + "<"
-        //console.log "allReturnedPlainStrings string before collectPlainStringFromReturnValue: >" + allReturnedPlainStrings + "<"
         collectedPlainResult = print_expr(p2);
         collectedPlainResult += '\n';
-        //console.log "collectedPlainResult: >" + collectedPlainResult + "<"
         if (generateLatex) {
           collectedLatexResult =
             '$$' + collectLatexStringFromReturnValue(p2) + '$$';
@@ -1003,7 +971,6 @@ function clearAlgebraEnvironment() {
   let p1: U, p6: U;
   let do_clearallResult;
   do_clearallResult = do_clearall();
-  //console.log "CLEARING clearAlgebraEnvironment ============================================================="
   return do_clearallResult;
 }
 
@@ -1020,15 +987,12 @@ export function computeDependenciesFromAlgebra(codeFromAlgebraBlock) {
   const keepState = true;
   defs.called_from_Algebra_block = true;
 
-  //console.log "codeFromAlgebraBlock: " + codeFromAlgebraBlock
-
   codeFromAlgebraBlock = normaliseDots(codeFromAlgebraBlock);
 
   if (!keepState) {
     defs.userSimplificationsInListForm = [];
     let userSimplificationsInProgramForm = '';
     for (const i of Array.from(defs.userSimplificationsInListForm) as U[]) {
-      //console.log "silentpattern(" + car(i) + ","+cdr(i)+")"
       userSimplificationsInProgramForm +=
         'silentpattern(' +
         car(i) +
@@ -1093,8 +1057,6 @@ export function computeResultsAndJavaScriptFromAlgebra(codeFromAlgebraBlock) {
   // clear all the symbols and then re-define
   // the "starting" symbols.
 
-  //console.log "codeFromAlgebraBlock: " + codeFromAlgebraBlock
-
   codeFromAlgebraBlock = normaliseDots(codeFromAlgebraBlock);
 
   const stringToBeRun = codeFromAlgebraBlock;
@@ -1113,7 +1075,6 @@ export function computeResultsAndJavaScriptFromAlgebra(codeFromAlgebraBlock) {
     defs.userSimplificationsInListForm = [];
     let userSimplificationsInProgramForm = '';
     for (i of Array.from(defs.userSimplificationsInListForm)) {
-      //console.log "silentpattern(" + car(i) + ","+cdr(i)+")"
       userSimplificationsInProgramForm +=
         'silentpattern(' +
         car(i) +
@@ -1134,7 +1095,6 @@ export function computeResultsAndJavaScriptFromAlgebra(codeFromAlgebraBlock) {
     }
   }
 
-  //breakpoint
   [
     testableStringIsIgnoredHere,
     result,
@@ -1169,10 +1129,6 @@ export function computeResultsAndJavaScriptFromAlgebra(codeFromAlgebraBlock) {
 
   code = code.replace(/Math\./g, '');
   code = code.replace(/\n/g, '\n\n');
-
-  //console.log "code: " + code
-  //console.log "result: " + result
-  //console.log "latexResult: " + latexResult
 
   if (TIMING_DEBUGS) {
     console.log(

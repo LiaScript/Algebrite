@@ -104,7 +104,7 @@ function factor_term(arr: U[], arg1: U, arg2: U): void {
 
 export function factor(p1: U, p2: U): U {
   if (isinteger(p1)) {
-    return factor_number(p1); // see pollard.cpp
+    return factor_number(p1); // see pollard.ts
   }
 
   return factorpoly(p1, p2);

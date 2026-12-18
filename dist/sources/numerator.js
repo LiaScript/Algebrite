@@ -16,10 +16,7 @@ function numerator(p1) {
         //console.trace "rationalising "
         p1 = rationalize_1.rationalize(p1);
     }
-    //console.log "rationalised: " + p1
     if (defs_1.ismultiply(p1) && !is_1.isplusone(defs_1.car(defs_1.cdr(p1)))) {
-        //console.log "p1 inside multiply: " + p1
-        //console.log "first term: " + car(p1)
         return multiply_1.multiply_all(p1.tail().map(numerator));
     }
     if (defs_1.isrational(p1)) {

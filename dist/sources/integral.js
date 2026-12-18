@@ -608,10 +608,7 @@ function integral_of_product(F, X) {
 function integral_of_form(F, X) {
     const hc = italu_hashcode(F, X).toFixed(6);
     const tab = hashed_itab[hc];
-    // console.log('hashcode('+p1+', '+p2+') = ' + hc + ' '+!!tab);
     if (!tab) {
-        // breakpoint
-        // italu_hashcode(p1, p2)
         return list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
     }
     const [p3, _] = transform_1.transform(F, X, tab, false);

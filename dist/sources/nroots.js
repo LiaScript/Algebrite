@@ -27,8 +27,6 @@ function NROOTS_ABS(z) {
 // random between -2 and 2
 const theRandom = 0.0;
 function NROOTS_RANDOM() {
-    //theRandom += 0.2
-    //return theRandom
     return 4.0 * Math.random() - 2.0;
 }
 class numericRootOfPolynomial {

@@ -29,10 +29,6 @@ import { sine } from './sin';
 
 /*
 Convert complex z to rectangular form
-
-  Input:    push  z
-
-  Output:    Result on stack
 */
 const DEBUG_RECT = false;
 

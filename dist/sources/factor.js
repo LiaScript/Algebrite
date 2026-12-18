@@ -85,7 +85,7 @@ function factor_term(arr, arg1, arg2) {
 }
 function factor(p1, p2) {
     if (is_1.isinteger(p1)) {
-        return pollard_1.factor_number(p1); // see pollard.cpp
+        return pollard_1.factor_number(p1); // see pollard.ts
     }
     return factorpoly_1.factorpoly(p1, p2);
 }

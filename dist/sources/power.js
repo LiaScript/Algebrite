@@ -28,13 +28,6 @@ const rect_1 = require("./rect");
 const sin_1 = require("./sin");
 const tensor_1 = require("./tensor");
 const quantity_2 = require("./quantity");
-/* Power function
-
-  Input:    push  Base
-      push  Exponent
-
-  Output:    Result on stack
-*/
 const DEBUG_POWER = false;
 function Eval_power(p1) {
     if (DEBUG_POWER) {
@@ -55,7 +48,6 @@ function yypower(base, exponent) {
     }
     const inputExp = exponent;
     const inputBase = base;
-    //breakpoint
     if (DEBUG_POWER) {
         console.log(`POWER: ${base} ^ ${exponent}`);
     }
@@ -404,7 +396,6 @@ function yypower(base, exponent) {
             // toxic, i.e. it propagates, so we do
             // need to evaluate PI to its actual double
             // value
-            //console.log("power pushing PI when base is: " + base + " and exponent is:" + exponent)
             const pi = defs_1.defs.evaluatingAsFloats ||
                 (is_1.iscomplexnumberdouble(base) && defs_1.isdouble(exponent))
                 ? bignum_1.double(Math.PI)
@@ -489,8 +480,6 @@ function powerOfComplexExponent(base, exponent) {
 //
 //      n  exponent
 //
-//  Output:    Result on stack
-//
 //  Note:
 //
 //  Uses the multinomial series (see Math World)
@@ -540,8 +529,6 @@ function power_sum(n, p1) {
 //      p1  n!
 //
 //      A  factor array
-//
-//  Output:    Result on stack
 //
 //  Note:
 //

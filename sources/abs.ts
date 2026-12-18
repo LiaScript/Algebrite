@@ -109,8 +109,6 @@ export function absValFloat(p1: U): U {
 // in many of the tests there should be indeed
 // a float, these two lines come handy to highlight
 // when that doesn't happen for those tests.
-//if !isdouble(stack[tos-1])
-//  stop("absValFloat should return a double and instead got: " + stack[tos-1])
 
 export function abs(p1: U): U {
   const numer = numerator(p1);
@@ -281,37 +279,6 @@ export function absval(p1: U): U {
     }
     return absOfAbs;
   }
-
-  /*
-  * Evaluation via zzfloat()
-  * ...while this is in theory a powerful mechanism, I've commented it
-  * out because I've refined this method enough to not need this.
-  * Evaling via zzfloat() is in principle more problematic because it could
-  * require further evaluations which could end up in further "abs" which
-  * would end up in infinite loops. Better not use it if not necessary.
-
-  * we look directly at the float evaluation of the argument
-  * to see if we end up with a number, which would mean that there
-  * is no imaginary component and we can just return the input
-  * (or its negation) as the result.
-  push p1
-  zzfloat()
-  floatEvaluation = pop()
-
-  if (isnegativenumber(floatEvaluation))
-    if DEBUG_ABS then console.log " abs: " + p1 + " just a negative"
-    push(p1)
-    negate()
-    restore()
-    return
-
-  if (ispositivenumber(floatEvaluation))
-    if DEBUG_ABS then console.log " abs: " + p1 + " just a positive"
-    push(p1)
-    if DEBUG_ABS then console.log " --> ABS of " + input + " : " + stack[tos-1]
-    restore()
-    return
-  */
 
   if (istensor(p1)) {
     return absval_tensor(p1);

@@ -62,13 +62,9 @@ function Eval_clear(p1) {
     p2 = defs_1.cdr(p1);
     while (defs_1.iscons(p2)) {
         const variableToBeCleared = defs_1.car(p2);
-        //console.log variableToBeCleared + ""
         if (variableToBeCleared.k !== defs_1.SYM) {
             run_1.stop('symbol error');
         }
-        //console.log "getting binding of " + p.toString()
-        //if p.toString() == "aaa"
-        //  breakpoint
         symbol_1.clear_symbol(variableToBeCleared);
         p2 = defs_1.cdr(p2);
     }

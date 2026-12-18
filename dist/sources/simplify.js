@@ -287,7 +287,6 @@ function f10(p1) {
             else {
                 arg1 = run_1.stop('f10: nothing to pop.');
             }
-            // const p2 = noexpand(transpose, arg1, Constants.one, integer(2));
             const p2 = defs_1.noexpand(() => {
                 return transpose_1.transpose(arg1, defs_1.Constants.one, bignum_1.integer(2));
             });
@@ -402,7 +401,6 @@ function simplify_rational_expressions(p1) {
 // look better in clock form i.e.  6*(-1)^(2/9)
 function simplify_rectToClock(p1) {
     let p2;
-    //breakpoint
     if (!find_1.Find(p1, symbol_1.symbol(defs_1.SIN)) && !find_1.Find(p1, symbol_1.symbol(defs_1.COS))) {
         return p1;
     }
@@ -469,8 +467,6 @@ function simplify_nested_radicals(p1) {
     // so what we do is we count the powers and we check
     // which version has the least number of them.
     const simplificationWithCondense = defs_1.noexpand(condense_1.yycondense, simplificationWithoutCondense);
-    //console.log("occurrences of powers in " + simplificationWithoutCondense + " :" + countOccurrencesOfSymbol(symbol(POWER),simplificationWithoutCondense))
-    //console.log("occurrences of powers in " + simplificationWithCondense + " :" + countOccurrencesOfSymbol(symbol(POWER),simplificationWithCondense))
     p1 =
         count_1.countOccurrencesOfSymbol(symbol_1.symbol(defs_1.POWER), simplificationWithoutCondense) <
             count_1.countOccurrencesOfSymbol(symbol_1.symbol(defs_1.POWER), simplificationWithCondense)
@@ -554,18 +550,14 @@ function hasRationalLookingRoot(poly) {
     }
 }
 function _nestedPowerSymbol(p1) {
-    //console.log("ok it's a power ")
     const base = defs_1.cadr(p1);
     const exponent = defs_1.caddr(p1);
-    //console.log("possible double radical base: " + base)
-    //console.log("possible double radical exponent: " + exponent)
     if (is_1.isminusone(exponent) ||
         !misc_1.equal(defs_1.car(base), symbol_1.symbol(defs_1.ADD)) ||
         !is_1.isfraction(exponent) ||
         (!is_1.equalq(exponent, 1, 3) && !is_1.equalq(exponent, 1, 2))) {
         return [p1, false];
     }
-    //console.log("ok there is a radix with a term inside")
     const firstTerm = defs_1.cadr(base);
     take_care_of_nested_radicals(firstTerm);
     const secondTerm = defs_1.caddr(base);
@@ -647,7 +639,6 @@ function _nestedPowerSymbol(p1) {
     }
     const possibleRationalSolutions = [];
     const realOfpossibleRationalSolutions = [];
-    //console.log("checking the one with maximum real part ")
     for (const i of Array.from(possibleSolutions)) {
         const result = bignum_1.nativeDouble(float_1.yyfloat(real_1.real(i)));
         possibleRationalSolutions.push(i);

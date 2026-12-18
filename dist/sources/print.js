@@ -244,7 +244,6 @@ function print_a_over_b(p) {
         }
         p1 = defs_1.cdr(p1);
     }
-    //breakpoint
     if (defs_1.defs.printMode === defs_1.PRINTMODE_LATEX) {
         accumulator += print_str('\\frac{');
     }
@@ -1006,7 +1005,6 @@ function print_PRODUCT_codegen(p) {
 }
 function print_power(base, exponent) {
     let accumulator = '';
-    //breakpoint
     if (defs_1.DEBUG) {
         console.log('power base: ' + base + ' ' + ' exponent: ' + exponent);
     }
@@ -1176,7 +1174,6 @@ function print_power(base, exponent) {
             accumulator += print_factor(base);
         }
         // print the power symbol
-        //breakpoint
         if (defs_1.defs.printMode === defs_1.PRINTMODE_HUMAN && !defs_1.defs.test_flag) {
             //print_str(" ^ ")
             accumulator += print_str(power_str);
@@ -1253,7 +1250,6 @@ function print_QUANTITY(p) {
     return mag + sep + unitName;
 }
 function print_factor(p, omitParens = false, pastFirstFactor = false) {
-    // breakpoint
     let accumulator = '';
     if (defs_1.isNumericAtom(p)) {
         // in an evaluated term, all the numeric parts
@@ -1335,21 +1331,6 @@ function print_factor(p, omitParens = false, pastFirstFactor = false) {
         accumulator += print_power(base, exponent);
         return accumulator;
     }
-    //  if (car(p) == _list) {
-    //    print_str("{")
-    //    p = cdr(p)
-    //    if (iscons(p)) {
-    //      print_expr(car(p))
-    //      p = cdr(p)
-    //    }
-    //    while (iscons(p)) {
-    //      print_str(",")
-    //      print_expr(car(p))
-    //      p = cdr(p)
-    //    }
-    //    print_str("}")
-    //    return
-    //  }
     if (defs_1.car(p) === symbol_1.symbol(defs_1.FUNCTION)) {
         const fbody = defs_1.cadr(p);
         if (!defs_1.defs.codeGen) {
@@ -1398,7 +1379,6 @@ function print_factor(p, omitParens = false, pastFirstFactor = false) {
         return accumulator;
     }
     else if (defs_1.car(p) === symbol_1.symbol(defs_1.SQRT) && defs_1.defs.printMode === defs_1.PRINTMODE_LATEX) {
-        //breakpoint
         accumulator += print_SQRT_latex(p);
         return accumulator;
     }
@@ -1651,10 +1631,6 @@ function print_factor(p, omitParens = false, pastFirstFactor = false) {
         return accumulator;
     }
     if (defs_1.iscons(p)) {
-        //if (car(p) == symbol(FORMAL) && cadr(p)->k == SYM) {
-        //  print_str(((struct symbol *) cadr(p))->name)
-        //  return
-        //}
         const latexName = defs_1.defs.printMode === defs_1.PRINTMODE_LATEX && !defs_1.defs.codeGen && defs_1.issymbol(defs_1.car(p))
             ? latexFunctionName(symbol_1.get_printname(defs_1.car(p)))
             : undefined;
@@ -1798,8 +1774,6 @@ function is_denominator(p) {
 // we want 2/3*a*b*c instead of 2*a*b*c/3
 function any_denominators(p) {
     p = defs_1.cdr(p);
-    //  if (isfraction(car(p)))
-    //    return 1
     while (defs_1.iscons(p)) {
         const q = defs_1.car(p);
         if (is_denominator(q)) {

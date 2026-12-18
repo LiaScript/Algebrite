@@ -81,13 +81,10 @@ exports.ydivisors = ydivisors;
 //
 //  Generate divisors
 //
-//  Input:    Base-exponent pairs on stack
+//  Input:    stack  base-exponent pairs from index h to just before k,
+//            followed by the accumulated divisor
 //
-//      h  first pair
-//
-//      k  just past last pair
-//
-//  Output:    Divisors on stack
+//  Output:    the divisors are pushed onto stack
 //
 //  For example, factor list 2 2 3 1 results in 6 divisors,
 //

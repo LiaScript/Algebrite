@@ -25,11 +25,8 @@ export function numerator(p1: U): U {
     //console.trace "rationalising "
     p1 = rationalize(p1);
   }
-  //console.log "rationalised: " + p1
 
   if (ismultiply(p1) && !isplusone(car(cdr(p1)))) {
-    //console.log "p1 inside multiply: " + p1
-    //console.log "first term: " + car(p1)
     return multiply_all(p1.tail().map(numerator));
   }
 

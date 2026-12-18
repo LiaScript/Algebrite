@@ -43,13 +43,11 @@ export function findPossibleClockForm(p: U, p1: U): boolean {
 
   if (ispower(p) && !isinteger(caddr(p1))) {
     if (Find(cadr(p), Constants.imaginaryunit)) {
-      //console.log "found i^fraction " + p
       return true;
     }
   }
 
   if (ispower(p) && equaln(cadr(p), -1) && !isinteger(caddr(p1))) {
-    //console.log "found -1^fraction in " + p
     return true;
   }
 

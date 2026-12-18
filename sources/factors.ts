@@ -7,7 +7,7 @@ import { isadd, ismultiply, U } from '../runtime/defs';
 //       2
 //     3x  + 2x + 1
 //
-// Output on stack
+// Output
 //
 //     [  3  ]
 //     [ x^2 ]

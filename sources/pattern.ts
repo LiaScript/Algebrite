@@ -22,9 +22,7 @@ import { print_list } from './print';
   adds conditions to when the rule is applied.
 */
 
-// same as Eval_pattern but only leaves
-// NIL on stack at return, hence gives no
-// printout
+// same as Eval_pattern but returns NIL, hence gives no printout
 export function Eval_silentpattern(p1: U) {
   Eval_pattern(p1);
   return symbol(NIL);
@@ -52,7 +50,6 @@ export function Eval_pattern(p1: U) {
     stop('recursive pattern');
   }
 
-  // console.log "Eval_pattern of " + cdr(p1)
   // this is likely to create garbage collection
   // problems in the C version as it's an
   // untracked reference
@@ -67,7 +64,6 @@ export function Eval_pattern(p1: U) {
   );
   // if pattern is not there yet, add it, otherwise replace it
   if (patternPosition === -1) {
-    //console.log "adding pattern because it doesn't exist: " + cdr(p1)
     defs.userSimplificationsInStringForm.push(stringKey);
     defs.userSimplificationsInListForm.push(cdr(p1));
   } else {

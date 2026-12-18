@@ -15,15 +15,7 @@ import { divide, multiply } from './multiply';
 import { subst } from './subst';
 import { checkArgCount } from './misc';
 
-/*
-Taylor expansion of a function
-
-  push(F)
-  push(X)
-  push(N)
-  push(A)
-  taylor()
-*/
+// taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
 export function Eval_taylor(p1: U) {
   checkArgCount(p1, 1, 4);
   // 1st arg

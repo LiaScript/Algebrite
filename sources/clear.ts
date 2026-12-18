@@ -63,15 +63,10 @@ export function Eval_clear(p1: U) {
 
   while (iscons(p2)) {
     const variableToBeCleared = car(p2);
-    //console.log variableToBeCleared + ""
 
     if (variableToBeCleared.k !== SYM) {
       stop('symbol error');
     }
-
-    //console.log "getting binding of " + p.toString()
-    //if p.toString() == "aaa"
-    //  breakpoint
 
     clear_symbol(variableToBeCleared);
 

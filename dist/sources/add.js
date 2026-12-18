@@ -117,36 +117,28 @@ let cmp_terms_count = 0;
 // Compare terms for order.
 function cmp_terms(p1, p2) {
     cmp_terms_count++;
-    //if cmp_terms_count == 52
-    //  breakpoint
     // numbers can be combined
     if (defs_1.isNumericAtom(p1) && defs_1.isNumericAtom(p2)) {
         flag = 1;
-        //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 0"
         return 0;
     }
     // congruent tensors can be combined
     if (defs_1.istensor(p1) && defs_1.istensor(p2)) {
         if (p1.tensor.ndim < p2.tensor.ndim) {
-            //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns -1"
             return -1;
         }
         if (p1.tensor.ndim > p2.tensor.ndim) {
-            //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 1"
             return 1;
         }
         for (let i = 0; i < p1.tensor.ndim; i++) {
             if (p1.tensor.dim[i] < p2.tensor.dim[i]) {
-                //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns -1"
                 return -1;
             }
             if (p1.tensor.dim[i] > p2.tensor.dim[i]) {
-                //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 1"
                 return 1;
             }
         }
         flag = 1;
-        //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns 0"
         return 0;
     }
     if (defs_1.ismultiply(p1)) {
@@ -171,7 +163,6 @@ function cmp_terms(p1, p2) {
     if (t === 0) {
         flag = 1;
     }
-    //if DEBUG then console.log "cmp_terms #" + cmp_terms_count + " returns " + t
     return t;
 }
 /*

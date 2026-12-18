@@ -111,12 +111,9 @@ function contract(p1: U, p2: U, p3: U): U {
       for (let k = 0; k < ndim; k++) {
         h = h * an[k] + ai[k];
       }
-      //console.log "a[h]: " + a[h]
       temp = add(temp, a[h]);
     }
-    //console.log "tos: " + stack[tos-1]
     b[i] = temp;
-    //console.log "b[i]: " + b[i]
     for (let j = ndim - 1; j >= 0; j--) {
       if (j === l || j === m) {
         continue;

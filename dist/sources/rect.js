@@ -16,10 +16,6 @@ const multiply_1 = require("./multiply");
 const sin_1 = require("./sin");
 /*
 Convert complex z to rectangular form
-
-  Input:    push  z
-
-  Output:    Result on stack
 */
 const DEBUG_RECT = false;
 function Eval_rect(p1) {

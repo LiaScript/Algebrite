@@ -65,15 +65,6 @@ export function apart(F: U, X: U): U {
   return expand(F, X, true);
 }
 
-//define A p2
-//define B p3
-//define C p4
-//define F p5
-//define P p6
-//define Q p7
-//define T p8
-//define X p9
-
 function expand(F: U, X: U, factored = false): U {
   if (istensor(F)) {
     return expand_tensor(F, X, factored);

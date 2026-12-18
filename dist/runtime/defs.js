@@ -516,14 +516,12 @@ function isNumericAtomOrTensor(p) {
         return true;
     }
     if (!istensor(p)) {
-        //console.log "p not an atom nor a tensor: " + p
         return false;
     }
     const n = p.tensor.nelem;
     const a = p.tensor.elem;
     for (let i = 0; i < n; i++) {
         if (!isNumericAtomOrTensor(a[i])) {
-            //console.log "non-numeric element: " + a[i]
             return false;
         }
     }

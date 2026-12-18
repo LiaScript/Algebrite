@@ -125,7 +125,7 @@ function __legendre2(n: number, m: number, X: U): U {
   return Y1;
 }
 
-// moveTos tos * (-1)^m * (1-x^2)^(m/2)
+// p1 * (-1)^m * (1-x^2)^(m/2)
 function __legendre3(p1: U, m: number, X: U): U | undefined {
   if (m === 0) {
     return;

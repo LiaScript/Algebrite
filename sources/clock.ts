@@ -12,10 +12,6 @@ import { copy_tensor } from './tensor';
 /*
  Convert complex z to clock form
 
-  Input:    push  z
-
-  Output:    Result on stack
-
   clock(z) = abs(z) * (-1) ^ (arg(z) / pi)
 
   For example, clock(exp(i pi/3)) gives the result (-1)^(1/3)

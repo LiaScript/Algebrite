@@ -129,10 +129,6 @@ function will_be_displayed_as_fraction(p) {
     return false;
 }
 function emit_expr(p) {
-    //  if (level > 0) {
-    //    printexpr(p)
-    //    return
-    //  }
     expr_level++;
     if (defs_1.isadd(p)) {
         p = defs_1.cdr(p);
@@ -173,8 +169,6 @@ function emit_expr(p) {
 function emit_unsigned_expr(p) {
     if (defs_1.isadd(p)) {
         p = defs_1.cdr(p);
-        //    if (__is_negative(car(p)))
-        //      __emit_char('-')
         emit_term(defs_1.car(p));
         p = defs_1.cdr(p);
         while (defs_1.iscons(p)) {
@@ -193,8 +187,6 @@ function emit_unsigned_expr(p) {
         }
     }
     else {
-        //    if (__is_negative(p))
-        //      __emit_char('-')
         emit_term(p);
     }
 }
@@ -227,10 +219,6 @@ function isdenominator(p) {
 function count_denominators(p) {
     let count = 0;
     p = defs_1.cdr(p);
-    //  if (isfraction(car(p))) {
-    //    count++
-    //    p = cdr(p)
-    //  }
     while (defs_1.iscons(p)) {
         const q = defs_1.car(p);
         if (isdenominator(q)) {
@@ -440,9 +428,6 @@ function emit_factor(p) {
         return;
     }
     if (defs_1.iscons(p)) {
-        //if (car(p) == symbol(FORMAL) && cadr(p).k == SYM)
-        //  emit_symbol(cadr(p))
-        //else
         emit_function(p);
         return;
     }
@@ -551,9 +536,7 @@ function emit_power(p) {
         k1 = yindex;
         __emit_char('1');
         k2 = yindex;
-        //level++
         emit_denominator(p, 1);
-        //level--
         fixup_fraction(x, k1, k2);
         return;
     }
@@ -916,9 +899,6 @@ function emit_tensor(p) {
         return;
     }
     // horizontal coordinate of the matrix
-    //if 0
-    //emit_x += 2; # make space for left paren
-    //endif
     const x = emit_x;
     // emit each element
     for (let i = 0; i < n; i++) {

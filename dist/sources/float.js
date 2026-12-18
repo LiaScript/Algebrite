@@ -64,9 +64,6 @@ function evalExactly(f, p1) {
 exports.evalExactly = evalExactly;
 function zzfloat(p1) {
     defs_1.evalFloats(() => {
-        //p1 = pop()
-        //push(cadr(p1))
-        //push(p1)
         p1 = eval_1.Eval(p1);
         p1 = yyfloat(p1);
         p1 = eval_1.Eval(p1); // normalize
@@ -79,7 +76,6 @@ exports.zzfloat = zzfloat;
 // in many of the tests there should be indeed
 // a float, this line comes handy to highlight
 // when that doesn't happen for those tests.
-//checkFloatHasWorkedOutCompletely(stack[tos-1])
 function yyfloat(p1) {
     return defs_1.evalFloats(yyfloat_, p1);
 }

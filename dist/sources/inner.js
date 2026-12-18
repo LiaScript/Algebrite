@@ -116,9 +116,6 @@ function Eval_inner(p1) {
     // on that...
     let operands = [];
     get_innerprod_factors(p1, operands);
-    //console.log "printing operands --------"
-    //for i in [0...operands.length]
-    //  console.log "operand " + i + " : " + operands[i]
     let refinedOperands = [];
     // removing all identity matrices
     for (let i = 0; i < operands.length; i++) {
@@ -131,16 +128,12 @@ function Eval_inner(p1) {
     if (operands.length > 1) {
         let shift = 0;
         for (let i = 0; i < operands.length; i++) {
-            //console.log "comparing if " + operands[i+shift] + " and " + operands[i+shift+1] + " are inverses of each other"
             if (i + shift + 1 <= operands.length - 1) {
-                //console.log "isNumericAtomOrTensor " + operands[i+shift] + " : " + isNumericAtomOrTensor(operands[i+shift])
-                //console.log "isNumericAtomOrTensor " + operands[i+shift+1] + " : " + isNumericAtomOrTensor(operands[i+shift+1])
                 if (!(defs_1.isNumericAtomOrTensor(operands[i + shift]) ||
                     defs_1.isNumericAtomOrTensor(operands[i + shift + 1]))) {
                     const arg1 = inv_1.inv(eval_1.Eval(operands[i + shift]));
                     const arg2 = eval_1.Eval(operands[i + shift + 1]);
                     const difference = add_1.subtract(arg1, arg2);
-                    //console.log "result: " + difference
                     if (is_1.isZeroAtomOrTensor(difference)) {
                         shift += 1;
                     }
@@ -155,9 +148,7 @@ function Eval_inner(p1) {
             else {
                 break;
             }
-            //console.log "i: " + i + " shift: " + shift + " operands.length: " + operands.length
             if (i + shift === operands.length - 2) {
-                //console.log "adding last operand 2 "
                 refinedOperands.push(operands[operands.length - 1]);
             }
             if (i + shift >= operands.length - 1) {
@@ -166,10 +157,6 @@ function Eval_inner(p1) {
         }
         operands = refinedOperands;
     }
-    //console.log "refined operands --------"
-    //for i in [0...refinedOperands.length]
-    //  console.log "refined operand " + i + " : " + refinedOperands[i]
-    //console.log "stack[tos-1]: " + stack[tos-1]
     // now rebuild the arguments, just using the
     // refined operands
     if (operands.length == 0) {
@@ -346,7 +333,6 @@ function inner_f(p1, p2) {
 // Algebrite.run('c*(b+a)ᵀ·inv((a+b)ᵀ)·d').toString();
 // Algebrite.run('(c·(b+a)ᵀ)·(inv((a+b)ᵀ)·d)').toString();
 function get_innerprod_factors(tree, factors_accumulator) {
-    // console.log "extracting inner prod. factors from " + tree
     if (!defs_1.iscons(tree)) {
         add_factor_to_accumulator(tree, factors_accumulator);
         return;
@@ -356,7 +342,6 @@ function get_innerprod_factors(tree, factors_accumulator) {
         return;
     }
     if (defs_1.isinnerordot(tree)) {
-        // console.log "there is inner at top, recursing on the operands"
         get_innerprod_factors(defs_1.car(defs_1.cdr(tree)), factors_accumulator);
         get_innerprod_factors(defs_1.cdr(defs_1.cdr(tree)), factors_accumulator);
         return;
@@ -365,7 +350,6 @@ function get_innerprod_factors(tree, factors_accumulator) {
 }
 function add_factor_to_accumulator(tree, factors_accumulator) {
     if (tree !== symbol_1.symbol(defs_1.NIL)) {
-        // console.log ">> adding to factors_accumulator: " + tree
         factors_accumulator.push(tree);
     }
 }

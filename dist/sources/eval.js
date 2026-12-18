@@ -28,11 +28,7 @@ function evaluate_integer(p) {
     return bignum_1.nativeInt(Eval(p));
 }
 exports.evaluate_integer = evaluate_integer;
-// Evaluate an expression, for example...
-//
-//  push(p1)
-//  Eval()
-//  p2 = pop()
+// Evaluate an expression
 function Eval(p1) {
     let willEvaluateAsFloats;
     run_1.check_esc_flag();

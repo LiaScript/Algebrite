@@ -14,11 +14,6 @@ const factorial_1 = require("./factorial");
 const power_1 = require("./power");
 const misc_1 = require("./misc");
 // 'product' function
-//define A p3
-//define B p4
-//define I p5
-//define X p6
-// leaves the product at the top of the stack
 function Eval_product(p1) {
     return float_1.evalExactly(evalProduct, p1);
 }

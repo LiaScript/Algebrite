@@ -28,8 +28,6 @@ function NROOTS_ABS(z: numericRootOfPolynomial): number {
 const theRandom = 0.0;
 
 function NROOTS_RANDOM(): number {
-  //theRandom += 0.2
-  //return theRandom
   return 4.0 * Math.random() - 2.0;
 }
 

@@ -17,15 +17,7 @@ const list_1 = require("./list");
 const multiply_1 = require("./multiply");
 const subst_1 = require("./subst");
 const misc_1 = require("./misc");
-/*
-Taylor expansion of a function
-
-  push(F)
-  push(X)
-  push(N)
-  push(A)
-  taylor()
-*/
+// taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
 function Eval_taylor(p1) {
     misc_1.checkArgCount(p1, 1, 4);
     // 1st arg

@@ -90,7 +90,7 @@ export function Eval_groebner(p1: U) {
 // content removed after each step): with rationals and monic polynomials
 // they swelled in lex until one step took minutes. Katsura-5 in lex: over
 // 60 s before.
-// ponytail: no sugar strategy, no F4; add them if larger systems matter.
+// ponytail: no F4; add it if larger systems matter.
 export function groebner(F: MPoly[], ord: Order): MPoly[] {
   const G = F.filter((p) => p.length).map((p) => primitive(mpPrimitive(p)));
   const lcm = (i: number, j: number) => G[i][0].e.map((x, k) => Math.max(x, G[j][0].e[k]));

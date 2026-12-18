@@ -29,10 +29,6 @@ B: 1...9
 
 */
 
-//define A p3
-//define B p4
-//define I p5
-//define X p6
 export function Eval_for(p1: U) {
   const loopingVariable = caddr(p1);
   if (!issymbol(loopingVariable)) {

@@ -39,7 +39,7 @@ The eigenvec function returns a matrix with the eigenvectors arranged as row vec
 The eigen function does not return anything but stores the eigenvalue matrix in D
 and the eigenvector matrix in Q.
 
-Input:    stack[tos - 1]    symmetric matrix
+Input:    m      numerical symmetric matrix
 
 Output:    D      diagnonal matrix
       Q      eigenvector matrix
@@ -232,21 +232,13 @@ function eigIsDoubleTensor(p1: Tensor): p1 is Tensor<Double> {
 function eigen(op: EIGENOP, p1: Tensor<Double>): [U, U] {
   // malloc working vars
 
-  //EIG_yydd = (double *) malloc(n * n * sizeof (double))
   for (let i = 0; i < EIG_N * EIG_N; i++) {
     EIG_yydd[i] = 0.0;
   }
 
-  //if (EIG_yydd == NULL)
-  //  stop("malloc failure")
-
-  //EIG_yyqq = (double *) malloc(n * n * sizeof (double))
   for (let i = 0; i < EIG_N * EIG_N; i++) {
     EIG_yyqq[i] = 0.0;
   }
-
-  //if (EIG_yyqq == NULL)
-  //  stop("malloc failure")
 
   // initialize D
   for (let i = 0; i < EIG_N; i++) {

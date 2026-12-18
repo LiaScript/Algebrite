@@ -17,15 +17,12 @@ export function Condense(p1: U): U {
 }
 
 export function yycondense(p1: U): U {
-  //expanding = 0
   if (!isadd(p1)) {
     return p1;
   }
 
   // get gcd of all terms
   const termsGCD = p1.tail().reduce(gcd);
-
-  //console.log "condense: this is the gcd of all the terms: " + stack[tos - 1]
 
   // divide each term by gcd
   const p2 = inverse(termsGCD);
