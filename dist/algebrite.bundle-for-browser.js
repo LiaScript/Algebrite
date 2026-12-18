@@ -16292,6 +16292,9 @@ FACTOR=${p8}`);
       exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
       var defs_1 = require_defs();
       var alloc_1 = require_alloc();
+      var assume_1 = require_assume();
+      var imag_1 = require_imag();
+      var real_1 = require_real();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
@@ -16341,7 +16344,13 @@ FACTOR=${p8}`);
       exports.Eval_eigenvalues = Eval_eigenvalues;
       function Eval_eigenvectors(p1) {
         const M = squareArg(p1, "eigenvectors");
-        return matrix([].concat(...eigenvalues(M).map((lambda) => nullBasis(shift(M, lambda)))));
+        return matrix([].concat(...eigenvalues(M).map((lambda) => {
+          const basis = nullBasis(shift(M, lambda));
+          if (!basis.length) {
+            run_1.stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
+          }
+          return basis;
+        })));
       }
       exports.Eval_eigenvectors = Eval_eigenvectors;
       function eigenvalues(M) {
@@ -16387,7 +16396,13 @@ FACTOR=${p8}`);
       }
       exports.matrix = matrix;
       function rowReduce(M) {
-        const tidy = (e) => defs_1.isNumericAtom(e) ? e : simplify_1.simplify(e);
+        const tidy = (e) => {
+          if (defs_1.isNumericAtom(e)) {
+            return e;
+          }
+          e = simplify_1.simplify(e);
+          return isHiddenZero(e) ? defs_1.Constants.zero : e;
+        };
         const [m, n] = M.dim;
         const R = [];
         for (let i = 0; i < m; i++) {
@@ -16412,6 +16427,16 @@ FACTOR=${p8}`);
           r++;
         }
         return [R, pivots];
+      }
+      function isHiddenZero(e) {
+        if (defs_1.isNumericAtom(e) || assume_1.hasSymbol(e)) {
+          return false;
+        }
+        const sign = assume_1.constantSign(e);
+        if (sign !== void 0) {
+          return sign === 0;
+        }
+        return assume_1.constantSign(real_1.real(e)) === 0 && assume_1.constantSign(imag_1.imag(e)) === 0;
       }
     }
   });

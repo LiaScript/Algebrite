@@ -8,6 +8,9 @@ import {
   U
 } from '../runtime/defs';
 import { alloc_tensor } from '../runtime/alloc';
+import { constantSign, hasSymbol } from './assume';
+import { imag } from './imag';
+import { real } from './real';
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { subtract } from './add';
@@ -67,13 +70,18 @@ export function Eval_eigenvalues(p1: U) {
 
 // eigenvectors(M): the rows are a basis of each eigenspace, grouped in the
 // order of eigenvalues(M). Fewer than n rows: M is not diagonalizable.
-// ponytail: an eigenvalue whose M-lambda*I is not recognised as singular
-// (nested radicals of a cubic) silently contributes no row.
 export function Eval_eigenvectors(p1: U) {
   const M = squareArg(p1, 'eigenvectors');
   return matrix(
     ([] as U[][]).concat(
-      ...eigenvalues(M).map((lambda) => nullBasis(shift(M, lambda)))
+      ...eigenvalues(M).map((lambda) => {
+        const basis = nullBasis(shift(M, lambda));
+        if (!basis.length) {
+          // M-lambda*I is singular: a zero rowReduce cannot recognise
+          stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
+        }
+        return basis;
+      })
     )
   );
 }
@@ -136,7 +144,13 @@ export function matrix(rows: U[][]): Tensor {
 // are simplified after each step, otherwise zeros such as d/(d-b*c/a)-...
 // are not recognised.
 function rowReduce(M: Tensor): [U[][], number[]] {
-  const tidy = (e: U) => (isNumericAtom(e) ? e : simplify(e));
+  const tidy = (e: U) => {
+    if (isNumericAtom(e)) {
+      return e;
+    }
+    e = simplify(e);
+    return isHiddenZero(e) ? Constants.zero : e;
+  };
   const [m, n] = M.dim;
   const R: U[][] = [];
   for (let i = 0; i < m; i++) {
@@ -162,4 +176,18 @@ function rowReduce(M: Tensor): [U[][], number[]] {
     r++;
   }
   return [R, pivots];
+}
+
+// a constant such as 8*cos(pi/9)^3-6*cos(pi/9)-1 or a difference of Cardano
+// radicals that simplify does not reduce to 0: certified sign 0, for complex
+// ones of the real and the imaginary part
+function isHiddenZero(e: U): boolean {
+  if (isNumericAtom(e) || hasSymbol(e)) {
+    return false;
+  }
+  const sign = constantSign(e);
+  if (sign !== undefined) {
+    return sign === 0;
+  }
+  return constantSign(real(e)) === 0 && constantSign(imag(e)) === 0;
 }

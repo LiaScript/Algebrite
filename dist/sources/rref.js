@@ -3,6 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
 const defs_1 = require("../runtime/defs");
 const alloc_1 = require("../runtime/alloc");
+const assume_1 = require("./assume");
+const imag_1 = require("./imag");
+const real_1 = require("./real");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
@@ -61,11 +64,16 @@ function Eval_eigenvalues(p1) {
 exports.Eval_eigenvalues = Eval_eigenvalues;
 // eigenvectors(M): the rows are a basis of each eigenspace, grouped in the
 // order of eigenvalues(M). Fewer than n rows: M is not diagonalizable.
-// ponytail: an eigenvalue whose M-lambda*I is not recognised as singular
-// (nested radicals of a cubic) silently contributes no row.
 function Eval_eigenvectors(p1) {
     const M = squareArg(p1, 'eigenvectors');
-    return matrix([].concat(...eigenvalues(M).map((lambda) => nullBasis(shift(M, lambda)))));
+    return matrix([].concat(...eigenvalues(M).map((lambda) => {
+        const basis = nullBasis(shift(M, lambda));
+        if (!basis.length) {
+            // M-lambda*I is singular: a zero rowReduce cannot recognise
+            run_1.stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
+        }
+        return basis;
+    })));
 }
 exports.Eval_eigenvectors = Eval_eigenvectors;
 function eigenvalues(M) {
@@ -119,7 +127,13 @@ exports.matrix = matrix;
 // are simplified after each step, otherwise zeros such as d/(d-b*c/a)-...
 // are not recognised.
 function rowReduce(M) {
-    const tidy = (e) => (defs_1.isNumericAtom(e) ? e : simplify_1.simplify(e));
+    const tidy = (e) => {
+        if (defs_1.isNumericAtom(e)) {
+            return e;
+        }
+        e = simplify_1.simplify(e);
+        return isHiddenZero(e) ? defs_1.Constants.zero : e;
+    };
     const [m, n] = M.dim;
     const R = [];
     for (let i = 0; i < m; i++) {
@@ -144,4 +158,17 @@ function rowReduce(M) {
         r++;
     }
     return [R, pivots];
+}
+// a constant such as 8*cos(pi/9)^3-6*cos(pi/9)-1 or a difference of Cardano
+// radicals that simplify does not reduce to 0: certified sign 0, for complex
+// ones of the real and the imaginary part
+function isHiddenZero(e) {
+    if (defs_1.isNumericAtom(e) || assume_1.hasSymbol(e)) {
+        return false;
+    }
+    const sign = assume_1.constantSign(e);
+    if (sign !== undefined) {
+        return sign === 0;
+    }
+    return assume_1.constantSign(real_1.real(e)) === 0 && assume_1.constantSign(imag_1.imag(e)) === 0;
 }
