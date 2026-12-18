@@ -65,9 +65,10 @@ run_test([
   'solve(expand((sin(x)+a)*(sin(x)+1))=0,x)',
   '[-1/2*pi,arcsin(-a),pi-arcsin(-a)]',
 
-  // cos = -1, sqrt(3)/2, 1/2
+  // cos = -1, sqrt(3)/2, 1/2; pi/3, pi, 5/3*pi (cos = 1/2, -1, 1/2) are a
+  // third of 2*pi apart
   'solve(expand((cos(x)+1)*(cos(x)-sqrt(3)/2)*(cos(x)-1/2))=0,x,n)',
-  '[-1/3*pi+2*n*pi,-1/6*pi+2*n*pi,1/6*pi+2*n*pi,1/3*pi+2*n*pi,pi+2*n*pi]',
+  '[-1/6*pi+2*n*pi,1/6*pi+2*n*pi,1/3*pi+2/3*n*pi]',
 ]);
 
 // these took 7 to 10 s (the time limit of the tester): every candidate was a

@@ -15019,7 +15019,7 @@ FACTOR=${p8}`);
       function tidySolutions(sols, n) {
         let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
         if (n !== void 0) {
-          uniq = mergeHalfPeriods(uniq, n);
+          uniq = mergePeriods(uniq, n);
         }
         const value = (s) => toNumber(n === void 0 ? s : offset(s, n));
         if (uniq.every((s) => !Number.isNaN(value(s)))) {
@@ -15031,35 +15031,49 @@ FACTOR=${p8}`);
       function offset(s, n) {
         return eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero));
       }
-      function mergeHalfPeriods(sols, n) {
+      function mergePeriods(sols, n) {
         const out = [...sols];
         for (let i = 0; i < out.length; i++) {
-          for (let j = i + 1; j < out.length; j++) {
-            const m = mergedFamily(out[i], out[j], n);
-            if (m !== void 0) {
-              out.splice(j, 1);
-              out[i] = m;
-              i = -1;
-              break;
+          const period = derivative_1.derivative(out[i], n);
+          if (is_1.isZeroAtomOrTensor(period) || find_1.Find(period, n)) {
+            continue;
+          }
+          const a = offset(out[i], n);
+          const shifts = [];
+          for (let j = 0; j < out.length; j++) {
+            if (j === i || !misc_1.equal(derivative_1.derivative(out[j], n), period)) {
+              continue;
+            }
+            const q = eval_1.Eval(multiply_1.divide(add_1.subtract(offset(out[j], n), a), period));
+            if (defs_1.isrational(q)) {
+              shifts.push({ j, m: q.a.mod(q.b).add(q.b).mod(q.b), d: q.b });
             }
           }
+          const same = shifts.find((s) => s.m.isZero());
+          let merged;
+          let k = 1;
+          if (same) {
+            merged = [same.j];
+          } else {
+            for (k = 2; k <= 12 && !merged; k++) {
+              const js = Array.from({ length: k - 1 }, (_, t) => shifts.find((s) => s.m.multiply(k).equals(s.d.multiply(t + 1))));
+              merged = js.every((s) => s) ? js.map((s) => s.j) : void 0;
+            }
+            k--;
+          }
+          if (!merged) {
+            continue;
+          }
+          const offsets = [i, ...merged].map((j) => offset(out[j], n));
+          const best = offsets.reduce((b, c) => {
+            const [vb, vc] = [toNumber(b), toNumber(c)];
+            return Math.abs(vc) < Math.abs(vb) - 1e-12 || Math.abs(vc) <= Math.abs(vb) + 1e-12 && vc > vb ? c : b;
+          });
+          out[i] = add_1.add(best, multiply_1.multiply(multiply_1.divide(period, bignum_1.integer(k)), n));
+          merged.sort((x, y) => y - x).forEach((j) => out.splice(j, 1));
+          i = -1;
         }
         return out;
-      }
-      function mergedFamily(s, t, n) {
-        const period = derivative_1.derivative(s, n);
-        if (is_1.isZeroAtomOrTensor(period) || find_1.Find(period, n) || !misc_1.equal(period, derivative_1.derivative(t, n))) {
-          return void 0;
-        }
-        const half = multiply_1.divide(period, bignum_1.integer(2));
-        const [a, b] = [offset(s, n), offset(t, n)];
-        const d = add_1.subtract(a, b);
-        if (!is_1.isZeroAtomOrTensor(add_1.add(d, half)) && !is_1.isZeroAtomOrTensor(add_1.subtract(d, half))) {
-          return void 0;
-        }
-        const [va, vb] = [toNumber(a), toNumber(b)];
-        const useB = Math.abs(vb) < Math.abs(va) - 1e-12 || Math.abs(vb) <= Math.abs(va) + 1e-12 && vb > va;
-        return add_1.add(useB ? b : a, multiply_1.multiply(half, n));
       }
     }
   });

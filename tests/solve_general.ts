@@ -141,9 +141,22 @@ run_test([
   'solve(sin(x)^2=sin(x),x,n)',
   '[n*pi,1/2*pi+2*n*pi]',
 
-  // 2*(1-s^2)+s = 1: sin(x) = 1 or -1/2. Thirds of a period are not merged
+  // 2*(1-s^2)+s = 1: sin(x) = 1 or -1/2 at -1/6*pi, 1/2*pi, 7/6*pi, a
+  // third of the period 2*pi apart: one family
   'solve(2*cos(x)^2+sin(x)=1,x,n)',
-  '[-1/6*pi+2*n*pi,1/2*pi+2*n*pi,7/6*pi+2*n*pi]',
+  '-1/6*pi+2/3*n*pi',
+
+  // -sin(3*x) = 0: -1/3*pi, 0, 1/3*pi plus n*pi are n*pi/3
+  'solve(4*sin(x)^3-3*sin(x)=0,x,n)',
+  '1/3*n*pi',
+
+  // cos(3*x) = 0
+  'solve(4*cos(x)^3-3*cos(x)=0,x,n)',
+  '1/6*pi+1/3*n*pi',
+
+  // +-2/3*pi are two of three thirds only: not merged
+  'solve(cos(x)*(2*cos(x)+1)=0,x,n)',
+  '[-2/3*pi+2*n*pi,1/2*pi+n*pi,2/3*pi+2*n*pi]',
 
   // a*sin+b*cos = 0 is a tangent equation
   'solve(sin(x)=cos(x),x,n)',

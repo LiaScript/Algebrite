@@ -1,3 +1,4 @@
+import bigInt from 'big-integer';
 import {
   ABS,
   ARCCOS,
@@ -629,12 +630,12 @@ function holds(E: U, x: U, c: U): boolean {
   }
 }
 
-// Removes duplicates, merges the families in n that differ by half a period
+// Removes duplicates, merges the families in n that differ by P/k
 // and, when every solution (at n = 0) is a real number, sorts them.
 export function tidySolutions(sols: U[], n?: U): U[] {
   let uniq = sols.filter((s, i) => sols.findIndex((t) => equal(s, t)) === i);
   if (n !== undefined) {
-    uniq = mergeHalfPeriods(uniq, n);
+    uniq = mergePeriods(uniq, n);
   }
   const value = (s: U) => toNumber(n === undefined ? s : offset(s, n));
   if (uniq.every((s) => !Number.isNaN(value(s)))) {
@@ -647,41 +648,59 @@ function offset(s: U, n: U): U {
   return Eval(subst(s, n, Constants.zero));
 }
 
-// a+P*n and b+P*n with a-b = +-P/2 exactly are together (a or b)+P/2*n,
-// e.g. +-1/2*pi+2*n*pi is 1/2*pi+n*pi. Repeated until nothing merges.
-// ponytail: only halves; three families a third of a period apart (the
-// 1/2*pi+2/3*n*pi of 2*cos(x)^2+sin(x)=1) stay three, add if it matters.
-function mergeHalfPeriods(sols: U[], n: U): U[] {
+// k families a+P*n, a+P/k+P*n, ..., a+(k-1)*P/k+P*n are together a+P/k*n:
+// +-1/2*pi+2*n*pi is 1/2*pi+n*pi, -1/6*pi, 1/2*pi and 7/6*pi plus 2*n*pi
+// (2*cos(x)^2+sin(x)=1) are -1/6*pi+2/3*n*pi. A family shifted by a whole
+// period is the same one. Repeated until nothing merges.
+function mergePeriods(sols: U[], n: U): U[] {
   const out = [...sols];
   for (let i = 0; i < out.length; i++) {
-    for (let j = i + 1; j < out.length; j++) {
-      const m = mergedFamily(out[i], out[j], n);
-      if (m !== undefined) {
-        out.splice(j, 1);
-        out[i] = m;
-        // start over: the merged family may fit an earlier one
-        // (+-1/4*pi+n*pi is 1/4*pi+1/2*n*pi); ends, each merge removes one
-        i = -1;
-        break;
+    const period = derivative(out[i], n);
+    if (isZeroAtomOrTensor(period) || Find(period, n)) {
+      continue;
+    }
+    const a = offset(out[i], n);
+    // j -> the shift of family j as a fraction m/d of the period, in [0,1)
+    const shifts: { j: number; m: bigInt.BigInteger; d: bigInt.BigInteger }[] = [];
+    for (let j = 0; j < out.length; j++) {
+      if (j === i || !equal(derivative(out[j], n), period)) {
+        continue;
+      }
+      const q = Eval(divide(subtract(offset(out[j], n), a), period));
+      if (isrational(q)) {
+        shifts.push({ j, m: q.a.mod(q.b).add(q.b).mod(q.b), d: q.b });
       }
     }
+    const same = shifts.find((s) => s.m.isZero());
+    let merged: number[] | undefined;
+    let k = 1;
+    if (same) {
+      merged = [same.j];
+    } else {
+      for (k = 2; k <= 12 && !merged; k++) {
+        const js = Array.from({ length: k - 1 }, (_, t) =>
+          shifts.find((s) => s.m.multiply(k).equals(s.d.multiply(t + 1)))
+        );
+        merged = js.every((s) => s) ? js.map((s) => s!.j) : undefined;
+      }
+      k--;
+    }
+    if (!merged) {
+      continue;
+    }
+    // the offset of smallest absolute value, the positive one on a tie
+    const offsets = [i, ...merged].map((j) => offset(out[j], n));
+    const best = offsets.reduce((b, c) => {
+      const [vb, vc] = [toNumber(b), toNumber(c)];
+      return Math.abs(vc) < Math.abs(vb) - 1e-12 ||
+        (Math.abs(vc) <= Math.abs(vb) + 1e-12 && vc > vb)
+        ? c
+        : b;
+    });
+    out[i] = add(best, multiply(divide(period, integer(k)), n));
+    merged.sort((x, y) => y - x).forEach((j) => out.splice(j, 1));
+    // start over: the merged family may fit an earlier one
+    i = -1;
   }
   return out;
-}
-
-function mergedFamily(s: U, t: U, n: U): U | undefined {
-  const period = derivative(s, n);
-  if (isZeroAtomOrTensor(period) || Find(period, n) || !equal(period, derivative(t, n))) {
-    return undefined;
-  }
-  const half = divide(period, integer(2));
-  const [a, b] = [offset(s, n), offset(t, n)];
-  const d = subtract(a, b);
-  if (!isZeroAtomOrTensor(add(d, half)) && !isZeroAtomOrTensor(subtract(d, half))) {
-    return undefined;
-  }
-  // the offset of smaller absolute value, the positive one on a tie
-  const [va, vb] = [toNumber(a), toNumber(b)];
-  const useB = Math.abs(vb) < Math.abs(va) - 1e-12 || (Math.abs(vb) <= Math.abs(va) + 1e-12 && vb > va);
-  return add(useB ? b : a, multiply(half, n));
 }
