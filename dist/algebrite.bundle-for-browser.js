@@ -9341,7 +9341,7 @@
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
+        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
         if (r === void 0) {
           return void 0;
         }
@@ -9433,6 +9433,22 @@
         const exps = others.filter((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X));
         const rationalSlopes = exps.every((f) => defs_1.cadr(f) === symbol_1.symbol(defs_1.E)) && [...trig.map(defs_1.cadr), ...exps.map(defs_1.caddr)].every((q) => defs_1.isrational(derivative_1.derivative(q, X)));
         return rationalSlopes ? result : finished(result);
+      }
+      function trigOfLog(F, X, depth) {
+        const isLog = (p) => isFn(p, defs_1.LOG) && slope(defs_1.cadr(p), X) !== void 0;
+        const trig = findWhere(F, (p) => (isFn(p, defs_1.SIN) || isFn(p, defs_1.COS)) && findWhere(defs_1.cadr(p), isLog) !== void 0);
+        if (!trig) {
+          return void 0;
+        }
+        const log = findWhere(trig, isLog);
+        const g = defs_1.cadr(log);
+        const a = slope(g, X);
+        const b = eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero));
+        const u = symbol_1.usr_symbol("integral_u");
+        const expu = power_1.power(symbol_1.symbol(defs_1.E), u);
+        const G = eval_1.Eval(subst_1.subst(subst_1.subst(F, log, u), X, multiply_1.divide(add_1.subtract(expu, b), a)));
+        const I = tryIntegral(multiply_1.divide(multiply_1.multiply(G, expu), a), u, depth);
+        return I && eval_1.Eval(subst_1.subst(I, u, log));
       }
       function absLinear(F, X) {
         if (!isFn(F, defs_1.ABS)) {

@@ -286,4 +286,35 @@ run_test([
   // F(0) = -1/2-1/10, F(pi) = exp(-pi)*F(0)
   'defint(exp(-x)*cos(x)^2,x,0,pi)',
   '3/5-3/5*exp(-pi)',
+
+  // sin and cos of a logarithm: u = log(x) gives exp(u)*sin(u)
+  'integral(sin(log(x)))',
+  '-1/2*x*cos(log(x))+1/2*x*sin(log(x))',
+
+  'integral(cos(log(x)))',
+  '1/2*x*cos(log(x))+1/2*x*sin(log(x))',
+
+  'chk(x^2*cos(log(x)))',
+  '1',
+
+  'chk(sin(log(x))^2)',
+  '1',
+
+  'chk(log(x)*sin(log(x)))',
+  '1',
+
+  'chk(sin(2*log(x))/x^2)',
+  '1',
+
+  // x = (exp(u)-1)/2
+  'chk(x*cos(log(2*x+1)))',
+  '1',
+
+  // x/2*(sin(log(x))-cos(log(x))) is -1/2 at 1 and goes to 0 at 0
+  'defint(sin(log(x)),x,0,1)',
+  '-1/2',
+
+  // the same at exp(pi): exp(pi)/2
+  'defint(sin(log(x)),x,1,exp(pi))',
+  '1/2+1/2*exp(pi)',
 ]);

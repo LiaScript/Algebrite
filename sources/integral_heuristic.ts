@@ -99,6 +99,7 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
   const r =
     expTrig(G, X) ||
     (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : undefined) ||
+    trigOfLog(G, X, depth) ||
     absLinear(G, X) ||
     quadraticLog(G, X) ||
     completeSquare(G, X, depth) ||
@@ -238,6 +239,28 @@ function linearizeTrig(F: U, X: U, depth: number): U | undefined {
     exps.every((f) => cadr(f) === symbol(E)) &&
     [...trig.map(cadr), ...exps.map(caddr)].every((q) => isrational(derivative(q, X)));
   return rationalSlopes ? result : finished(result);
+}
+
+// sin or cos of log(g) with g = a*X+b, also times powers of X: with
+// u = log(g), X = (exp(u)-b)/a, it is an exp(u)*sin(u)
+function trigOfLog(F: U, X: U, depth: number): U | undefined {
+  const isLog = (p: U) => isFn(p, LOG) && slope(cadr(p), X) !== undefined;
+  const trig = findWhere(
+    F,
+    (p) => (isFn(p, SIN) || isFn(p, COS)) && findWhere(cadr(p), isLog) !== undefined
+  );
+  if (!trig) {
+    return undefined;
+  }
+  const log = findWhere(trig, isLog);
+  const g = cadr(log);
+  const a = slope(g, X);
+  const b = Eval(subst(g, X, Constants.zero));
+  const u = usr_symbol('integral_u');
+  const expu = power(symbol(E), u);
+  const G = Eval(subst(subst(F, log, u), X, divide(subtract(expu, b), a)));
+  const I = tryIntegral(divide(multiply(G, expu), a), u, depth);
+  return I && Eval(subst(I, u, log));
 }
 
 // abs(g) with g = a*X+b: g*abs(g)/(2*a)
