@@ -210,3 +210,16 @@ run_test([
   'rank([[[1]]])',
   '3',
 ]);
+
+// 4*cos(t)^3-3*cos(t) = cos(3*t) makes the entry 0, sqrt(3+2*sqrt(2)) is
+// 1+sqrt(2): zeros already in the input were pivots
+run_test([
+  'matrixrank([[8*cos(pi/9)^3-6*cos(pi/9)-1,0],[0,1]])',
+  '1',
+
+  'rref([[8*cos(pi/9)^3-6*cos(pi/9)-1,0],[0,1]])',
+  '[[0,1],[0,0]]',
+
+  'matrixrank([[sqrt(3+2*sqrt(2))-1-sqrt(2)]])',
+  '0',
+]);

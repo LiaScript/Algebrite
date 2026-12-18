@@ -634,3 +634,9 @@ run_test([
   'solve(mod(x,3)=5,x)',
   'Stop: solve: no solution',
 ]);
+
+run_test([
+  // 2^x/3^x = 5
+  'solve(2^x=5*3^x,x)',
+  'log(5)/(log(2)-log(3))',
+]);

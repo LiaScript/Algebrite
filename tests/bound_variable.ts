@@ -561,3 +561,22 @@ run_test([
   'd(x^4,x,a)',
   '12*x^2',
 ]);
+
+run_test([
+  // 2*s/(s^2+1)^2 at s = 3, t is bound
+  't=2',
+  '',
+
+  'laplace(t*sin(t),t,3)',
+  '3/50',
+
+  // a symbol as second argument is the variable, as third one the order
+  'n=2',
+  '',
+
+  'd(n^3+x,n)',
+  '12',
+
+  'd(x^3,x,n)',
+  '6*x',
+]);

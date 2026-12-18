@@ -13853,7 +13853,8 @@
         const [m, n] = M.dim;
         const R = [];
         for (let i = 0; i < m; i++) {
-          R.push(M.elem.slice(i * n, (i + 1) * n));
+          const row = M.elem.slice(i * n, (i + 1) * n);
+          R.push(row.map((e) => isHiddenZero(e) ? defs_1.Constants.zero : e));
         }
         const pivots = [];
         for (let c = 0, r = 0; c < n && r < m; c++) {

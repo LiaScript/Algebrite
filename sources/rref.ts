@@ -170,7 +170,8 @@ export function rowReduce(M: Tensor): [U[][], number[]] {
   const [m, n] = M.dim;
   const R: U[][] = [];
   for (let i = 0; i < m; i++) {
-    R.push(M.elem.slice(i * n, (i + 1) * n));
+    const row = M.elem.slice(i * n, (i + 1) * n);
+    R.push(row.map((e) => (isHiddenZero(e) ? Constants.zero : e)));
   }
 
   const pivots: number[] = [];

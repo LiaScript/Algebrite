@@ -180,6 +180,38 @@ export function run_test(s: string[], name?: string) {
   });
 }
 
+// The value of a number as run() prints it: 0.5..., 1.5*10^(-7), inf; NaN for
+// anything else
+export function parseNumber(s: string): number {
+  if (/^-?inf$/.test(s)) {
+    return s === 'inf' ? Infinity : -Infinity;
+  }
+  const m = s.match(/^(-?[\d.]+?)(?:\.\.\.)?(?:\*10\^\(?(-?\d+)\)?)?$/);
+  return m ? Number(`${m[1]}e${m[2] || 0}`) : NaN;
+}
+
+export function isClose(a: number, b: number, tolerance: number): boolean {
+  return a === b || Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(b));
+}
+
+// [input, value] with values computed outside of Algebrite. The result must
+// be a closed form: `open` is what an unevaluated one contains. Every pair is
+// a test of its own, so that one failure does not hide the next.
+export function run_value_test(cases: [string, number][], open: RegExp, tolerance: number) {
+  cases.forEach(([input, expected]) =>
+    setup_test(() =>
+      test(input, (t) => {
+        run('clearall'); // e is the number here
+        run('maxFixedPrintoutDigits=15');
+        const result = run(input) as string;
+        t.is(false, open.test(result) || /Stop|nil/.test(result), result);
+        const value = parseNumber(run(`float(${result})`) as string);
+        t.is(true, isClose(value, expected, tolerance), `${result} is ${value}, not ${expected}`);
+      })
+    )
+  );
+}
+
 export function ava_run(t, input, expected) {
   setup_test(() => t.is(expected, run(input)));
 }

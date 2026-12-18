@@ -1,0 +1,213 @@
+import { run } from '../runtime/run';
+import { setup_test, test } from '../test-harness';
+
+// solve against the equation or inequality itself, evaluated as JavaScript
+// (not by Algebrite) on a grid: every solution fulfils it and none is missing.
+
+const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
+const JS: { [name: string]: unknown } = {
+  ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
+  arcsin: Math.asin,
+  arccos: Math.acos,
+  arctan: Math.atan,
+  arcsinh: Math.asinh,
+  arccosh: Math.acosh,
+  arctanh: Math.atanh,
+  ceiling: Math.ceil,
+  round: (t: number) => Math.floor(t + 0.5),
+  sgn: Math.sign,
+  mod: (a: number, b: number) => ((a % b) + b) % b,
+  pi: Math.PI,
+  e: Math.E,
+  and: (...c: unknown[]) => c.every(Boolean),
+  or: (...c: unknown[]) => c.some(Boolean),
+  // the parameters, positive
+  a: 1.3,
+  b: 0.7,
+  c: 1.1,
+};
+
+// -x^2 is -(x^2), which ** refuses without parentheses
+function compile(s: string): (x: number, n?: number) => any {
+  const js = s.replace(/(^|[(,*/+<>=-])-([a-z0-9.]+)\^/g, '$1-1*$2^').replace(/\^/g, '**');
+  const f = new Function('x', 'n', ...Object.keys(JS), `return ${js}`);
+  return (x, n = 0) => f(x, n, ...Object.values(JS));
+}
+
+function solve(args: string): string {
+  ['a', 'b', 'c'].forEach((p) => run(`assume(${p},positive)`));
+  return run(`solve(${args})`) as string;
+}
+
+// the points start at a value that no solution below has
+const grid = (from: number, to: number, count: number) =>
+  Array.from({ length: count }, (_, k) => from + 0.000123 + ((to - from) * k) / count);
+
+// every real root with a change of sign between -range and range; with a
+// period, solve gives the solutions of one period
+function checkEquation(equation: string, range: number, period = 0) {
+  test(equation, (t) => {
+    const result = solve(`${equation},x`);
+    t.is(false, /Stop|solve|nil/.test(result), result);
+    const solutions = result
+      .replace(/^\[|\]$/g, '')
+      .split(/,(?![^(]*\))/)
+      .filter((s) => !/(^|[^a-z])i([^a-z]|$)/.test(s))
+      .map((s) => compile(s)(0));
+    const [left, right] = equation.split('=').map(compile);
+    const f = (x: number) => left(x) - right(x);
+    solutions.forEach((x) => t.is(true, Math.abs(f(x)) < 1e-9, `${x} of ${result} is no solution`));
+    const points = grid(-range, range, 20000);
+    points.slice(1).forEach((x, k) => {
+      if (f(points[k]) * f(x) < 0 && Math.abs(f(x)) < 1) {
+        const found = solutions.some((s) => {
+          const d = Math.abs(s - x);
+          return Math.min(d, Math.abs(d - period)) < 3e-3;
+        });
+        t.is(true, found, `${x} is missing in ${result}`);
+      }
+    });
+  });
+}
+
+// the solution, a condition on x, holds exactly where the question does
+function checkCondition(args: string, question: string, range = 7) {
+  test(args, (t) => {
+    const result = solve(args);
+    t.is(false, /Stop|solve|nil/.test(result), result);
+    const [expected, actual] = [question, result].map((s) => compile(s.replace(/([^<>=])=(?!=)/g, '$1==')));
+    const family = /,n$/.test(args) ? Array.from({ length: 41 }, (_, k) => k - 20) : [0];
+    grid(-range, range, 3000).forEach((x) => {
+      const holds = family.some((n) => !!actual(x, n));
+      t.is(!!expected(x), holds, `at x = ${x}: ${result}`);
+    });
+  });
+}
+
+setup_test(() => {
+  [
+    'sinh(x)=2',
+    'cosh(x)=2',
+    'tanh(x)=1/2',
+    'sinh(x)=a',
+    'cosh(x)=a',
+    'sinh(2*x+1)=3',
+    'sinh(x)+cosh(x)=3',
+    'cosh(x)^2-3*cosh(x)+2=0',
+    'sinh(2*x)=sinh(x)',
+    'arcsinh(x)=2',
+    'arccosh(x)=2',
+    'arctanh(x)=1/2',
+    '3*sinh(x)+2*cosh(x)=4',
+    'sinh(x)+exp(x)=2',
+    'cosh(2*x)=3*cosh(x)',
+    'sinh(x)*cosh(x)=1',
+    'sinh(x)/cosh(x)=1/3',
+    '(x-1)*exp(x)=0',
+    'x*exp(x)-exp(x)=0',
+    'x*log(x)=x',
+    'x^3*exp(x)-4*x*exp(x)=0',
+    '(x^2-1)*log(x+1)=0',
+    'exp(1-x)+exp(x)=4',
+    '2^(3-x)-2^x=2',
+    '2^x=5*3^x',
+    '3^(x+1)=5*2^x',
+    '2^x*3^(x+1)=18',
+    'x*sinh(x)-2*x=0',
+    'sinh(x)*(x-3)=x-3',
+    'tanh(x)^2=1/4',
+    '5*sinh(x)=3*cosh(x)',
+    'x^3-3*x+1=0',
+    'x^4-5*x^2+4=0',
+    'sqrt(x+1)=x-1',
+    'abs(x-1)=2',
+  ].forEach((equation) => checkEquation(equation, 9.01));
+
+  [
+    'sin(x)+cos(x)=c',
+    '3*sin(x)+4*cos(x)=c',
+    'a*sin(x)+b*cos(x)=c',
+    'sin(x)-cos(x)=b',
+    'a*sin(x)-2*cos(x)=c',
+    'exp(x)*sin(x)=sin(x)',
+    'sin(2*x)=sin(x)',
+    'cos(3*x)=cos(x)',
+    '2*cos(x)^2+sin(x)=1',
+    '4*sin(x)^3-3*sin(x)=0',
+  ].forEach((equation) => checkEquation(equation, Math.PI, 2 * Math.PI));
+
+  [
+    'sinh(x)>2',
+    'cosh(x)>2',
+    'cosh(x)<=2',
+    'tanh(x)<1/2',
+    '(x-1)*exp(x)>0',
+    'x*exp(x)-x>0',
+    'arcsin(x)>0',
+    'arccosh(x)<1',
+    'arctanh(x)>1/2',
+    'arccos(x)<1',
+    'arcsin(x)<=1/2',
+    'arcsin(2*x)>0',
+    'arcsin(x)<2',
+    'sinh(x)*(x-1)>=0',
+    'x^2*exp(x)<exp(x)',
+    'x^2>a',
+    'x^2<=a',
+    'x^2-b*x>0',
+    'a*x^2+b*x<c',
+    'c-a*x^2>0',
+    'x^3-x>0',
+    '(x-1)/(x+2)>=0',
+    'abs(x-1)<2',
+    'floor(x)=2',
+    'ceiling(x)=2',
+    'round(x)=-2',
+    'floor(2*x+1)=5',
+    'floor(x)^2=4',
+    'floor(x^2)=3',
+    'ceiling(x/2)=-1',
+    'sgn(x-1)=-1',
+    'floor(sinh(x))=1',
+  ].forEach((q) => checkCondition(`${q},x`, q));
+
+  ['x*sin(x)>0', '(x-1)*cos(x)>0', 'exp(x)*sin(x)<0', 'x*tan(x)>0'].forEach((q) =>
+    checkCondition(`[${q},x>-5,x<6],x`, `and(${q},x>-5,x<6)`)
+  );
+
+  [
+    'sin(x)>1/2',
+    'sin(x)>=1/2',
+    'sin(x)<1/2',
+    'cos(x)<0',
+    'cos(x)>=0',
+    'tan(x)>1',
+    'tan(x)<=0',
+    'sin(x)<1',
+    'sin(x)<2',
+    'sin(2*x)>1/2',
+    'cos(x/2)<=1/2',
+    'sin(2*x+1)>1/2',
+    'sin(pi*x)>0',
+    'cos(3*x)<sqrt(2)/2',
+    'sin(x)>cos(x)',
+    'sin(x)^2<1/4',
+    'tan(x)^2<3',
+    '2*sin(x)^2+cos(x)-1>0',
+    'sin(x)*cos(x)>0',
+    'sin(x)+sin(3*x)>0',
+    'cos(2*x)+sin(x)>0',
+    '1/sin(x)>2',
+    'tan(x)>sin(x)',
+    'abs(sin(x))>1/2',
+    'sin(x)>1/3',
+    'sin(x)+cos(x)>1',
+    'sqrt(sin(x))>1/2',
+    '-sin(x)>1/2',
+    'sin(x)>sin(2*x)',
+    'tan(2*x)>1',
+    'cos(x)^3<cos(x)',
+    'sin(x/3)>cos(x/2)',
+    '1/2<sin(x)',
+  ].forEach((q) => checkCondition(`${q},x,n`, q, 20));
+});

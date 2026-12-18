@@ -1855,3 +1855,40 @@ nodejs_test(
     ],
     entry_point = ":tests/resultant.ts",
 )
+
+nodejs_test(
+    name = "test_edge_values",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/edge_values.ts",
+)
+
+nodejs_test(
+    name = "test_check_series_limits",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_series_limits.ts",
+)
+
+nodejs_test(
+    name = "test_check_integrals",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_integrals.ts",
+    shard_count = 4,
+)
+
+nodejs_test(
+    name = "test_check_solve",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_solve.ts",
+)
