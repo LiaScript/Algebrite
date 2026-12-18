@@ -77,7 +77,8 @@ function absorbIntoInfinity(terms) {
 }
 function hasKnownSign(t) {
     const f = assume_1.facts(t);
-    return !!(f.positive || f.negative || f.zero);
+    // Ei(1), zeta(3): a finite number, too
+    return !!(f.positive || f.negative || f.zero) || (!assume_1.hasSymbol(t) && assume_1.constantSign(t) !== undefined);
 }
 // Add terms, returns one expression.
 function add_terms(terms) {

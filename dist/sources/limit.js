@@ -22,6 +22,7 @@ const is_1 = require("./is");
 const add_1 = require("./add");
 const at_1 = require("./at");
 const lcm_1 = require("./lcm");
+const factorial_1 = require("./factorial");
 const log_1 = require("./log");
 const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
@@ -206,6 +207,12 @@ function limitGuarded(F, X, A, sides) {
             return r;
         }
     }
+    if (['Ei', 'Ci'].some((f) => find_1.Find(F, symbol_1.usr_symbol(f)))) {
+        const G = regularizePoles(F, X, A);
+        if (G !== F) {
+            return limit(G, X, A, sides); // the methods below know logarithms
+        }
+    }
     const viaExp = powerLimit(F, X, A, sides);
     if (viaExp !== undefined) {
         return viaExp;
@@ -222,6 +229,7 @@ function limitGuarded(F, X, A, sides) {
             (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
             termwise(F, X, A, sides) ||
             combineLogs(F, X, A, sides) ||
+            collectLog(F, X, A, sides) ||
             boundedPlusInfinite(F, X, A, sides) ||
             factorwise(F, X, A, sides) ||
             compose(F, X, A, sides) ||
@@ -372,6 +380,31 @@ function squeeze(F, X, A, sides) {
         ? goesToZero(multiply_1.multiply_all(rest))
         : bounded.length > 1 && bounded.some(goesToZero);
     return squeezed ? defs_1.Constants.zero : undefined;
+}
+// log(x)-cos(x)*log(x)+g(x): the terms with the log go together, the
+// coefficient 1-cos(x) is 0 at the pole
+function collectLog(F, X, A, sides) {
+    if (!defs_1.isadd(F)) {
+        return undefined;
+    }
+    const logOf = (t) => (defs_1.ismultiply(t) ? t.tail() : [t]).find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG) && find_1.Find(f, X));
+    const log = F.tail().map(logOf).find((f) => f);
+    const [withLog, rest] = [true, false].map((yes) => F.tail().filter((t) => {
+        const f = logOf(t);
+        return (!!f && misc_1.equal(f, log)) === yes;
+    }));
+    if (!log || withLog.length < 2 || rest.length === 0) {
+        return undefined;
+    }
+    try {
+        const c = withLog.map((t) => multiply_1.divide(t, log)).reduce(add_1.add);
+        const L = limit(defs_1.noexpand(multiply_1.multiply, c, log), X, A, sides);
+        const R = limit(rest.reduce(add_1.add), X, A, sides);
+        return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && find_1.Find(R, symbol_1.symbol(defs_1.INF)) ? undefined : add_1.add(L, R);
+    }
+    catch (e) {
+        return undefined;
+    }
 }
 // inf-inf between logarithms: log(a)-log(b) is log(a/b), for a and b of the
 // same sign; with a positive limit of a/b that was the case.
@@ -1114,10 +1147,14 @@ function unboundFloors(F, X, A, sides) {
 // the pole in a plain denominator: tan = sin/cos, at g = -n
 // Gamma(g) = Gamma(g+n+2)/(g*(g+1)*...*(g+n+1)) (the evaluator turns
 // Gamma(x+1) into x*Gamma(x) again, Gamma(x+2) it leaves alone) and
-// digamma(g) = digamma(g+n+1) - 1/g - ... - 1/(g+n).
+// digamma(g) = digamma(g+n+1) - 1/g - ... - 1/(g+n). At g = 0
+//   Ei(g) = log(abs(g)) + gamma + g + g^2/(2*2!) + g^3/(3*3!) + ...
+//   Ci(g) = log(g) + gamma - g^2/(2*2!) + g^4/(4*4!) - ...
+// with Euler's constant gamma = -digamma(1).
 function regularizePoles(F, X, A) {
     const digamma = symbol_1.usr_symbol('digamma');
-    if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma].some((f) => find_1.Find(F, f))) {
+    const [Ei, Ci] = [symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci')];
+    if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
         return F;
     }
     const walk = (p) => {
@@ -1131,6 +1168,14 @@ function regularizePoles(F, X, A) {
         if (at !== INDETERMINATE) {
             if (head === symbol_1.symbol(defs_1.TAN) && is_1.isZeroAtomOrTensor(cos_1.cosine(at))) {
                 return multiply_1.divide(sin_1.sine(g), cos_1.cosine(g));
+            }
+            if ((head === Ei || head === Ci) && is_1.isZeroAtomOrTensor(at)) {
+                const start = add_1.subtract(log_1.logarithm(head === Ei ? abs_1.abs(g) : g), list_1.makeList(digamma, defs_1.Constants.one));
+                // shortcut: terms up to g^8, more when an expression cancels all of them
+                return (head === Ei ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 4, 6, 8]).reduce((sum, k) => {
+                    const c = multiply_1.divide(power_1.power(g, bignum_1.integer(k)), multiply_1.multiply(bignum_1.integer(k), factorial_1.factorial(bignum_1.integer(k))));
+                    return head === Ci && k % 4 === 2 ? add_1.subtract(sum, c) : add_1.add(sum, c);
+                }, start);
             }
             const n = is_1.isinteger(at) && !is_1.isposint(at) ? -bignum_1.nativeInt(at) : NaN;
             const shifted = (k) => eval_1.Eval(list_1.makeList(head, add_1.add(g, bignum_1.integer(k))));

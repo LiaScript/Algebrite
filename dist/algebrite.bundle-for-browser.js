@@ -7933,6 +7933,9 @@
       var call = (name, ...args) => list_1.makeList(symbol_1.usr_symbol(name), ...args);
       var sq = (x) => power_1.power(x, bignum_1.integer(2));
       var halfPi = () => multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2));
+      function poleAtZero(x) {
+        return is_1.isZeroAtomOrTensor(x) ? run_1.stop("divide by zero") : void 0;
+      }
       exports.SPECIAL = {
         lambertw: {
           exact: lambertExact,
@@ -7945,10 +7948,12 @@
           derivative: (x) => multiply_1.divide(call("sin", x), x)
         },
         Ci: {
+          exact: poleAtZero,
           numeric: (x) => x > 0 ? cisi(x)[0] : void 0,
           derivative: (x) => multiply_1.divide(call("cos", x), x)
         },
         Ei: {
+          exact: poleAtZero,
           numeric: expIntegralEi,
           derivative: (x) => multiply_1.divide(misc_1.exponential(x), x)
         },
@@ -16359,6 +16364,7 @@
       var add_1 = require_add();
       var at_1 = require_at();
       var lcm_1 = require_lcm();
+      var factorial_1 = require_factorial();
       var log_1 = require_log();
       var piecewise_1 = require_piecewise();
       var power_1 = require_power();
@@ -16503,6 +16509,12 @@
             return r;
           }
         }
+        if (["Ei", "Ci"].some((f) => find_1.Find(F, symbol_1.usr_symbol(f)))) {
+          const G = regularizePoles(F, X, A);
+          if (G !== F) {
+            return limit(G, X, A, sides);
+          }
+        }
         const viaExp = powerLimit(F, X, A, sides);
         if (viaExp !== void 0) {
           return viaExp;
@@ -16511,7 +16523,7 @@
           return limitCore(F, X, A, sides);
         } catch (e) {
           const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-          const r = growthLimit(F, X, A) || polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
+          const r = growthLimit(F, X, A) || polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || collectLog(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
           if (r !== void 0) {
             return r;
           }
@@ -16630,6 +16642,28 @@
         const rest = factors.filter((f) => !bounded.includes(f));
         const squeezed = rest.some((f) => find_1.Find(f, X)) ? goesToZero(multiply_1.multiply_all(rest)) : bounded.length > 1 && bounded.some(goesToZero);
         return squeezed ? defs_1.Constants.zero : void 0;
+      }
+      function collectLog(F, X, A, sides) {
+        if (!defs_1.isadd(F)) {
+          return void 0;
+        }
+        const logOf = (t) => (defs_1.ismultiply(t) ? t.tail() : [t]).find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG) && find_1.Find(f, X));
+        const log = F.tail().map(logOf).find((f) => f);
+        const [withLog, rest] = [true, false].map((yes) => F.tail().filter((t) => {
+          const f = logOf(t);
+          return (!!f && misc_1.equal(f, log)) === yes;
+        }));
+        if (!log || withLog.length < 2 || rest.length === 0) {
+          return void 0;
+        }
+        try {
+          const c = withLog.map((t) => multiply_1.divide(t, log)).reduce(add_1.add);
+          const L = limit(defs_1.noexpand(multiply_1.multiply, c, log), X, A, sides);
+          const R = limit(rest.reduce(add_1.add), X, A, sides);
+          return find_1.Find(L, symbol_1.symbol(defs_1.INF)) && find_1.Find(R, symbol_1.symbol(defs_1.INF)) ? void 0 : add_1.add(L, R);
+        } catch (e) {
+          return void 0;
+        }
       }
       function combineLogs(F, X, A, sides) {
         var _a;
@@ -17221,7 +17255,8 @@
       }
       function regularizePoles(F, X, A) {
         const digamma = symbol_1.usr_symbol("digamma");
-        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma].some((f) => find_1.Find(F, f))) {
+        const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
+        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
           return F;
         }
         const walk = (p) => {
@@ -17235,6 +17270,13 @@
           if (at !== INDETERMINATE) {
             if (head === symbol_1.symbol(defs_1.TAN) && is_1.isZeroAtomOrTensor(cos_1.cosine(at))) {
               return multiply_1.divide(sin_1.sine(g), cos_1.cosine(g));
+            }
+            if ((head === Ei || head === Ci) && is_1.isZeroAtomOrTensor(at)) {
+              const start = add_1.subtract(log_1.logarithm(head === Ei ? abs_1.abs(g) : g), list_1.makeList(digamma, defs_1.Constants.one));
+              return (head === Ei ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 4, 6, 8]).reduce((sum, k) => {
+                const c = multiply_1.divide(power_1.power(g, bignum_1.integer(k)), multiply_1.multiply(bignum_1.integer(k), factorial_1.factorial(bignum_1.integer(k))));
+                return head === Ci && k % 4 === 2 ? add_1.subtract(sum, c) : add_1.add(sum, c);
+              }, start);
             }
             const n = is_1.isinteger(at) && !is_1.isposint(at) ? -bignum_1.nativeInt(at) : NaN;
             const shifted = (k) => eval_1.Eval(list_1.makeList(head, add_1.add(g, bignum_1.integer(k))));
@@ -21264,7 +21306,7 @@ FACTOR=${p8}`);
       }
       function hasKnownSign(t) {
         const f = assume_1.facts(t);
-        return !!(f.positive || f.negative || f.zero);
+        return !!(f.positive || f.negative || f.zero) || !assume_1.hasSymbol(t) && assume_1.constantSign(t) !== void 0;
       }
       function add_terms(terms) {
         terms = absorbIntoInfinity(terms);
@@ -24168,6 +24210,7 @@ FACTOR=${p8}`);
         if ([A, B].some((P) => zeroPowerAt(F, X, P))) {
           return unevaluated;
         }
+        F = realExponentialIntegrals(F, X);
         const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
         const sides = (side) => dir ? [side * dir] : [-1, 1];
         const atBounds = (G) => [limit_1.limit(G, X, B, sides(-1)), limit_1.limit(G, X, A, sides(1))];
@@ -24192,6 +24235,14 @@ FACTOR=${p8}`);
           return unevaluated;
         }
         return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+      }
+      function realExponentialIntegrals(F, X) {
+        const Ci = symbol_1.usr_symbol("Ci");
+        if (!find_1.Find(F, Ci) && !find_1.Find(F, symbol_1.usr_symbol("Ei"))) {
+          return F;
+        }
+        const walk = (p) => !defs_1.iscons(p) || !find_1.Find(p, X) ? p : defs_1.car(p) === Ci ? list_1.makeList(Ci, list_1.makeList(symbol_1.symbol(defs_1.ABS), defs_1.cadr(p))) : list_1.makeList(defs_1.car(p), ...p.tail().map(walk));
+        return integral_1.realLogs(eval_1.Eval(walk(F)), X);
       }
       function gammaIntegral(F, X, A, B) {
         if (A === symbol_1.symbol(defs_1.INF) && is_1.isZeroAtomOrTensor(B)) {

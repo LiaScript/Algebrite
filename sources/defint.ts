@@ -178,6 +178,7 @@ function definite(F: U, X: U, A: U, B: U): U {
   if ([A, B].some((P) => zeroPowerAt(F, X, P))) {
     return unevaluated;
   }
+  F = realExponentialIntegrals(F, X);
   const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
   const sides = (side: number) => (dir ? [side * dir] : [-1, 1]);
   const atBounds = (G: U) => [limit(G, X, B, sides(-1)), limit(G, X, A, sides(1))];
@@ -212,6 +213,22 @@ function definite(F: U, X: U, A: U, B: U): U {
     return unevaluated;
   }
   return add(subtract(arg1, arg2), dir < 0 ? negate(jumps) : jumps);
+}
+
+// Ei(x)-log(x) and Ci(x)-log(x) for the bounds below 0: Ci(abs(x)) has the
+// derivative cos(x)/x, too, and is real there
+function realExponentialIntegrals(F: U, X: U): U {
+  const Ci = usr_symbol('Ci');
+  if (!Find(F, Ci) && !Find(F, usr_symbol('Ei'))) {
+    return F;
+  }
+  const walk = (p: U): U =>
+    !iscons(p) || !Find(p, X)
+      ? p
+      : car(p) === Ci
+      ? makeList(Ci, makeList(symbol(ABS), cadr(p)))
+      : makeList(car(p), ...p.tail().map(walk));
+  return realLogs(Eval(walk(F)), X);
 }
 
 // int_0^inf X^p*exp(c-a*X^k) dX = exp(c)*Gamma(s)/(k*a^s), s = (p+1)/k, for

@@ -21,7 +21,7 @@ import {
 } from '../runtime/defs';
 import { check_esc_flag, stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
-import { facts } from './assume';
+import { constantSign, facts, hasSymbol } from './assume';
 import { add_numbers } from './bignum';
 import { Eval } from './eval';
 import { isminusone, isZeroAtom, isZeroAtomOrTensor } from './is';
@@ -100,7 +100,8 @@ function absorbIntoInfinity(terms: U[]): U[] {
 
 function hasKnownSign(t: U): boolean {
   const f = facts(t);
-  return !!(f.positive || f.negative || f.zero);
+  // Ei(1), zeta(3): a finite number, too
+  return !!(f.positive || f.negative || f.zero) || (!hasSymbol(t) && constantSign(t) !== undefined);
 }
 
 // Add terms, returns one expression.

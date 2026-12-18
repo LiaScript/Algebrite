@@ -18,6 +18,10 @@ const scan_1 = require("./scan");
 const call = (name, ...args) => list_1.makeList(symbol_1.usr_symbol(name), ...args);
 const sq = (x) => power_1.power(x, bignum_1.integer(2));
 const halfPi = () => multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2));
+// Ei and Ci go to -inf like log(x) there: left symbolic, Ei(0)-Ei(0) was 0
+function poleAtZero(x) {
+    return is_1.isZeroAtomOrTensor(x) ? run_1.stop('divide by zero') : undefined;
+}
 exports.SPECIAL = {
     lambertw: {
         exact: lambertExact,
@@ -31,10 +35,12 @@ exports.SPECIAL = {
         derivative: (x) => multiply_1.divide(call('sin', x), x)
     },
     Ci: {
+        exact: poleAtZero,
         numeric: (x) => (x > 0 ? cisi(x)[0] : undefined),
         derivative: (x) => multiply_1.divide(call('cos', x), x)
     },
     Ei: {
+        exact: poleAtZero,
         numeric: expIntegralEi,
         derivative: (x) => multiply_1.divide(misc_1.exponential(x), x)
     },

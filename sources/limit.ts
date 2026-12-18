@@ -23,6 +23,7 @@ import {
   isrational,
   issymbol,
   LOG,
+  noexpand,
   MOD,
   NIL,
   POWER,
@@ -80,6 +81,7 @@ import {
 import { add, subtract } from './add';
 import { boundToValue } from './at';
 import { lcm } from './lcm';
+import { factorial } from './factorial';
 import { logarithm } from './log';
 import {
   activeBranch,
@@ -284,6 +286,12 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
       return r;
     }
   }
+  if (['Ei', 'Ci'].some((f) => Find(F, usr_symbol(f)))) {
+    const G = regularizePoles(F, X, A);
+    if (G !== F) {
+      return limit(G, X, A, sides); // the methods below know logarithms
+    }
+  }
   const viaExp = powerLimit(F, X, A, sides);
   if (viaExp !== undefined) {
     return viaExp;
@@ -300,6 +308,7 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
       (ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
       termwise(F, X, A, sides) ||
       combineLogs(F, X, A, sides) ||
+      collectLog(F, X, A, sides) ||
       boundedPlusInfinite(F, X, A, sides) ||
       factorwise(F, X, A, sides) ||
       compose(F, X, A, sides) ||
@@ -451,6 +460,34 @@ function squeeze(F: U, X: U, A: U, sides: number[]): U | undefined {
     ? goesToZero(multiply_all(rest))
     : bounded.length > 1 && bounded.some(goesToZero);
   return squeezed ? Constants.zero : undefined;
+}
+
+// log(x)-cos(x)*log(x)+g(x): the terms with the log go together, the
+// coefficient 1-cos(x) is 0 at the pole
+function collectLog(F: U, X: U, A: U, sides: number[]): U | undefined {
+  if (!isadd(F)) {
+    return undefined;
+  }
+  const logOf = (t: U) =>
+    (ismultiply(t) ? t.tail() : [t]).find((f) => car(f) === symbol(LOG) && Find(f, X));
+  const log = F.tail().map(logOf).find((f) => f);
+  const [withLog, rest] = [true, false].map((yes) =>
+    F.tail().filter((t) => {
+      const f = logOf(t);
+      return (!!f && equal(f, log)) === yes;
+    })
+  );
+  if (!log || withLog.length < 2 || rest.length === 0) {
+    return undefined;
+  }
+  try {
+    const c = withLog.map((t) => divide(t, log)).reduce(add);
+    const L = limit(noexpand(multiply, c, log), X, A, sides);
+    const R = limit(rest.reduce(add), X, A, sides);
+    return Find(L, symbol(INF)) && Find(R, symbol(INF)) ? undefined : add(L, R);
+  } catch (e) {
+    return undefined;
+  }
 }
 
 // inf-inf between logarithms: log(a)-log(b) is log(a/b), for a and b of the
@@ -1241,10 +1278,14 @@ function unboundFloors(F: U, X: U, A: U, sides: number[]): U {
 // the pole in a plain denominator: tan = sin/cos, at g = -n
 // Gamma(g) = Gamma(g+n+2)/(g*(g+1)*...*(g+n+1)) (the evaluator turns
 // Gamma(x+1) into x*Gamma(x) again, Gamma(x+2) it leaves alone) and
-// digamma(g) = digamma(g+n+1) - 1/g - ... - 1/(g+n).
+// digamma(g) = digamma(g+n+1) - 1/g - ... - 1/(g+n). At g = 0
+//   Ei(g) = log(abs(g)) + gamma + g + g^2/(2*2!) + g^3/(3*3!) + ...
+//   Ci(g) = log(g) + gamma - g^2/(2*2!) + g^4/(4*4!) - ...
+// with Euler's constant gamma = -digamma(1).
 function regularizePoles(F: U, X: U, A: U): U {
   const digamma = usr_symbol('digamma');
-  if (![symbol(TAN), symbol(GAMMA), digamma].some((f) => Find(F, f))) {
+  const [Ei, Ci] = [usr_symbol('Ei'), usr_symbol('Ci')];
+  if (![symbol(TAN), symbol(GAMMA), digamma, Ei, Ci].some((f) => Find(F, f))) {
     return F;
   }
   const walk = (p: U): U => {
@@ -1258,6 +1299,17 @@ function regularizePoles(F: U, X: U, A: U): U {
     if (at !== INDETERMINATE) {
       if (head === symbol(TAN) && isZeroAtomOrTensor(cosine(at))) {
         return divide(sine(g), cosine(g));
+      }
+      if ((head === Ei || head === Ci) && isZeroAtomOrTensor(at)) {
+        const start = subtract(
+          logarithm(head === Ei ? abs(g) : g),
+          makeList(digamma, Constants.one)
+        );
+        // shortcut: terms up to g^8, more when an expression cancels all of them
+        return (head === Ei ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 4, 6, 8]).reduce((sum: U, k) => {
+          const c = divide(power(g, integer(k)), multiply(integer(k), factorial(integer(k))));
+          return head === Ci && k % 4 === 2 ? subtract(sum, c) : add(sum, c);
+        }, start);
       }
       const n = isinteger(at) && !isposint(at) ? -nativeInt(at) : NaN;
       const shifted = (k: number) => Eval(makeList(head, add(g, integer(k))));

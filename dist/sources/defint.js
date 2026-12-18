@@ -141,6 +141,7 @@ function definite(F, X, A, B) {
     if ([A, B].some((P) => zeroPowerAt(F, X, P))) {
         return unevaluated;
     }
+    F = realExponentialIntegrals(F, X);
     const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
     const sides = (side) => (dir ? [side * dir] : [-1, 1]);
     const atBounds = (G) => [limit_1.limit(G, X, B, sides(-1)), limit_1.limit(G, X, A, sides(1))];
@@ -176,6 +177,20 @@ function definite(F, X, A, B) {
         return unevaluated;
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+}
+// Ei(x)-log(x) and Ci(x)-log(x) for the bounds below 0: Ci(abs(x)) has the
+// derivative cos(x)/x, too, and is real there
+function realExponentialIntegrals(F, X) {
+    const Ci = symbol_1.usr_symbol('Ci');
+    if (!find_1.Find(F, Ci) && !find_1.Find(F, symbol_1.usr_symbol('Ei'))) {
+        return F;
+    }
+    const walk = (p) => !defs_1.iscons(p) || !find_1.Find(p, X)
+        ? p
+        : defs_1.car(p) === Ci
+            ? list_1.makeList(Ci, list_1.makeList(symbol_1.symbol(defs_1.ABS), defs_1.cadr(p)))
+            : list_1.makeList(defs_1.car(p), ...p.tail().map(walk));
+    return integral_1.realLogs(eval_1.Eval(walk(F)), X);
 }
 // int_0^inf X^p*exp(c-a*X^k) dX = exp(c)*Gamma(s)/(k*a^s), s = (p+1)/k, for
 // k, a, s > 0, term by term in a sum. A single term with a < 0 or s <= 0

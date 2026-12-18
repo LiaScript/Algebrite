@@ -309,3 +309,66 @@ run_test([
   'cfrac(sqrt(2),4)',
   '[1,2,2,2]',
 ]);
+
+// Ei and Ci have a logarithmic pole at 0, Ei(x) = log(abs(x))+gamma+x+...,
+// gamma = -digamma(1); values checked by numerical integration
+run_test([
+  'Ei(0)',
+  'Stop: divide by zero',
+
+  'Ci(0)',
+  'Stop: divide by zero',
+
+  'limit(Ei(x),x,0)',
+  '-inf',
+
+  'limit(x*Ei(x),x,0)',
+  '0',
+
+  'limit(Ei(x)-log(x),x,0,right)',
+  '-digamma(1)',
+
+  'limit((Ci(x)-log(x)+digamma(1))/x^2,x,0,right)',
+  '-1/4',
+
+  'limit(cos(x)*log(x)-log(x)+x+3,x,0,right)',
+  '3',
+
+  // 0.693147, was 0
+  'defint((exp(-x)-exp(-2*x))/x,x,0,inf)',
+  'log(2)',
+
+  // -0.577216, was -inf
+  'defint(exp(-x)*log(x),x,0,inf)',
+  'digamma(1)',
+
+  // 0.422784
+  'defint(x*exp(-x)*log(x),x,0,inf)',
+  '1+digamma(1)',
+
+  // -0.239812
+  'defint(sin(x)*log(x),x,0,1)',
+  'Ci(1)+digamma(1)',
+
+  // 2.114502, was complex like the next two
+  'defint((exp(x)-1)/x,x,-1,1)',
+  '-Ei(-1)+Ei(1)',
+
+  // odd integrand
+  'defint((1-cos(x))/x,x,-1,1)',
+  '0',
+
+  // -0.607570
+  'defint((1-cos(x))/x,x,-2,1)',
+  '-Ci(1)+Ci(2)-log(2)',
+
+  'defint(exp(x)/x,x,0,1)',
+  'inf',
+
+  // finite constants of any sign disappear beside inf, symbols do not
+  'inf+Ei(1)+zeta(3)+digamma(1)',
+  'inf',
+
+  'inf+a',
+  'a+inf',
+]);

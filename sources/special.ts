@@ -41,6 +41,11 @@ const call = (name: string, ...args: U[]) => makeList(usr_symbol(name), ...args)
 const sq = (x: U) => power(x, integer(2));
 const halfPi = () => divide(Constants.Pi(), integer(2));
 
+// Ei and Ci go to -inf like log(x) there: left symbolic, Ei(0)-Ei(0) was 0
+function poleAtZero(x: U): undefined {
+  return isZeroAtomOrTensor(x) ? stop('divide by zero') : undefined;
+}
+
 export const SPECIAL: { [name: string]: Special } = {
   lambertw: {
     exact: lambertExact,
@@ -54,10 +59,12 @@ export const SPECIAL: { [name: string]: Special } = {
     derivative: (x) => divide(call('sin', x), x)
   },
   Ci: {
+    exact: poleAtZero,
     numeric: (x) => (x > 0 ? cisi(x)[0] : undefined),
     derivative: (x) => divide(call('cos', x), x)
   },
   Ei: {
+    exact: poleAtZero,
     numeric: expIntegralEi,
     derivative: (x) => divide(exponential(x), x)
   },
