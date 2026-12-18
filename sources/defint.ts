@@ -25,7 +25,7 @@ import {
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, add_all, subtract } from './add';
 import { isNegative, isNonzero, isPositive } from './assume';
@@ -150,7 +150,12 @@ function definite(F: U, X: U, A: U, B: U): U {
   // the calculation of the multiple
   // integrals.
   const integrand = F;
-  F = antiderivative || integral(F, X); // contains the antiderivative of F
+  try {
+    F = antiderivative || integral(F, X); // contains the antiderivative of F
+  } catch (e) {
+    check_esc_flag();
+    return unevaluated; // float() finds its value, see quadrature.ts
+  }
   if (Find(F, symbol(INTEGRAL))) {
     return defintOfUnknown(integrand, X, A, B) || unevaluated;
   }

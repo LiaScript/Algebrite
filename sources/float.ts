@@ -8,6 +8,7 @@ import {
   Constants,
   COS,
   DEBUG,
+  DEFINT,
   defs,
   Double,
   E,
@@ -33,6 +34,7 @@ import { bignum_float, double, nativeInt } from './bignum';
 import { Eval } from './eval';
 import { isfloating } from './is';
 import { makeList } from './list';
+import { numericDefint } from './quadrature';
 import { copy_tensor } from './tensor';
 
 // float(x) in double precision, float(x, n) to n significant digits
@@ -110,6 +112,11 @@ export function yyfloat(p1: U): U {
 
 function yyfloat_(p1: U): U {
   if (iscons(p1)) {
+    if (car(p1) === symbol(DEFINT)) {
+      // without a value the exact call: floats in it help nobody
+      const value = numericDefint(p1);
+      return value === undefined ? p1 : double(value);
+    }
     return bigTrig(p1) ?? makeList(...p1.map(yyfloat_));
   }
   if (istensor(p1)) {

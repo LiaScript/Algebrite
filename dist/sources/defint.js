@@ -117,7 +117,13 @@ function definite(F, X, A, B) {
     // the calculation of the multiple
     // integrals.
     const integrand = F;
-    F = antiderivative || integral_1.integral(F, X); // contains the antiderivative of F
+    try {
+        F = antiderivative || integral_1.integral(F, X); // contains the antiderivative of F
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return unevaluated; // float() finds its value, see quadrature.ts
+    }
     if (find_1.Find(F, symbol_1.symbol(defs_1.INTEGRAL))) {
         return defintOfUnknown(integrand, X, A, B) || unevaluated;
     }

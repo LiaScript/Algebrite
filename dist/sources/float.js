@@ -10,6 +10,7 @@ const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
+const quadrature_1 = require("./quadrature");
 const tensor_1 = require("./tensor");
 // float(x) in double precision, float(x, n) to n significant digits
 function Eval_float(p1) {
@@ -83,6 +84,11 @@ exports.yyfloat = yyfloat;
 function yyfloat_(p1) {
     var _a;
     if (defs_1.iscons(p1)) {
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT)) {
+            // without a value the exact call: floats in it help nobody
+            const value = quadrature_1.numericDefint(p1);
+            return value === undefined ? p1 : bignum_1.double(value);
+        }
         return (_a = bigTrig(p1)) !== null && _a !== void 0 ? _a : list_1.makeList(...p1.map(yyfloat_));
     }
     if (defs_1.istensor(p1)) {

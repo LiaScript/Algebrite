@@ -540,10 +540,11 @@ run_test([
   'defint(1/(2+cos(x))+1/(2+cos(1/3*x)),x,0,1000)',
 
   // in float mode every product has the factor 1.0: taking constant factors
-  // out of the integrand must not go round in circles (no result here, the
-  // condition abs(x)<1/2 is not linear)
+  // out of the integrand must not go round in circles (no exact result
+  // here, the condition abs(x)<1/2 is not linear)
   'float(defint(x*piecewise(1/(x^2+1),abs(x)<1/2,2),x,-5/2,7/2))',
-  'defint(1.0*x*piecewise(1/(1.0+x^2.0),abs(x)<0.5,2.0),x,-2.5,3.5)',
+  // 2*x from 5/2 to 7/2, the rest is odd: 49/4-25/4
+  '6.000000...',
 
   // log(x) = 0 at 1, found by the scan
   'defint(1/log(x),x,1/2,2)',
@@ -600,7 +601,7 @@ run_test([
   // an unevaluated piece inside a result: float() used to evaluate it
   // again without end
   'float(defint(piecewise(1/(b+cos(x)),x<7,1),x,0,8))',
-  '1.0+defint(1/(b+cos(x)),x,0.0,7.0)',
+  '1.0+defint(1/(b+cos(x)),x,0,7)',
 
   // 4.87353490846 = 1+integral of 1/(2+cos(x)) over [0,7]
   'near6(eval(defint(piecewise(1/(b+cos(x)),x<7,1),x,0,8),b,2),4.87353490846)',

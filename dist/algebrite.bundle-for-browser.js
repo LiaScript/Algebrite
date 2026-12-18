@@ -3586,6 +3586,256 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/subst.js
+  var require_subst = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/subst.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.subst = void 0;
+      var alloc_1 = require_alloc();
+      var defs_1 = require_defs();
+      var misc_1 = require_misc();
+      var at_1 = require_at();
+      var list_1 = require_list();
+      var tensor_1 = require_tensor();
+      var symbol_1 = require_symbol();
+      function subst(expr, oldExpr, newExpr) {
+        if (oldExpr === symbol_1.symbol(defs_1.NIL) || newExpr === symbol_1.symbol(defs_1.NIL)) {
+          return expr;
+        }
+        if (defs_1.istensor(expr)) {
+          const p4 = alloc_1.alloc_tensor(expr.tensor.nelem);
+          p4.tensor.ndim = expr.tensor.ndim;
+          p4.tensor.dim = Array.from(expr.tensor.dim);
+          p4.tensor.elem = expr.tensor.elem.map((el) => {
+            const result = subst(el, oldExpr, newExpr);
+            tensor_1.check_tensor_dimensions(p4);
+            return result;
+          });
+          return p4;
+        }
+        if (misc_1.equal(expr, oldExpr)) {
+          return newExpr;
+        }
+        if (defs_1.iscons(expr)) {
+          const bound = substBound(expr, oldExpr, newExpr);
+          if (bound !== void 0) {
+            return bound;
+          }
+          return new defs_1.Cons(subst(defs_1.car(expr), oldExpr, newExpr), subst(defs_1.cdr(expr), oldExpr, newExpr));
+        }
+        return expr;
+      }
+      exports.subst = subst;
+      function substBound(expr, oldExpr, newExpr) {
+        const head = defs_1.car(expr);
+        const sub = (p) => subst(p, oldExpr, newExpr);
+        if ((head === symbol_1.symbol(defs_1.DERIVATIVE) || head === symbol_1.symbol(defs_1.INTEGRAL)) && misc_1.equal(defs_1.caddr(expr), oldExpr)) {
+          return at_1.canRename(expr, newExpr) ? void 0 : at_1.makeAt(expr, oldExpr, newExpr);
+        }
+        if ((head === symbol_1.symbol(defs_1.AT) || head === symbol_1.symbol(defs_1.SUM) || head === symbol_1.symbol(defs_1.PRODUCT)) && misc_1.equal(defs_1.caddr(expr), oldExpr)) {
+          const [f, x, ...rest] = expr.tail();
+          return list_1.makeList(head, f, x, ...rest.map(sub));
+        }
+        if (head === symbol_1.symbol(defs_1.DEFINT)) {
+          const [f, ...ranges] = expr.tail();
+          const vars = ranges.filter((_, i) => i % 3 === 0);
+          if (vars.some((v) => misc_1.equal(v, oldExpr))) {
+            return list_1.makeList(head, f, ...ranges.map((r, i) => i % 3 === 0 ? r : sub(r)));
+          }
+        }
+        return void 0;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/quadrature.js
+  var require_quadrature = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/quadrature.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.numericDefint = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var subst_1 = require_subst();
+      var TOLERANCE = 1e-11;
+      var MAX_CALLS = 3e5;
+      var MAX_DEPTH = 45;
+      function numericDefint(p1) {
+        if (!defs_1.iscons(p1) || p1.tail().length !== 4) {
+          return void 0;
+        }
+        const [f, x, a, b] = p1.tail();
+        const [lo, hi] = [bound(a), bound(b)];
+        if (isNaN(lo) || isNaN(hi)) {
+          return void 0;
+        }
+        if (lo === hi) {
+          return 0;
+        }
+        if (lo > hi) {
+          const r = integrate(f, x, b, a, hi, lo);
+          return r === void 0 ? void 0 : -r;
+        }
+        return integrate(f, x, a, b, lo, hi);
+      }
+      exports.numericDefint = numericDefint;
+      function bound(p) {
+        if (p === symbol_1.symbol(defs_1.INF)) {
+          return Infinity;
+        }
+        if (misc_1.equal(p, multiply_1.negate(symbol_1.symbol(defs_1.INF)))) {
+          return -Infinity;
+        }
+        const d = float_1.zzfloat(p);
+        return defs_1.isdouble(d) ? d.d : NaN;
+      }
+      function integrate(f, x, a, b, lo, hi) {
+        const u = symbol_1.usr_symbol("$u");
+        const from = (p) => compile(defs_1.noFloats(() => eval_1.Eval(subst_1.subst(f, x, p))), u);
+        const halves = lo === -Infinity && hi === Infinity ? [[from(u), Infinity], [from(multiply_1.negate(u)), Infinity]] : hi === Infinity ? [[from(add_1.add(a, u)), Infinity]] : lo === -Infinity ? [[from(add_1.subtract(b, u)), Infinity]] : [[from(add_1.add(a, u)), (hi - lo) / 2], [from(add_1.subtract(b, u)), (hi - lo) / 2]];
+        const budget = { calls: 0 };
+        let [value, size] = [0, 0];
+        for (const [g, L] of halves) {
+          const cuts = L === Infinity ? [0, 1, 10, 100, Infinity] : [0, L / 4, L / 2, L];
+          for (let i = 1; i < cuts.length; i++) {
+            const part = onPiece(g, cuts[i - 1], cuts[i], size, budget, 0);
+            if (part === void 0) {
+              return void 0;
+            }
+            value += part[0];
+            size += part[1];
+          }
+        }
+        return Math.abs(value) < 1e-14 * size ? 0 : value;
+      }
+      function onPiece(g, p, q, size, budget, depth) {
+        run_1.check_esc_flag();
+        const term = (t) => {
+          budget.calls++;
+          if (q === Infinity) {
+            const e2 = Math.exp(Math.PI / 2 * Math.sinh(t));
+            return g(p + e2) * e2 * (Math.PI / 2) * Math.cosh(t);
+          }
+          const e = Math.exp(-Math.PI * Math.sinh(t));
+          const s = 1 / (1 + e);
+          return g(p + (q - p) * s) * (q - p) * s * (e / (1 + e)) * Math.PI * Math.cosh(t);
+        };
+        let [sum, abs] = [0, 0];
+        let dead = true;
+        const run = (t, h2) => {
+          let [v, before] = [0, 0];
+          for (let quiet = 0; Math.abs(t) < 6.5 && quiet < 4; t += h2) {
+            const next = term(t);
+            if (!isFinite(next)) {
+              dead = dead && (Math.abs(t) > 3 || abs > 0 && Math.max(v, before) <= 1e-12 * abs);
+              break;
+            }
+            [v, before] = [Math.abs(next), v];
+            sum += next;
+            abs += v;
+            quiet = v <= 1e-18 * abs && abs > 0 ? quiet + 1 : 0;
+          }
+          dead = dead && Math.max(v, before) <= 1e-9 * abs;
+        };
+        let h = 1 / 4;
+        run(0, h);
+        run(-h, -h);
+        let previous = sum * h;
+        for (let level = 0; level < 5; level++) {
+          dead = true;
+          run(h / 2, h);
+          run(-h / 2, -h);
+          h /= 2;
+          const value = sum * h;
+          const scale = Math.max(abs * h, size);
+          if (dead && level > 0 && Math.abs(value - previous) <= TOLERANCE * scale) {
+            return [value, abs * h];
+          }
+          previous = value;
+        }
+        if (q === Infinity || depth >= MAX_DEPTH || budget.calls > MAX_CALLS) {
+          return void 0;
+        }
+        const m = (p + q) / 2;
+        const whole = Math.max(size, abs * h);
+        const left = onPiece(g, p, m, whole, budget, depth + 1);
+        const right = left && onPiece(g, m, q, whole, budget, depth + 1);
+        return right && [left[0] + right[0], left[1] + right[1]];
+      }
+      function compile(f, x) {
+        const fast = compileNode(f, x);
+        return (v) => {
+          const r = fast(v);
+          return isNaN(r) ? slow(f, x)(v) : r;
+        };
+      }
+      var slow = (f, x) => (v) => {
+        try {
+          const r = float_1.zzfloat(subst_1.subst(f, x, bignum_1.double(v)));
+          return defs_1.isdouble(r) ? r.d : NaN;
+        } catch (e) {
+          run_1.check_esc_flag();
+          return NaN;
+        }
+      };
+      var oneArgument = () => [
+        [defs_1.ABS, Math.abs],
+        [defs_1.ARCCOS, Math.acos],
+        [defs_1.ARCSIN, Math.asin],
+        [defs_1.ARCTAN, Math.atan],
+        [defs_1.ARCTANH, Math.atanh],
+        [defs_1.COS, Math.cos],
+        [defs_1.COSH, Math.cosh],
+        [defs_1.LOG, Math.log],
+        [defs_1.SGN, Math.sign],
+        [defs_1.SIN, Math.sin],
+        [defs_1.SINH, Math.sinh],
+        [defs_1.TAN, Math.tan],
+        [defs_1.TANH, Math.tanh]
+      ];
+      function compileNode(p, x) {
+        if (p === x) {
+          return (v) => v;
+        }
+        if (!find_1.Find(p, x)) {
+          const c = slow(p, x)(0);
+          return () => c;
+        }
+        if (!defs_1.iscons(p)) {
+          return () => NaN;
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.DEFINT)) {
+          return (v) => {
+            var _a;
+            return (_a = numericDefint(subst_1.subst(p, x, bignum_1.double(v)))) !== null && _a !== void 0 ? _a : NaN;
+          };
+        }
+        const args = p.tail().map((q) => compileNode(q, x));
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.ADD)) {
+          return (v) => args.reduce((s, g) => s + g(v), 0);
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.MULTIPLY)) {
+          return (v) => args.reduce((s, g) => s * g(v), 1);
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.POWER)) {
+          const [base, exponent] = args;
+          return defs_1.cadr(p) === symbol_1.symbol(defs_1.E) ? (v) => Math.exp(exponent(v)) : (v) => Math.pow(base(v), exponent(v));
+        }
+        const fn = args.length === 1 && oneArgument().find(([name]) => defs_1.car(p) === symbol_1.symbol(name));
+        return fn ? (v) => fn[1](args[0](v)) : slow(p, x);
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/float.js
   var require_float = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/float.js"(exports) {
@@ -3601,6 +3851,7 @@
       var eval_1 = require_eval();
       var is_1 = require_is();
       var list_1 = require_list();
+      var quadrature_1 = require_quadrature();
       var tensor_1 = require_tensor();
       function Eval_float(p1) {
         if (defs_1.caddr(p1) !== symbol_1.symbol(defs_1.NIL)) {
@@ -3640,6 +3891,10 @@
       function yyfloat_(p1) {
         var _a;
         if (defs_1.iscons(p1)) {
+          if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT)) {
+            const value = quadrature_1.numericDefint(p1);
+            return value === void 0 ? p1 : bignum_1.double(value);
+          }
           return (_a = bigTrig(p1)) !== null && _a !== void 0 ? _a : list_1.makeList(...p1.map(yyfloat_));
         }
         if (defs_1.istensor(p1)) {
@@ -6105,69 +6360,6 @@
         });
       }
       exports.polar = polar;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/subst.js
-  var require_subst = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/subst.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.subst = void 0;
-      var alloc_1 = require_alloc();
-      var defs_1 = require_defs();
-      var misc_1 = require_misc();
-      var at_1 = require_at();
-      var list_1 = require_list();
-      var tensor_1 = require_tensor();
-      var symbol_1 = require_symbol();
-      function subst(expr, oldExpr, newExpr) {
-        if (oldExpr === symbol_1.symbol(defs_1.NIL) || newExpr === symbol_1.symbol(defs_1.NIL)) {
-          return expr;
-        }
-        if (defs_1.istensor(expr)) {
-          const p4 = alloc_1.alloc_tensor(expr.tensor.nelem);
-          p4.tensor.ndim = expr.tensor.ndim;
-          p4.tensor.dim = Array.from(expr.tensor.dim);
-          p4.tensor.elem = expr.tensor.elem.map((el) => {
-            const result = subst(el, oldExpr, newExpr);
-            tensor_1.check_tensor_dimensions(p4);
-            return result;
-          });
-          return p4;
-        }
-        if (misc_1.equal(expr, oldExpr)) {
-          return newExpr;
-        }
-        if (defs_1.iscons(expr)) {
-          const bound = substBound(expr, oldExpr, newExpr);
-          if (bound !== void 0) {
-            return bound;
-          }
-          return new defs_1.Cons(subst(defs_1.car(expr), oldExpr, newExpr), subst(defs_1.cdr(expr), oldExpr, newExpr));
-        }
-        return expr;
-      }
-      exports.subst = subst;
-      function substBound(expr, oldExpr, newExpr) {
-        const head = defs_1.car(expr);
-        const sub = (p) => subst(p, oldExpr, newExpr);
-        if ((head === symbol_1.symbol(defs_1.DERIVATIVE) || head === symbol_1.symbol(defs_1.INTEGRAL)) && misc_1.equal(defs_1.caddr(expr), oldExpr)) {
-          return at_1.canRename(expr, newExpr) ? void 0 : at_1.makeAt(expr, oldExpr, newExpr);
-        }
-        if ((head === symbol_1.symbol(defs_1.AT) || head === symbol_1.symbol(defs_1.SUM) || head === symbol_1.symbol(defs_1.PRODUCT)) && misc_1.equal(defs_1.caddr(expr), oldExpr)) {
-          const [f, x, ...rest] = expr.tail();
-          return list_1.makeList(head, f, x, ...rest.map(sub));
-        }
-        if (head === symbol_1.symbol(defs_1.DEFINT)) {
-          const [f, ...ranges] = expr.tail();
-          const vars = ranges.filter((_, i) => i % 3 === 0);
-          if (vars.some((v) => misc_1.equal(v, oldExpr))) {
-            return list_1.makeList(head, f, ...ranges.map((r, i) => i % 3 === 0 ? r : sub(r)));
-          }
-        }
-        return void 0;
-      }
     }
   });
 
@@ -21591,7 +21783,12 @@ FACTOR=${p8}`);
         }
         checkNoInteriorPole(F, X, A, B);
         const integrand = F;
-        F = antiderivative || integral_1.integral(F, X);
+        try {
+          F = antiderivative || integral_1.integral(F, X);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return unevaluated;
+        }
         if (find_1.Find(F, symbol_1.symbol(defs_1.INTEGRAL))) {
           return defintOfUnknown(integrand, X, A, B) || unevaluated;
         }

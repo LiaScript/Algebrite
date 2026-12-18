@@ -706,6 +706,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_quadrature",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/quadrature.ts",
+)
+
+nodejs_test(
     name = "test_integral_unknown",
     data = [
         ":tsc",
