@@ -41,7 +41,7 @@ const tensor_1 = require("./tensor");
 // float(solve(...)) solves exactly and converts the solutions afterwards:
 // the polynomial routines cannot work with float coefficients
 function Eval_solve(p1) {
-    return at_1.evalFree(p1, (p) => float_1.evalExactly(solve, p));
+    return at_1.evalFree(p1, (p) => float_1.evalExactly(roots_1.withDecimals(solve), p));
 }
 exports.Eval_solve = Eval_solve;
 function solve(p1) {

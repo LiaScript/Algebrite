@@ -507,9 +507,9 @@ run_test([
   'solve(x^2-2*x-1,x)',
   '[1-2^(1/2),1+2^(1/2)]',
 
-  // float coefficients are not polynomial input for roots, as before
+  // float coefficients are taken as fractions, 2*cos(2/9*pi) = 1.532...
   'roots(x^3-3.0*x+1)',
-  'Stop: roots: 1st argument is not a polynomial in the variable x',
+  '[-1.879385...,0.347296...,1.532089...]',
 
   'nroots(x^3-3*x+1)',
   '[-1.879385...,0.347296...,1.532089...]',

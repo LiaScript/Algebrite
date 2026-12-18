@@ -5495,7 +5495,7 @@
         if (x === 0) {
           return list_1.makeList(symbol_1.symbol(defs_1.POWER), BASE, EXPO);
         }
-        y = mpow_1.mpow(x, a);
+        y = mpow_1.mpow(x, a.abs());
         return EXPO.q.a.isNegative() ? new defs_1.Num(big_integer_1.default.one, y) : new defs_1.Num(y);
       }
       function normalize_angle(A) {
@@ -8749,8 +8749,12 @@
   var require_roots = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/roots.js"(exports) {
       "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.normalizeEquation = exports.equationToExpr = void 0;
+      exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.withDecimals = exports.normalizeEquation = exports.equationToExpr = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
       var alloc_1 = require_alloc();
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -8799,8 +8803,51 @@
         return [POLY1, X1];
       }
       exports.normalizeEquation = normalizeEquation;
+      function withDecimals(f) {
+        return (p1) => {
+          let found = false;
+          const exact = (p) => {
+            if (defs_1.isdouble(p) && Number.isFinite(p.d)) {
+              found = true;
+              return decimalToRational(p.d);
+            }
+            if (defs_1.istensor(p)) {
+              return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(exact)) : p;
+            }
+            return defs_1.iscons(p) ? list_1.makeList(...[...p].map(exact)) : p;
+          };
+          const relations = [defs_1.SETQ, defs_1.TESTEQ, defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE];
+          const sides = (p) => {
+            if (defs_1.istensor(p)) {
+              return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(sides)) : p;
+            }
+            if (defs_1.iscons(p) && relations.some((op) => defs_1.car(p) === symbol_1.symbol(op))) {
+              return list_1.makeList(defs_1.car(p), ...p.tail().map((q) => exact(eval_1.Eval(q))));
+            }
+            const value = eval_1.Eval(p);
+            return defs_1.issymbol(p) && value !== p ? sides(value) : exact(value);
+          };
+          const equation = sides(exact(defs_1.cadr(p1)));
+          if (!found) {
+            return f(p1);
+          }
+          return float_1.zzfloat(f(list_1.makeList(defs_1.car(p1), equation, ...p1.tail().slice(1))));
+        };
+      }
+      exports.withDecimals = withDecimals;
+      function decimalToRational(d) {
+        const short = Number(d.toPrecision(14));
+        const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+        const [mantissa, exponent] = clean.toExponential().split("e");
+        const [whole, digits = ""] = mantissa.split(".");
+        const shift = Number(exponent) - digits.length;
+        const a = big_integer_1.default(whole + digits).multiply(big_integer_1.default(10).pow(Math.max(shift, 0)));
+        const b = big_integer_1.default(10).pow(Math.max(-shift, 0));
+        const g = big_integer_1.default.gcd(a, b);
+        return bignum_1.rational(a.divide(g), b.divide(g));
+      }
       function Eval_roots(p1) {
-        return at_1.evalFree(p1, (p) => float_1.evalExactly(evalRoots, p));
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(withDecimals(evalRoots), p));
       }
       exports.Eval_roots = Eval_roots;
       function evalRoots(POLY) {
@@ -9184,8 +9231,12 @@
   var require_solve_transcendental = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js"(exports) {
       "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.tidySolutions = exports.solveEquation = exports.solveWithFamily = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -9440,6 +9491,13 @@
             break;
           case "radical": {
             const e = defs_1.caddr(kernel);
+            if (!find_1.Find(c, x) && assume_1.isPositive(c)) {
+              eqs = principalRoots(c, e).map((r) => add_1.subtract(g, r));
+              break;
+            }
+            if (big_integer_1.default.max(e.a.abs(), e.b).greater(MAX_RADICAL)) {
+              cannot(x);
+            }
             const p = bignum_1.integer(e.a.toJSNumber());
             const q = bignum_1.integer(e.b.toJSNumber());
             if (e.b.isEven() && is_1.isnegativenumber(c)) {
@@ -9452,6 +9510,22 @@
             cannot(x);
         }
         return eqs.reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
+      }
+      var MAX_RADICAL = 100;
+      function principalRoots(c, e) {
+        const inverse = multiply_1.divide(defs_1.Constants.one, e);
+        const size = power_1.power(c, inverse);
+        const last = Math.floor(Math.abs(toNumber(e)) / 2);
+        if (last > MAX_RADICAL) {
+          run_1.stop("solve: too many solutions");
+        }
+        const out = [size];
+        for (let k = 1; k <= last; k++) {
+          const angle = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2 * k), inverse), defs_1.Constants.Pi());
+          const [re, im] = [call(defs_1.COS, angle), multiply_1.multiply(defs_1.Constants.imaginaryunit, call(defs_1.SIN, angle))];
+          out.push(multiply_1.multiply(size, add_1.add(re, im)), multiply_1.multiply(size, add_1.subtract(re, im)));
+        }
+        return out;
       }
       function call(fn, ...args) {
         return eval_1.Eval(list_1.makeList(symbol_1.usr_symbol(fn), ...args));
@@ -9826,24 +9900,22 @@
         return find_1.Find(slope, x) ? result : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
       }
       function holds(E, x, c) {
+        const size = (p) => toNumber(abs_1.absval(float_1.zzfloat(p)));
         try {
-          let v = eval_1.Eval(subst_1.subst(E, x, c));
+          const v = eval_1.Eval(subst_1.subst(E, x, c));
           if (is_1.isZeroAtomOrTensor(v)) {
             return true;
           }
-          v = simplify_1.simplify(v);
-          if (is_1.isZeroAtomOrTensor(v)) {
-            return true;
-          }
-          const m = float_1.zzfloat(abs_1.absval(v));
-          if (!defs_1.isdouble(m)) {
-            return true;
+          let m = size(v);
+          if (Number.isNaN(m)) {
+            const w = simplify_1.simplify(v);
+            m = is_1.isZeroAtomOrTensor(w) ? 0 : size(w);
           }
           const scale = (defs_1.isadd(E) ? E.tail() : [E]).reduce((max, t) => {
-            const size = float_1.zzfloat(abs_1.absval(eval_1.Eval(subst_1.subst(t, x, c))));
-            return defs_1.isdouble(size) && size.d > max ? size.d : max;
+            const s = size(eval_1.Eval(subst_1.subst(t, x, c)));
+            return s > max ? s : max;
           }, 1);
-          return Math.abs(m.d) < 1e-9 * scale;
+          return Number.isNaN(m) || m < 1e-9 * scale || is_1.isZeroAtomOrTensor(simplify_1.simplify(v));
         } catch (e) {
           return false;
         }
@@ -23436,7 +23508,7 @@ FACTOR=${p8}`);
       var guess_1 = require_guess();
       var tensor_1 = require_tensor();
       function Eval_solve(p1) {
-        return at_1.evalFree(p1, (p) => float_1.evalExactly(solve, p));
+        return at_1.evalFree(p1, (p) => float_1.evalExactly(roots_1.withDecimals(solve), p));
       }
       exports.Eval_solve = Eval_solve;
       function solve(p1) {

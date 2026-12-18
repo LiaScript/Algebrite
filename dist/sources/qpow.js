@@ -90,7 +90,7 @@ function qpowf(BASE, EXPO) {
     if (x === 0) {
         return list_1.makeList(symbol_1.symbol(defs_1.POWER), BASE, EXPO);
     }
-    y = mpow_1.mpow(x, a);
+    y = mpow_1.mpow(x, a.abs());
     return EXPO.q.a.isNegative() ? new defs_1.Num(big_integer_1.default.one, y) : new defs_1.Num(y);
 }
 //-----------------------------------------------------------------------------

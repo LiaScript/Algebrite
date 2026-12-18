@@ -125,7 +125,7 @@ function qpowf(BASE: Num, EXPO: Num): U {
     return makeList(symbol(POWER), BASE, EXPO);
   }
 
-  y = mpow(x, a);
+  y = mpow(x, a.abs());
 
   return EXPO.q.a.isNegative() ? new Num(bigInt.one, y) : new Num(y);
 }

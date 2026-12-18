@@ -1,6 +1,10 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.normalizeEquation = exports.equationToExpr = void 0;
+exports.rootsList = exports.roots = exports.keepAssumedRoots = exports.Eval_roots = exports.withDecimals = exports.normalizeEquation = exports.equationToExpr = void 0;
+const big_integer_1 = __importDefault(require("big-integer"));
 const alloc_1 = require("../runtime/alloc");
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -57,8 +61,58 @@ function normalizeEquation(callExpr) {
     return [POLY1, X1];
 }
 exports.normalizeEquation = normalizeEquation;
+// solve and roots with decimal numbers in the equation: 0.5 is taken as 1/2,
+// the exact algorithm runs and its result is converted back. The numbers may
+// also come out of variables and functions, so each side is evaluated here;
+// not the equation itself, x+y=3 would define a function.
+function withDecimals(f) {
+    return (p1) => {
+        let found = false;
+        const exact = (p) => {
+            if (defs_1.isdouble(p) && Number.isFinite(p.d)) {
+                found = true;
+                return decimalToRational(p.d);
+            }
+            if (defs_1.istensor(p)) {
+                return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(exact)) : p;
+            }
+            return defs_1.iscons(p) ? list_1.makeList(...[...p].map(exact)) : p;
+        };
+        const relations = [defs_1.SETQ, defs_1.TESTEQ, defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE];
+        const sides = (p) => {
+            if (defs_1.istensor(p)) {
+                return p.ndim === 1 ? scan_1.build_tensor(p.elem.map(sides)) : p;
+            }
+            if (defs_1.iscons(p) && relations.some((op) => defs_1.car(p) === symbol_1.symbol(op))) {
+                return list_1.makeList(defs_1.car(p), ...p.tail().map((q) => exact(eval_1.Eval(q))));
+            }
+            // a name may stand for an equation or a list of them
+            const value = eval_1.Eval(p);
+            return defs_1.issymbol(p) && value !== p ? sides(value) : exact(value);
+        };
+        const equation = sides(exact(defs_1.cadr(p1)));
+        if (!found) {
+            return f(p1);
+        }
+        return float_1.zzfloat(f(list_1.makeList(defs_1.car(p1), equation, ...p1.tail().slice(1))));
+    };
+}
+exports.withDecimals = withDecimals;
+// The decimal number that d is printed as, without the rounding error of
+// 0.1+0.2 = 0.30000000000000004.
+function decimalToRational(d) {
+    const short = Number(d.toPrecision(14));
+    const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+    const [mantissa, exponent] = clean.toExponential().split('e');
+    const [whole, digits = ''] = mantissa.split('.');
+    const shift = Number(exponent) - digits.length;
+    const a = big_integer_1.default(whole + digits).multiply(big_integer_1.default(10).pow(Math.max(shift, 0)));
+    const b = big_integer_1.default(10).pow(Math.max(-shift, 0));
+    const g = big_integer_1.default.gcd(a, b);
+    return bignum_1.rational(a.divide(g), b.divide(g));
+}
 function Eval_roots(p1) {
-    return at_1.evalFree(p1, (p) => float_1.evalExactly(evalRoots, p));
+    return at_1.evalFree(p1, (p) => float_1.evalExactly(withDecimals(evalRoots), p));
 }
 exports.Eval_roots = Eval_roots;
 function evalRoots(POLY) {

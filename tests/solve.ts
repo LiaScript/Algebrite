@@ -214,10 +214,10 @@ run_test([
 
   // rounding errors are no contradiction: both equations are x+2*y = 3
   'solve([0.1*x+0.2*y=0.3,0.3*x+0.6*y=0.9],[x,y])',
-  '[3.000000...-2.0*y,y]',
+  '[3.0-2.0*y,y]',
 
   'solve([0.1*x=0.3,x=3],[x])',
-  '[3.000000...]',
+  '[3.0]',
 
   'solve([0.1*x+0.2*y=0.3,x+2*y=4],[x,y])',
   'Stop: solve: system has no solution',
@@ -324,4 +324,88 @@ run_test([
 
   'solve(Y*s+3*Y-2,Y)',
   '2/(s+3)',
+]);
+
+// Decimal numbers: solved with the exact fraction, the result is decimal.
+run_test([
+  'solve(sin(x)=0.5,x)',
+  '[0.523599...,2.617994...]',
+
+  'solve(sin(x)=0.5,x,n)',
+  '[0.523599...+6.283185...*n,2.617994...+6.283185...*n]',
+
+  'solve(2.5*x=5,x)',
+  '2.0',
+
+  // (x+2)*(x-1.5)
+  'solve(x^2+0.5*x-3,x)',
+  '[-2.0,1.5]',
+
+  'roots(x^2+0.5*x-3,x)',
+  '[-2.0,1.5]',
+
+  // log(2)/log(1.05)
+  'solve(1000*1.05^x=2000,x)',
+  '14.206699...',
+
+  'solve(x^1.5=8,x)',
+  '4.0',
+
+  'solve(0.5*x+a=1,x)',
+  '2.0-2.0*a',
+
+  // the rounding error of 0.1+0.2 is no part of the number
+  'solve((0.1+0.2)*x=0.3,x)',
+  '1.0',
+
+  'solve([x*y=0.5,x+y=1.5],[x,y])',
+  '[[0.5,1.0],[1.0,0.5]]',
+
+  'solve(x^2>0.5,x)',
+  'or(x<-0.707107...,x>0.707107...)',
+
+  'solve(sin(x)>0.5,x)',
+  'and(x>0.523599...,x<2.617994...)',
+
+  // out of a variable or a function
+  'c=0.25\nsolve(x^2=c,x)',
+  '[-0.5,0.5]',
+
+  'solve(x=float(pi),x)',
+  '3.141593...',
+
+  // 10^(-20) and a fraction of 16 digits
+  'solve(x^2=1.0e-20,x)',
+  '[-1.0*10^(-10),1.0*10^(-10)]',
+
+  'solve(x^2=float(1/3),x)',
+  '[-0.577350...,0.577350...]',
+
+  // 2^(1/1.234567), without the power 1234567
+  'solve(x^1.234567=2,x)',
+  '1.753212...',
+
+  'solve(sin(x)=1.5,x)',
+  'Stop: solve: no solution',
+]);
+
+// z^e = c for a fraction e: c^(1/e)*exp(2*pi*i*k/e) for the angles below pi
+run_test([
+  // 6/7*pi*7/3 = 2*pi; the other 7th roots of 8 do not solve it
+  'solve(x^(7/3)=2,x)',
+  '[2^(3/7),i*2^(3/7)*sin(6/7*pi)+2^(3/7)*cos(6/7*pi),-i*2^(3/7)*sin(6/7*pi)+2^(3/7)*cos(6/7*pi)]',
+
+  'solve(x^(17/10)=2,x)',
+  '2^(10/17)',
+
+  // (8*exp(2/5*pi*i))^(5/3) = 32*exp(2/3*pi*i)
+  'solve(x^(5/3)=32,x)',
+  '8',
+
+  // used to give 1/0
+  'sqrt(1/10^20)',
+  '1/10000000000',
+
+  '(10^21)^(-1/3)',
+  '1/10000000',
 ]);

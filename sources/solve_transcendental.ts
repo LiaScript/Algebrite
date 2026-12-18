@@ -28,7 +28,7 @@ import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { absval } from './abs';
-import { withSign } from './assume';
+import { isPositive, withSign } from './assume';
 import { add, add_all, subtract } from './add';
 import { integer, rational } from './bignum';
 import { coeff } from './coeff';
@@ -348,6 +348,14 @@ function invert(kernel: U, what: Kind, c: U, x: U, depth: number): U[] {
       break;
     case 'radical': {
       const e = caddr(kernel) as Num;
+      if (!Find(c, x) && isPositive(c)) {
+        eqs = principalRoots(c, e).map((r) => subtract(g, r));
+        break;
+      }
+      // g^1.234567 = a would be taken to the power 10^6
+      if (bigInt.max(e.a.abs(), e.b).greater(MAX_RADICAL)) {
+        cannot(x);
+      }
       const p = integer(e.a.toJSNumber());
       const q = integer(e.b.toJSNumber());
       if (e.b.isEven() && isnegativenumber(c)) {
@@ -363,6 +371,27 @@ function invert(kernel: U, what: Kind, c: U, x: U, depth: number): U[] {
     (acc, eq) => acc.concat(solveEquation(yyexpand(eq), x, depth + 1)),
     []
   );
+}
+
+const MAX_RADICAL = 100;
+
+// Every z with z^e = c for c > 0 and a rational e, z^e as the principal value
+// exp(e*log(z)): c^(1/e)*exp(2*pi*i*k/e) where the angle is below pi. The
+// other p-th roots of c^q do not solve z^(p/q) = c.
+function principalRoots(c: U, e: Num): U[] {
+  const inverse = divide(Constants.one, e);
+  const size = power(c, inverse);
+  const last = Math.floor(Math.abs(toNumber(e)) / 2);
+  if (last > MAX_RADICAL) {
+    stop('solve: too many solutions');
+  }
+  const out = [size];
+  for (let k = 1; k <= last; k++) {
+    const angle = multiply(multiply(integer(2 * k), inverse), Constants.Pi());
+    const [re, im] = [call(COS, angle), multiply(Constants.imaginaryunit, call(SIN, angle))];
+    out.push(multiply(size, add(re, im)), multiply(size, subtract(re, im)));
+  }
+  return out;
 }
 
 function call(fn: string, ...args: U[]): U {
@@ -843,28 +872,27 @@ function onUnitCircle(E: U, ks: U[], kinds: Kind[], x: U, depth: number): U[] | 
     : result.map((r) => intoPeriod(r, divide(multiply(integer(2), pi), slope)));
 }
 
-// Whether E vanishes at x = c: exactly, after simplifying, or numerically.
+// Whether E vanishes at x = c: exactly, numerically, or after simplifying.
 // A value that still holds other symbols cannot be decided and is kept.
 function holds(E: U, x: U, c: U): boolean {
+  // abs of the number: abs(z^(7/3)-2) is not evaluated right for a complex z
+  const size = (p: U) => toNumber(absval(zzfloat(p)));
   try {
-    let v = Eval(subst(E, x, c));
+    const v = Eval(subst(E, x, c));
     if (isZeroAtomOrTensor(v)) {
       return true;
     }
-    v = simplify(v);
-    if (isZeroAtomOrTensor(v)) {
-      return true;
-    }
-    const m = zzfloat(absval(v));
-    if (!isdouble(m)) {
-      return true;
+    let m = size(v);
+    if (Number.isNaN(m)) {
+      const w = simplify(v);
+      m = isZeroAtomOrTensor(w) ? 0 : size(w);
     }
     // relative to the largest term: 3^x - 7^15 is off by rounding of 7^15
     const scale = (isadd(E) ? E.tail() : [E]).reduce((max, t) => {
-      const size = zzfloat(absval(Eval(subst(t, x, c))));
-      return isdouble(size) && size.d > max ? size.d : max;
+      const s = size(Eval(subst(t, x, c)));
+      return s > max ? s : max;
     }, 1);
-    return Math.abs(m.d) < 1e-9 * scale;
+    return Number.isNaN(m) || m < 1e-9 * scale || isZeroAtomOrTensor(simplify(v));
   } catch (e) {
     return false;
   }

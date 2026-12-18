@@ -1,6 +1,10 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.tidySolutions = exports.solveEquation = exports.solveWithFamily = void 0;
+const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -288,6 +292,14 @@ function invert(kernel, what, c, x, depth) {
             break;
         case 'radical': {
             const e = defs_1.caddr(kernel);
+            if (!find_1.Find(c, x) && assume_1.isPositive(c)) {
+                eqs = principalRoots(c, e).map((r) => add_1.subtract(g, r));
+                break;
+            }
+            // g^1.234567 = a would be taken to the power 10^6
+            if (big_integer_1.default.max(e.a.abs(), e.b).greater(MAX_RADICAL)) {
+                cannot(x);
+            }
             const p = bignum_1.integer(e.a.toJSNumber());
             const q = bignum_1.integer(e.b.toJSNumber());
             if (e.b.isEven() && is_1.isnegativenumber(c)) {
@@ -300,6 +312,25 @@ function invert(kernel, what, c, x, depth) {
             cannot(x);
     }
     return eqs.reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
+}
+const MAX_RADICAL = 100;
+// Every z with z^e = c for c > 0 and a rational e, z^e as the principal value
+// exp(e*log(z)): c^(1/e)*exp(2*pi*i*k/e) where the angle is below pi. The
+// other p-th roots of c^q do not solve z^(p/q) = c.
+function principalRoots(c, e) {
+    const inverse = multiply_1.divide(defs_1.Constants.one, e);
+    const size = power_1.power(c, inverse);
+    const last = Math.floor(Math.abs(toNumber(e)) / 2);
+    if (last > MAX_RADICAL) {
+        run_1.stop('solve: too many solutions');
+    }
+    const out = [size];
+    for (let k = 1; k <= last; k++) {
+        const angle = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2 * k), inverse), defs_1.Constants.Pi());
+        const [re, im] = [call(defs_1.COS, angle), multiply_1.multiply(defs_1.Constants.imaginaryunit, call(defs_1.SIN, angle))];
+        out.push(multiply_1.multiply(size, add_1.add(re, im)), multiply_1.multiply(size, add_1.subtract(re, im)));
+    }
+    return out;
 }
 function call(fn, ...args) {
     // usr_symbol finds keywords too and creates soft names like lambertw
@@ -746,28 +777,27 @@ function onUnitCircle(E, ks, kinds, x, depth) {
         ? result
         : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
 }
-// Whether E vanishes at x = c: exactly, after simplifying, or numerically.
+// Whether E vanishes at x = c: exactly, numerically, or after simplifying.
 // A value that still holds other symbols cannot be decided and is kept.
 function holds(E, x, c) {
+    // abs of the number: abs(z^(7/3)-2) is not evaluated right for a complex z
+    const size = (p) => toNumber(abs_1.absval(float_1.zzfloat(p)));
     try {
-        let v = eval_1.Eval(subst_1.subst(E, x, c));
+        const v = eval_1.Eval(subst_1.subst(E, x, c));
         if (is_1.isZeroAtomOrTensor(v)) {
             return true;
         }
-        v = simplify_1.simplify(v);
-        if (is_1.isZeroAtomOrTensor(v)) {
-            return true;
-        }
-        const m = float_1.zzfloat(abs_1.absval(v));
-        if (!defs_1.isdouble(m)) {
-            return true;
+        let m = size(v);
+        if (Number.isNaN(m)) {
+            const w = simplify_1.simplify(v);
+            m = is_1.isZeroAtomOrTensor(w) ? 0 : size(w);
         }
         // relative to the largest term: 3^x - 7^15 is off by rounding of 7^15
         const scale = (defs_1.isadd(E) ? E.tail() : [E]).reduce((max, t) => {
-            const size = float_1.zzfloat(abs_1.absval(eval_1.Eval(subst_1.subst(t, x, c))));
-            return defs_1.isdouble(size) && size.d > max ? size.d : max;
+            const s = size(eval_1.Eval(subst_1.subst(t, x, c)));
+            return s > max ? s : max;
         }, 1);
-        return Math.abs(m.d) < 1e-9 * scale;
+        return Number.isNaN(m) || m < 1e-9 * scale || is_1.isZeroAtomOrTensor(simplify_1.simplify(v));
     }
     catch (e) {
         return false;

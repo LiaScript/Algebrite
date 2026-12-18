@@ -43,7 +43,8 @@ import {
   keepAssumedRoots,
   normalizeEquation,
   roots,
-  rootsList
+  rootsList,
+  withDecimals
 } from './roots';
 import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';
@@ -65,7 +66,7 @@ import { check_tensor_dimensions } from './tensor';
 // float(solve(...)) solves exactly and converts the solutions afterwards:
 // the polynomial routines cannot work with float coefficients
 export function Eval_solve(p1: U) {
-  return evalFree(p1, (p) => evalExactly(solve, p));
+  return evalFree(p1, (p) => evalExactly(withDecimals(solve), p));
 }
 
 function solve(p1: U): U {
