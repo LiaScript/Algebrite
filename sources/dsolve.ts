@@ -46,18 +46,24 @@ import { coeff } from './coeff';
 import { det } from './det';
 import { derivative } from './derivative';
 import { Eval } from './eval';
+import {
+  cubicBasis,
+  initialValueSolution,
+  irreducibleCubic,
+  undeterminedCoefficients
+} from './dsolve_ansatz';
 import { evalExactly } from './float';
 import { imag } from './imag';
 import { integral } from './integral';
 import { isNegative, isPositive, isReal } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { invlaplace, laplace, linear } from './laplace';
-import { exponential } from './misc';
+import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { power } from './power';
 import { real } from './real';
-import { equationToExpr, roots } from './roots';
+import { equationToExpr, roots, rootsList } from './roots';
 import { matrix } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
@@ -75,7 +81,7 @@ branches (y' = x/y) come as a list. Covered:
     y' = F(y/x), exact M + N y' = 0, Riccati y' = q0 + q1 y + q2 y^2 (when
     its linear second-order equation is solvable)
   any order: linear with constant coefficients (forcing via laplace, else
-    variation of parameters), Euler-Cauchy sum a_k (x-x0)^k y^(k) = q(x),
+    undetermined coefficients, else variation of parameters), Euler-Cauchy sum a_k (x-x0)^k y^(k) = q(x),
     and equations without y, which are one order lower in y'
   order 2 without x, y'' = f(y, y'): first order in p = y' as a function
     of y, then the separable y' = p(y)
@@ -243,7 +249,7 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
       eulerCauchy(lin.a, lin.q, x) ??
       shiftedEulerCauchy(lin.a, lin.q, x));
   if (sol) {
-    return fitAll([sol], x, n, conds);
+    return withInitialValues(lin.a, sol, x, conds) || fitAll([sol], x, n, conds);
   }
   // without y: one order lower in p = y', then y = integral(p) + Cn
   if (n > 1 && !Find(E, vars[0])) {
@@ -555,8 +561,33 @@ function constantCoefficients(a: U[], q: U, x: U): U | null {
     return null;
   }
   const r = usr_symbol('$r');
-  const P = a.reduce((acc: U, ak, k) => add(acc, multiply(ak, power(r, integer(k)))), Constants.zero);
-  return characteristic(P, r, a.length - 1, q, x);
+  return characteristic(characteristicPolynomial(a, r), r, a.length - 1, q, x);
+}
+
+const characteristicPolynomial = (a: U[], r: U): U =>
+  a.reduce((acc: U, ak, k) => add(acc, multiply(ak, power(r, integer(k)))), Constants.zero);
+
+// All n >= 3 initial values at one point: without equations for the constants
+// of sol
+function withInitialValues(a: U[], sol: U, x: U, conds: Condition[]): U[] | null {
+  const n = a.length - 1;
+  const ordered = [...conds].sort((c, d) => c.order - d.order);
+  if (
+    n < 3 ||
+    conds.length !== n ||
+    !ordered.every((c, j) => c.order === j && equal(c.at, conds[0].at)) ||
+    !freeOf(build_tensor(a), x)
+  ) {
+    return null;
+  }
+  const r = usr_symbol('$r');
+  const P = characteristicPolynomial(a, r);
+  const particular = a
+    .slice(1)
+    .reduce((acc, _, i) => Eval(subst(acc, constant(i + 1), Constants.zero)), sol);
+  const w = ordered.map((c) => simplify(subtract(c.value, atOrder(particular, x, c))));
+  const y = initialValueSolution(P, r, w, conds[0].at, x);
+  return y && [add(particular, y)];
 }
 
 // sum a_k x^k y^(k) = q(x), up to a common factor of the a_k: with
@@ -605,12 +636,14 @@ function shiftedEulerCauchy(a: U[], q: U, x: U): U | null {
 
 // general solution of P(d/dx) y = q for the polynomial P(r) of degree n:
 // exp(r x) for the roots r of P, times x^j for a root of multiplicity > j,
-// plus a particular solution from invlaplace(laplace(q)/P(s)) or, for
-// n = 2, from variation of parameters. rightSide is q for the message.
+// plus a particular solution from invlaplace(laplace(q)/P(s)), from
+// undetermined coefficients or from variation of parameters. rightSide is q for the message.
 function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
-  const rs = roots(P, r);
+  const cubic = irreducibleCubic(P, r);
+  const radical = cubic && cubic.roots.length === 1;
+  const easy = radical ? cubic.rest : P;
   const basis: U[] = [];
-  for (const root of istensor(rs) ? rs.tensor.elem : [rs]) {
+  for (const root of Find(easy, r) ? rootsList(easy, r) : []) {
     const m = multiplicity(P, r, root);
     const im = imag(root);
     let fs: U[];
@@ -630,6 +663,9 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
       }
     }
   }
+  if (radical) {
+    basis.push(...cubicBasis(cubic, x));
+  }
   if (basis.length !== n) {
     stop('dsolve: could not find all roots of ' + P);
   }
@@ -642,7 +678,8 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
   const particularFor = (g: U): U | null => {
     const y = invlaplace(divide(laplace(g, x, s), Eval(subst(P, r, s))), s, x);
     return Find(y, symbol(LAPLACE)) || Find(y, symbol(INVLAPLACE))
-      ? variationOfParameters(basis, divide(g, coeff(P, r)[n]), x)
+      ? undeterminedCoefficients(P, r, g, x) ||
+          variationOfParameters(basis, divide(g, coeff(P, r)[n]), x)
       : y;
   };
   let yp = particularFor(q);

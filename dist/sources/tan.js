@@ -49,7 +49,10 @@ function tangent(p1) {
     }
     // tan function is antisymmetric, tan(-x) = -tan(x)
     if (is_1.isnegative(p1)) {
-        return multiply_1.negate(tangent(multiply_1.negate(p1)));
+        const minus = multiply_1.negate(p1);
+        if (!is_1.isnegative(minus)) { // see sin.ts
+            return multiply_1.negate(tangent(minus));
+        }
     }
     // multiply by 180/pi to go from radians to degrees.
     // we go from radians to degrees because it's much

@@ -88,9 +88,13 @@ function sine_of_angle(p1: U): U {
     return double(d);
   }
 
-  // sine function is antisymmetric, sin(-x) = -sin(x)
+  // sine function is antisymmetric, sin(-x) = -sin(x). Unexpanded, a*(b-c)
+  // and its negative may both begin with a minus sign: no end
   if (isnegative(p1)) {
-    return negate(sine(negate(p1)));
+    const minus = negate(p1);
+    if (!isnegative(minus)) {
+      return negate(sine(minus));
+    }
   }
 
   // sin(arctan(x)) = x / sqrt(1 + x^2)

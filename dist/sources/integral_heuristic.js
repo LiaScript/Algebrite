@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
+exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.evalAt = exports.invMod = exports.mulMod = exports.reduceMod = exports.realCubicRoots = exports.overCubic = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const abs_1 = require("./abs");
@@ -526,7 +526,6 @@ function cubicDenominator(F, X) {
     }
     const lc = q[3];
     const m = q.map((c) => multiply_1.divide(c, lc)); // monic: r^3 = -(m0 + m1*r + m2*r^2)
-    const [c0, b, a] = m;
     while (p.length < 3) {
         p.push(defs_1.Constants.zero);
     }
@@ -541,22 +540,51 @@ function cubicDenominator(F, X) {
     if (is_1.isZeroAtomOrTensor(p[0]) && is_1.isZeroAtomOrTensor(p[1])) {
         return eval_1.Eval(logD);
     }
+    const { A, B, h, s1, s0, disc4 } = overCubic(p, m);
+    const logAt = (r) => multiply_1.multiply(evalAt(A, r), list_1.makeList(symbol_1.symbol(defs_1.LOG), list_1.makeList(symbol_1.symbol(defs_1.ABS), add_1.subtract(X, r))));
+    const rs = realCubicRoots(m);
+    if (!rs) {
+        return undefined;
+    }
+    if (rs.length === 3) {
+        return eval_1.Eval(add_1.add(logD, multiply_1.divide(rs.map(logAt).reduce((s, t) => add_1.add(s, t)), lc)));
+    }
+    // built with a symbol, the root goes in last without expanding its powers
+    const r = symbol_1.usr_symbol('cubic_root');
+    const sqrtD = power_1.power(evalAt(disc4, r), bignum_1.rational(1, 2));
+    const S = add_1.add(add_1.add(power_1.power(X, bignum_1.integer(2)), multiply_1.multiply(evalAt(s1, r), X)), evalAt(s0, r));
+    const atan = list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(add_1.add(multiply_1.multiply(bignum_1.integer(2), X), evalAt(s1, r)), sqrtD));
+    const result = defs_1.noexpand(() => add_1.add(logD, multiply_1.divide(add_1.add(add_1.add(logAt(r), multiply_1.multiply(multiply_1.divide(evalAt(B, r), bignum_1.integer(2)), list_1.makeList(symbol_1.symbol(defs_1.LOG), S))), multiply_1.divide(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), evalAt(h, r)), atan), sqrtD)), lc)));
+    return finished(defs_1.noexpand(eval_1.Eval, subst_1.subst(result, r, rs[0])));
+}
+exports.cubicDenominator = cubicDenominator;
+// p/m = A/(x-r) + (B*x+C)/S for the monic irreducible cubic m with the root r
+// and S = x^2 + s1*x + s0, everything as a polynomial in r modulo m.
+// h = C - B*s1/2, and disc4 = 4*s0 - s1^2 > 0 when r is the only real root
+function overCubic(p, m) {
+    const [, b, a] = m;
     const A = mulMod(p, invMod([b, multiply_1.multiply(bignum_1.integer(2), a), bignum_1.integer(3)], m), m);
-    const s1 = [a, defs_1.Constants.one]; // S = x^2 + s1(r)*x + s0(r)
+    const s1 = [a, defs_1.Constants.one];
     const B = [add_1.subtract(p[2], A[0]), multiply_1.negate(A[1]), multiply_1.negate(A[2])];
     const C = addPoly(subPoly([p[1]], mulMod(A, s1, m)), mulMod(B, [defs_1.Constants.zero, defs_1.Constants.one], m));
+    const h = subPoly(C, mulMod(B, s1, m).map((t) => multiply_1.divide(t, bignum_1.integer(2))));
+    const disc4 = [add_1.subtract(multiply_1.multiply(bignum_1.integer(4), b), multiply_1.multiply(a, a)), multiply_1.multiply(bignum_1.integer(2), a), bignum_1.integer(3)];
+    return { A, B, h, s1, s0: [b, a, defs_1.Constants.one], disc4 };
+}
+exports.overCubic = overCubic;
+// The real roots of a monic irreducible cubic: three cosines, or one Cardano
+// radical with real cube roots
+function realCubicRoots(m) {
+    const [c0, b, a] = m;
     // depressed t^3 + P*t + Q with x = t - a/3, discriminant (Q/2)^2 + (P/3)^3
     const third = multiply_1.divide(a, bignum_1.integer(3));
     const P = add_1.subtract(b, multiply_1.multiply(a, third));
     const Q = add_1.add(add_1.subtract(multiply_1.multiply(bignum_1.integer(2), power_1.power(third, bignum_1.integer(3))), multiply_1.multiply(b, third)), c0);
     const disc = add_1.add(power_1.power(multiply_1.divide(Q, bignum_1.integer(2)), bignum_1.integer(2)), power_1.power(multiply_1.divide(P, bignum_1.integer(3)), bignum_1.integer(3)));
-    const logAt = (r) => multiply_1.multiply(evalAt(A, r), list_1.makeList(symbol_1.symbol(defs_1.LOG), list_1.makeList(symbol_1.symbol(defs_1.ABS), add_1.subtract(X, r))));
     if (is_1.isnegativenumber(disc)) {
-        const rs = roots_1.rootsList(D, X);
-        if (rs.length !== 3 || !rs.every((r) => defs_1.isdouble(float_1.zzfloat(r)))) {
-            return undefined;
-        }
-        return eval_1.Eval(add_1.add(logD, multiply_1.divide(rs.map(logAt).reduce((s, t) => add_1.add(s, t)), lc)));
+        const x = symbol_1.usr_symbol('cubic_root');
+        const rs = roots_1.rootsList(evalAt([c0, b, a, defs_1.Constants.one], x), x);
+        return rs.length === 3 && rs.every((r) => defs_1.isdouble(float_1.zzfloat(r))) ? rs : undefined;
     }
     const cbrt = (w) => {
         const s = assume_1.constantSign(w);
@@ -565,21 +593,9 @@ function cubicDenominator(F, X) {
     const half = multiply_1.negate(multiply_1.divide(Q, bignum_1.integer(2)));
     const root = power_1.power(disc, bignum_1.rational(1, 2));
     const [u, v] = [cbrt(add_1.add(half, root)), cbrt(add_1.subtract(half, root))];
-    if (u === undefined || v === undefined) {
-        return undefined;
-    }
-    const root3 = add_1.subtract(add_1.add(u, v), third);
-    // built with a symbol, the root goes in last without expanding its powers
-    const r = symbol_1.usr_symbol('cubic_root');
-    // S has complex roots: its discriminant 4*s0 - s1^2 = 3r^2 + 2ar + 4b - a^2 > 0
-    const sqrtD = power_1.power(evalAt([add_1.subtract(multiply_1.multiply(bignum_1.integer(4), b), multiply_1.multiply(a, a)), multiply_1.multiply(bignum_1.integer(2), a), bignum_1.integer(3)], r), bignum_1.rational(1, 2));
-    const h = subPoly(C, mulMod(B, s1, m).map((t) => multiply_1.divide(t, bignum_1.integer(2))));
-    const S = add_1.add(add_1.add(power_1.power(X, bignum_1.integer(2)), multiply_1.multiply(evalAt(s1, r), X)), evalAt([b, a, defs_1.Constants.one], r));
-    const atan = list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), multiply_1.divide(add_1.add(multiply_1.multiply(bignum_1.integer(2), X), evalAt(s1, r)), sqrtD));
-    const result = defs_1.noexpand(() => add_1.add(logD, multiply_1.divide(add_1.add(add_1.add(logAt(r), multiply_1.multiply(multiply_1.divide(evalAt(B, r), bignum_1.integer(2)), list_1.makeList(symbol_1.symbol(defs_1.LOG), S))), multiply_1.divide(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), evalAt(h, r)), atan), sqrtD)), lc)));
-    return finished(defs_1.noexpand(eval_1.Eval, subst_1.subst(result, r, root3)));
+    return u === undefined || v === undefined ? undefined : [add_1.subtract(add_1.add(u, v), third)];
 }
-exports.cubicDenominator = cubicDenominator;
+exports.realCubicRoots = realCubicRoots;
 // polynomials in r as coefficient arrays, lowest first, modulo a monic cubic
 function addPoly(u, v) {
     return Array.from({ length: Math.max(u.length, v.length) }, (_, i) => add_1.add(u[i] || defs_1.Constants.zero, v[i] || defs_1.Constants.zero));
@@ -599,11 +615,13 @@ function reduceMod(u, m) {
     }
     return w.slice(0, 3);
 }
+exports.reduceMod = reduceMod;
 function mulMod(u, v, m) {
     const w = Array.from({ length: u.length + v.length - 1 }, () => defs_1.Constants.zero);
     u.forEach((x, i) => v.forEach((y, j) => (w[i + j] = add_1.add(w[i + j], multiply_1.multiply(x, y)))));
     return reduceMod(w, m);
 }
+exports.mulMod = mulMod;
 function degreeOf(u) {
     let d = u.length - 1;
     while (d >= 0 && is_1.isZeroAtomOrTensor(u[d])) {
@@ -637,9 +655,11 @@ function invMod(g, m) {
     // r1 is the nonzero constant gcd
     return reduceMod(s1.map((t) => multiply_1.divide(t, r1[0])), m);
 }
+exports.invMod = invMod;
 function evalAt(u, r) {
     return eval_1.Eval(u.reduce((s, t, i) => add_1.add(s, multiply_1.multiply(t, power_1.power(r, bignum_1.integer(i)))), defs_1.Constants.zero));
 }
+exports.evalAt = evalAt;
 // exp together with sinh or cosh: the hyperbolic functions in exp form
 function hyperbolicToExp(F, X, depth) {
     const hasExp = findWhere(F, (p) => defs_1.ispower(p) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E) && find_1.Find(defs_1.caddr(p), X));

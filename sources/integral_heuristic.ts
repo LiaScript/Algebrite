@@ -643,7 +643,6 @@ export function cubicDenominator(F: U, X: U): U | undefined {
   }
   const lc = q[3];
   const m = q.map((c) => divide(c, lc)); // monic: r^3 = -(m0 + m1*r + m2*r^2)
-  const [c0, b, a] = m;
   while (p.length < 3) {
     p.push(Constants.zero);
   }
@@ -658,29 +657,14 @@ export function cubicDenominator(F: U, X: U): U | undefined {
   if (isZeroAtomOrTensor(p[0]) && isZeroAtomOrTensor(p[1])) {
     return Eval(logD);
   }
-  const A = mulMod(p, invMod([b, multiply(integer(2), a), integer(3)], m), m);
-  const s1 = [a, Constants.one]; // S = x^2 + s1(r)*x + s0(r)
-  const B = [subtract(p[2], A[0]), negate(A[1]), negate(A[2])];
-  const C = addPoly(
-    subPoly([p[1]], mulMod(A, s1, m)),
-    mulMod(B, [Constants.zero, Constants.one], m)
-  );
-
-  // depressed t^3 + P*t + Q with x = t - a/3, discriminant (Q/2)^2 + (P/3)^3
-  const third = divide(a, integer(3));
-  const P = subtract(b, multiply(a, third));
-  const Q = add(subtract(multiply(integer(2), power(third, integer(3))), multiply(b, third)), c0);
-  const disc = add(
-    power(divide(Q, integer(2)), integer(2)),
-    power(divide(P, integer(3)), integer(3))
-  );
+  const { A, B, h, s1, s0, disc4 } = overCubic(p, m);
   const logAt = (r: U) =>
     multiply(evalAt(A, r), makeList(symbol(LOG), makeList(symbol(ABS), subtract(X, r))));
-  if (isnegativenumber(disc)) {
-    const rs = rootsList(D, X);
-    if (rs.length !== 3 || !rs.every((r) => isdouble(zzfloat(r)))) {
-      return undefined;
-    }
+  const rs = realCubicRoots(m);
+  if (!rs) {
+    return undefined;
+  }
+  if (rs.length === 3) {
     return Eval(
       add(
         logD,
@@ -691,34 +675,12 @@ export function cubicDenominator(F: U, X: U): U | undefined {
       )
     );
   }
-  const cbrt = (w: U) => {
-    const s = constantSign(w);
-    return s === undefined ? undefined : multiply(integer(s), power(abs(w), rational(1, 3)));
-  };
-  const half = negate(divide(Q, integer(2)));
-  const root = power(disc, rational(1, 2));
-  const [u, v] = [cbrt(add(half, root)), cbrt(subtract(half, root))];
-  if (u === undefined || v === undefined) {
-    return undefined;
-  }
-  const root3 = subtract(add(u, v), third);
   // built with a symbol, the root goes in last without expanding its powers
   const r = usr_symbol('cubic_root');
-  // S has complex roots: its discriminant 4*s0 - s1^2 = 3r^2 + 2ar + 4b - a^2 > 0
-  const sqrtD = power(
-    evalAt(
-      [subtract(multiply(integer(4), b), multiply(a, a)), multiply(integer(2), a), integer(3)],
-      r
-    ),
-    rational(1, 2)
-  );
-  const h = subPoly(
-    C,
-    mulMod(B, s1, m).map((t) => divide(t, integer(2)))
-  );
+  const sqrtD = power(evalAt(disc4, r), rational(1, 2));
   const S = add(
     add(power(X, integer(2)), multiply(evalAt(s1, r), X)),
-    evalAt([b, a, Constants.one], r)
+    evalAt(s0, r)
   );
   const atan = makeList(symbol(ARCTAN), divide(add(multiply(integer(2), X), evalAt(s1, r)), sqrtD));
   const result = noexpand(() =>
@@ -733,7 +695,54 @@ export function cubicDenominator(F: U, X: U): U | undefined {
       )
     )
   );
-  return finished(noexpand(Eval, subst(result, r, root3)));
+  return finished(noexpand(Eval, subst(result, r, rs[0])));
+}
+
+// p/m = A/(x-r) + (B*x+C)/S for the monic irreducible cubic m with the root r
+// and S = x^2 + s1*x + s0, everything as a polynomial in r modulo m.
+// h = C - B*s1/2, and disc4 = 4*s0 - s1^2 > 0 when r is the only real root
+export function overCubic(p: U[], m: U[]) {
+  const [, b, a] = m;
+  const A = mulMod(p, invMod([b, multiply(integer(2), a), integer(3)], m), m);
+  const s1 = [a, Constants.one];
+  const B = [subtract(p[2], A[0]), negate(A[1]), negate(A[2])];
+  const C = addPoly(
+    subPoly([p[1]], mulMod(A, s1, m)),
+    mulMod(B, [Constants.zero, Constants.one], m)
+  );
+  const h = subPoly(
+    C,
+    mulMod(B, s1, m).map((t) => divide(t, integer(2)))
+  );
+  const disc4 = [subtract(multiply(integer(4), b), multiply(a, a)), multiply(integer(2), a), integer(3)];
+  return { A, B, h, s1, s0: [b, a, Constants.one], disc4 };
+}
+
+// The real roots of a monic irreducible cubic: three cosines, or one Cardano
+// radical with real cube roots
+export function realCubicRoots(m: U[]): U[] | undefined {
+  const [c0, b, a] = m;
+  // depressed t^3 + P*t + Q with x = t - a/3, discriminant (Q/2)^2 + (P/3)^3
+  const third = divide(a, integer(3));
+  const P = subtract(b, multiply(a, third));
+  const Q = add(subtract(multiply(integer(2), power(third, integer(3))), multiply(b, third)), c0);
+  const disc = add(
+    power(divide(Q, integer(2)), integer(2)),
+    power(divide(P, integer(3)), integer(3))
+  );
+  if (isnegativenumber(disc)) {
+    const x = usr_symbol('cubic_root');
+    const rs = rootsList(evalAt([c0, b, a, Constants.one], x), x);
+    return rs.length === 3 && rs.every((r) => isdouble(zzfloat(r))) ? rs : undefined;
+  }
+  const cbrt = (w: U) => {
+    const s = constantSign(w);
+    return s === undefined ? undefined : multiply(integer(s), power(abs(w), rational(1, 3)));
+  };
+  const half = negate(divide(Q, integer(2)));
+  const root = power(disc, rational(1, 2));
+  const [u, v] = [cbrt(add(half, root)), cbrt(subtract(half, root))];
+  return u === undefined || v === undefined ? undefined : [subtract(add(u, v), third)];
 }
 
 // polynomials in r as coefficient arrays, lowest first, modulo a monic cubic
@@ -747,7 +756,7 @@ function subPoly(u: U[], v: U[]): U[] {
   return addPoly(u, v.map(negate));
 }
 
-function reduceMod(u: U[], m: U[]): U[] {
+export function reduceMod(u: U[], m: U[]): U[] {
   const w = u.slice();
   for (let d = w.length - 1; d >= 3; d--) {
     for (let i = 0; i < 3; i++) {
@@ -760,7 +769,7 @@ function reduceMod(u: U[], m: U[]): U[] {
   return w.slice(0, 3);
 }
 
-function mulMod(u: U[], v: U[], m: U[]): U[] {
+export function mulMod(u: U[], v: U[], m: U[]): U[] {
   const w: U[] = Array.from({ length: u.length + v.length - 1 }, () => Constants.zero);
   u.forEach((x, i) => v.forEach((y, j) => (w[i + j] = add(w[i + j], multiply(x, y)))));
   return reduceMod(w, m);
@@ -790,7 +799,7 @@ function divmodPoly(u: U[], v: U[]): [U[], U[]] {
 }
 
 // the inverse of g modulo the irreducible monic cubic m, by Euclid
-function invMod(g: U[], m: U[]): U[] {
+export function invMod(g: U[], m: U[]): U[] {
   let [r0, r1] = [[...m.slice(0, 3), Constants.one], g];
   let [s0, s1]: U[][] = [[Constants.zero], [Constants.one]];
   while (degreeOf(r1) > 0) {
@@ -805,7 +814,7 @@ function invMod(g: U[], m: U[]): U[] {
   );
 }
 
-function evalAt(u: U[], r: U): U {
+export function evalAt(u: U[], r: U): U {
   return Eval(u.reduce((s, t, i) => add(s, multiply(t, power(r, integer(i)))), Constants.zero));
 }
 

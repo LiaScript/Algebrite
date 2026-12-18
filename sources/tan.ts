@@ -61,7 +61,10 @@ function tangent(p1: U): U {
 
   // tan function is antisymmetric, tan(-x) = -tan(x)
   if (isnegative(p1)) {
-    return negate(tangent(negate(p1)));
+    const minus = negate(p1);
+    if (!isnegative(minus)) { // see sin.ts
+      return negate(tangent(minus));
+    }
   }
 
   // multiply by 180/pi to go from radians to degrees.

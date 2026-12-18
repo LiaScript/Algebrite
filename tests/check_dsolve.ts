@@ -102,8 +102,6 @@ function dsolve(t: any, args: string): string {
 
 // no solution is found for these: such a test fails as soon as it passes
 const UNSOLVED = [
-  // no rational zero of the characteristic polynomial
-  'd(y(x),x,3)+d(y(x),x)+y(x)=1',
   'd(y(x),x)+y(x)*tan(x)=sin(2*x)',
   'd(y(x),x)=sqrt(1-y(x)^2)',
   'd(y(x),x)=exp(-y(x))',
@@ -202,7 +200,21 @@ setup_test(() => {
     [`${y2}+a*${y1}=b`],
     // each term alone has a solution, the sum had none
     [`${y2}-3*${y1}=sin(x)^2+cos(x)`],
+    // an irreducible cubic as characteristic polynomial, one or three real zeros
     [`${y3}+${y1}+y(x)=1`],
+    [`${y3}+${y1}+y(x)=x*exp(2*x)*sin(x)+cosh(x)+sin(x)^2`],
+    [`${y3}+${y1}+y(x)=0`, 'y(0)=1'],
+    [`${y3}+${y1}+y(x)=x`, 'y(0)=1', "y'(0)=0", "y''(0)=1"],
+    [`${y3}+${y1}+y(x)=0`, 'y(1)=1', "y'(1)=b", "y''(1)=0"],
+    [`${y3}-2*${y2}-3*${y1}-4*y(x)=x^2+x`],
+    [`${y3}-3*${y1}+y(x)=exp(x)`, 'y(0)=1', "y'(0)=0", "y''(0)=1"],
+    [`${y4}+${y2}+${y1}=x`, 'y(0)=1', "y'(0)=0", "y''(0)=1", "y'''(0)=0"],
+    [`x^3*${y3}+y(x)=0`],
+    // the constants had 28 digits, doubles lost the value
+    [`${y3}+2*${y2}-3*${y1}-4*y(x)=cos(x)`, 'y(0)=0', "y'(0)=-2", "y''(0)=2"],
+    // the frequency is a zero, once and twice
+    [`${y4}+2*${y2}+y(x)=sin(x)`],
+    [`${y3}-3*${y2}+3*${y1}-y(x)=x*exp(x)`],
     [`${y3}-y(x)=0`],
     [`${y3}-6*${y2}+11*${y1}-6*y(x)=x`],
     [`${y3}+${y1}=1`, 'y(0)=0', "y'(0)=0", "y''(0)=1"],

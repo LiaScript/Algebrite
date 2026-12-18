@@ -12,6 +12,7 @@ const coeff_1 = require("./coeff");
 const det_1 = require("./det");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
+const dsolve_ansatz_1 = require("./dsolve_ansatz");
 const float_1 = require("./float");
 const imag_1 = require("./imag");
 const integral_1 = require("./integral");
@@ -152,7 +153,7 @@ function solveOrder(E, vars, x, conds, Ys) {
     const sol = lin &&
         ((_b = (_a = constantCoefficients(lin.a, lin.q, x)) !== null && _a !== void 0 ? _a : eulerCauchy(lin.a, lin.q, x)) !== null && _b !== void 0 ? _b : shiftedEulerCauchy(lin.a, lin.q, x));
     if (sol) {
-        return fitAll([sol], x, n, conds);
+        return withInitialValues(lin.a, sol, x, conds) || fitAll([sol], x, n, conds);
     }
     // without y: one order lower in p = y', then y = integral(p) + Cn
     if (n > 1 && !find_1.Find(E, vars[0])) {
@@ -441,8 +442,28 @@ function constantCoefficients(a, q, x) {
         return null;
     }
     const r = symbol_1.usr_symbol('$r');
-    const P = a.reduce((acc, ak, k) => add_1.add(acc, multiply_1.multiply(ak, power_1.power(r, bignum_1.integer(k)))), defs_1.Constants.zero);
-    return characteristic(P, r, a.length - 1, q, x);
+    return characteristic(characteristicPolynomial(a, r), r, a.length - 1, q, x);
+}
+const characteristicPolynomial = (a, r) => a.reduce((acc, ak, k) => add_1.add(acc, multiply_1.multiply(ak, power_1.power(r, bignum_1.integer(k)))), defs_1.Constants.zero);
+// All n >= 3 initial values at one point: without equations for the constants
+// of sol
+function withInitialValues(a, sol, x, conds) {
+    const n = a.length - 1;
+    const ordered = [...conds].sort((c, d) => c.order - d.order);
+    if (n < 3 ||
+        conds.length !== n ||
+        !ordered.every((c, j) => c.order === j && misc_1.equal(c.at, conds[0].at)) ||
+        !freeOf(scan_1.build_tensor(a), x)) {
+        return null;
+    }
+    const r = symbol_1.usr_symbol('$r');
+    const P = characteristicPolynomial(a, r);
+    const particular = a
+        .slice(1)
+        .reduce((acc, _, i) => eval_1.Eval(subst_1.subst(acc, constant(i + 1), defs_1.Constants.zero)), sol);
+    const w = ordered.map((c) => simplify_1.simplify(add_1.subtract(c.value, atOrder(particular, x, c))));
+    const y = dsolve_ansatz_1.initialValueSolution(P, r, w, conds[0].at, x);
+    return y && [add_1.add(particular, y)];
 }
 // sum a_k x^k y^(k) = q(x), up to a common factor of the a_k: with
 // x = exp(t) it has constant coefficients in t, the characteristic
@@ -488,12 +509,14 @@ function shiftedEulerCauchy(a, q, x) {
 }
 // general solution of P(d/dx) y = q for the polynomial P(r) of degree n:
 // exp(r x) for the roots r of P, times x^j for a root of multiplicity > j,
-// plus a particular solution from invlaplace(laplace(q)/P(s)) or, for
-// n = 2, from variation of parameters. rightSide is q for the message.
+// plus a particular solution from invlaplace(laplace(q)/P(s)), from
+// undetermined coefficients or from variation of parameters. rightSide is q for the message.
 function characteristic(P, r, n, q, x, rightSide = q) {
-    const rs = roots_1.roots(P, r);
+    const cubic = dsolve_ansatz_1.irreducibleCubic(P, r);
+    const radical = cubic && cubic.roots.length === 1;
+    const easy = radical ? cubic.rest : P;
     const basis = [];
-    for (const root of defs_1.istensor(rs) ? rs.tensor.elem : [rs]) {
+    for (const root of find_1.Find(easy, r) ? roots_1.rootsList(easy, r) : []) {
         const m = multiplicity(P, r, root);
         const im = imag_1.imag(root);
         let fs;
@@ -514,6 +537,9 @@ function characteristic(P, r, n, q, x, rightSide = q) {
             }
         }
     }
+    if (radical) {
+        basis.push(...dsolve_ansatz_1.cubicBasis(cubic, x));
+    }
     if (basis.length !== n) {
         run_1.stop('dsolve: could not find all roots of ' + P);
     }
@@ -525,7 +551,8 @@ function characteristic(P, r, n, q, x, rightSide = q) {
     const particularFor = (g) => {
         const y = laplace_1.invlaplace(multiply_1.divide(laplace_1.laplace(g, x, s), eval_1.Eval(subst_1.subst(P, r, s))), s, x);
         return find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE))
-            ? variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x)
+            ? dsolve_ansatz_1.undeterminedCoefficients(P, r, g, x) ||
+                variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x)
             : y;
     };
     let yp = particularFor(q);
