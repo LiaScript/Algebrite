@@ -339,6 +339,10 @@ run_test([
   'dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)-y(x)=sin(x),y(x))',
   'Stop: dsolve: no particular solution for the right side sin(x)',
 
+  // the same equation twice leaves y(t) free
+  "dsolve([x'(t)=y(t),x'(t)=y(t)],[x(t),y(t)])",
+  'Stop: dsolve: system has no unique solution',
+
   // a condition where the solution has no value
   'dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)-y(x),y(x),y(0)=1)',
   'Stop: dsolve: the solution C1/x+C2*x has no value at x = 0',

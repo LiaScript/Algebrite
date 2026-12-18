@@ -187,6 +187,10 @@ run_test([
   'matrixrank(5)',
   'Stop: matrixrank: matrix expected',
 
+  // the second row is 3 times the first one up to rounding
+  'matrixrank([[0.1,0.2],[0.3,0.6]])',
+  '1',
+
   'matrixrank([1,2,3])',
   'Stop: matrixrank: matrix expected',
 

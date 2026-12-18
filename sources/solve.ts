@@ -4,7 +4,9 @@ import {
   cadr,
   car,
   Constants,
+  doexpand,
   iscons,
+  isdouble,
   isNumericAtom,
   issymbol,
   istensor,
@@ -30,7 +32,8 @@ import { evalExactly } from './float';
 import { inner } from './inner';
 import { inv } from './inv';
 import { ispolyexpandedform, isZeroAtomOrTensor } from './is';
-import { multiply, negate } from './multiply';
+import { gcd } from './gcd';
+import { divide, multiply, negate } from './multiply';
 import { constantSign, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { cmp_expr } from './misc';
@@ -42,7 +45,7 @@ import {
   roots,
   rootsList
 } from './roots';
-import { matrix } from './rref';
+import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
 import { solveInequalities, solveInequality } from './solve_inequality';
@@ -87,12 +90,12 @@ function solve(p1: U): U {
     return solveInequalities(eqsArg.elem, x);
   }
   if (istensor(eqsArg) || istensor(vars)) {
+    const one = istensor(eqsArg) ? undefined : equationToExpr(eqsArg);
     const eqs = istensor(eqsArg)
       ? build_tensor(eqsArg.elem.map(equationToExpr))
-      : Eval(eqsArg);
-    if (!istensor(eqs)) {
-      stop('solve: a list of variables needs a list of equations');
-    }
+      : istensor(one)
+      ? one
+      : build_tensor([one]);
     return solveLinearSystem(
       eqs,
       istensor(vars)
@@ -153,16 +156,13 @@ export function solveLinearSystem(eqs: Tensor, vars: Tensor): U {
   if (!vars.elem.every(issymbol) || new Set(vars.elem).size !== n) {
     stop('solve: variables must be distinct symbols');
   }
-  if (eqs.nelem !== n) {
-    stop('solve: need as many equations as variables');
-  }
-
-  const A = alloc_tensor(n * n);
+  const m = eqs.nelem;
+  const A = alloc_tensor(m * n);
   A.ndim = 2;
-  A.dim = [n, n];
-  const b = alloc_tensor(n);
+  A.dim = [m, n];
+  const b = alloc_tensor(m);
   b.ndim = 1;
-  b.dim = [n];
+  b.dim = [m];
 
   const exprs = eqs.elem.map((e) =>
     car(e) === symbol(TESTEQ) ? subtract(cadr(e), caddr(e)) : e
@@ -186,16 +186,44 @@ export function solveLinearSystem(eqs: Tensor, vars: Tensor): U {
   check_tensor_dimensions(A);
   check_tensor_dimensions(b);
 
-  if (isZeroAtomOrTensor(det(A))) {
-    stop('solve: system has no unique solution');
-  }
-  const solution = inner(inv(A), b) as Tensor;
+  // det of a singular matrix of floats may be 1e-18
+  const floats = A.elem.every(isNumericAtom) && A.elem.some(isdouble);
+  const solution =
+    m === n && !floats && !isZeroAtomOrTensor(det(A))
+      ? (inner(inv(A), b) as Tensor)
+      : solveByElimination(A, b, vars);
   vars.elem.forEach((v, i) => {
     if (violatesAssumptions(solution.elem[i], v)) {
       stop(`solve: no solution satisfies the assumptions about ${v}`);
     }
   });
   return solution;
+}
+
+// Any number of equations: a variable without a pivot is free and stands for
+// itself, x+y = 1 for [x,y] gives [1-y,y].
+function solveByElimination(A: Tensor, b: Tensor, vars: Tensor): Tensor {
+  const [m, n] = A.dim;
+  const [rows, pivots] = rowReduce(
+    matrix(b.elem.map((bi, i) => [...A.elem.slice(i * n, (i + 1) * n), bi]))
+  );
+  if (pivots.includes(n)) {
+    stopUnsolvable([...A.elem, ...b.elem].some(hasSymbol));
+  }
+  const free = vars.elem.map((_, j) => j).filter((j) => !pivots.includes(j));
+  return build_tensor(
+    vars.elem.map((v, j) => {
+      const row = rows[pivots.indexOf(j)];
+      return free.includes(j)
+        ? v
+        : free.reduce((acc: U, k) => subtract(acc, multiply(row[k], vars.elem[k])), row[n]);
+    })
+  ) as Tensor;
+}
+
+// x+y = a, x+y = b is solvable for a = b, which is not known
+function stopUnsolvable(hasParameters: boolean): never {
+  stop(`solve: system has no solution${hasParameters ? ' for general parameters' : ''}`);
 }
 
 // Solutions as a matrix, one row per solution, even for a single one.
@@ -211,7 +239,7 @@ function solvePolySystemMatrix(eqs: U[], vars: U[]): U {
     .sort(cmpRows)
     .filter((r, i, all) => i === 0 || cmpRows(r, all[i - 1]) !== 0);
   if (rows.length === 0) {
-    stop('solve: system has no solution');
+    stopUnsolvable(freeSymbols(build_tensor(eqs)).some((s) => !vars.includes(s)));
   }
   const kept = rows.filter(
     (r) => !r.some((value, i) => violatesAssumptions(value, vars[i]))
@@ -240,6 +268,10 @@ function cmpRows(a: U[], b: U[]): number {
 function solvePolySystem(eqs: U[], vars: U[]): U[][] {
   const v = vars[vars.length - 1];
   const rest = vars.slice(0, -1);
+  const split = splitByCommonFactor(eqs, v);
+  if (split) {
+    return solvePolySystem(split[0], vars).concat(solvePolySystem(split[1], vars));
+  }
   const partials = rest.length === 0 ? [[]] : solvePolySystem(eliminate(eqs, v), rest);
   const elim = pivotFor(eqs, v);
   const leading = elim === undefined ? undefined : coeff(elim, v).slice(-1)[0];
@@ -294,13 +326,28 @@ function eliminate(eqs: U[], v: U): U[] {
       if (!Find(g, v)) {
         return g;
       }
-      const r = resultant(pivot, g, v);
-      if (isZeroAtomOrTensor(r)) {
-        // a common factor in v: a whole curve of solutions
-        stop('solve: system has infinitely many solutions');
-      }
-      return r;
+      return resultant(pivot, g, v);
     });
+}
+
+// Two equations p = 0, q = 0 with a common factor h in v have no useful
+// resultant. Either h = 0 or p/h = q/h = 0: two smaller systems.
+function splitByCommonFactor(eqs: U[], v: U): [U[], U[]] | undefined {
+  const p = pivotFor(eqs, v);
+  const q = eqs.find((e) => e !== p && Find(e, v) && isZeroAtomOrTensor(resultant(p, e, v)));
+  if (q === undefined) {
+    return undefined;
+  }
+  const h = gcd(p, q);
+  if (!Find(h, v)) {
+    stop('solve: cannot separate the equations of the system');
+  }
+  const others = eqs.filter((e) => e !== p && e !== q);
+  const over = (e: U) => doexpand(Eval, simplify(divide(e, h)));
+  return [
+    [...others, h],
+    [...others, over(p), over(q)]
+  ];
 }
 
 // The equation of lowest degree in v, undefined if none contains v.

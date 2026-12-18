@@ -1,6 +1,7 @@
 import {
   cadr,
   Constants,
+  isdouble,
   isNumericAtom,
   istensor,
   SECRETX,
@@ -14,7 +15,7 @@ import { real } from './real';
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { subtract } from './add';
-import { integer } from './bignum';
+import { integer, nativeDouble } from './bignum';
 import { det } from './det';
 import { Eval } from './eval';
 import { isZeroAtomOrTensor } from './is';
@@ -143,13 +144,20 @@ export function matrix(rows: U[][]): Tensor {
 // so a symbolic entry counts as nonzero, as in other CAS. Symbolic entries
 // are simplified after each step, otherwise zeros such as d/(d-b*c/a)-...
 // are not recognised.
-function rowReduce(M: Tensor): [U[][], number[]] {
+export function rowReduce(M: Tensor): [U[][], number[]] {
   const tidy = (e: U) => {
     if (isNumericAtom(e)) {
       return e;
     }
     e = simplify(e);
     return isHiddenZero(e) ? Constants.zero : e;
+  };
+  // 0.3-3*0.1 = 5.6e-17 is a rounding error, not a pivot
+  const minus = (a: U, b: U) => {
+    const d = subtract(a, b);
+    return isdouble(d) && isNumericAtom(a) && Math.abs(d.d) < 1e-12 * Math.abs(nativeDouble(a))
+      ? Constants.zero
+      : d;
   };
   const [m, n] = M.dim;
   const R: U[][] = [];
@@ -169,7 +177,7 @@ function rowReduce(M: Tensor): [U[][], number[]] {
     for (let i = 0; i < m; i++) {
       const f = R[i][c];
       if (i !== r && !isZeroAtomOrTensor(f)) {
-        R[i] = R[i].map((e, j) => tidy(subtract(e, multiply(f, R[r][j]))));
+        R[i] = R[i].map((e, j) => tidy(minus(e, multiply(f, R[r][j]))));
       }
     }
     pivots.push(c);

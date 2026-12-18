@@ -707,6 +707,9 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
     }, negate(laplace(lin.q, t, s)));
   });
   const solved = solveLinearSystem(build_tensor(eqs), build_tensor(transforms) as Tensor);
+  if (transforms.some((Yj) => Find(solved, Yj))) {
+    stop('dsolve: system has no unique solution');
+  }
   const sol = build_tensor((solved as Tensor).elem.map((Yj) => invlaplace(Yj, s, t)));
   if (Find(sol, symbol(LAPLACE)) || Find(sol, symbol(INVLAPLACE))) {
     stop('dsolve: the laplace transform does not solve this system');

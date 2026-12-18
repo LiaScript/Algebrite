@@ -583,6 +583,9 @@ function system(odes, Ys, conds) {
         }, multiply_1.negate(laplace_1.laplace(lin.q, t, s)));
     });
     const solved = solve_1.solveLinearSystem(scan_1.build_tensor(eqs), scan_1.build_tensor(transforms));
+    if (transforms.some((Yj) => find_1.Find(solved, Yj))) {
+        run_1.stop('dsolve: system has no unique solution');
+    }
     const sol = scan_1.build_tensor(solved.elem.map((Yj) => laplace_1.invlaplace(Yj, s, t)));
     if (find_1.Find(sol, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(sol, symbol_1.symbol(defs_1.INVLAPLACE))) {
         run_1.stop('dsolve: the laplace transform does not solve this system');

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
 const defs_1 = require("../runtime/defs");
 const alloc_1 = require("../runtime/alloc");
 const assume_1 = require("./assume");
@@ -134,6 +134,13 @@ function rowReduce(M) {
         e = simplify_1.simplify(e);
         return isHiddenZero(e) ? defs_1.Constants.zero : e;
     };
+    // 0.3-3*0.1 = 5.6e-17 is a rounding error, not a pivot
+    const minus = (a, b) => {
+        const d = add_1.subtract(a, b);
+        return defs_1.isdouble(d) && defs_1.isNumericAtom(a) && Math.abs(d.d) < 1e-12 * Math.abs(bignum_1.nativeDouble(a))
+            ? defs_1.Constants.zero
+            : d;
+    };
     const [m, n] = M.dim;
     const R = [];
     for (let i = 0; i < m; i++) {
@@ -151,7 +158,7 @@ function rowReduce(M) {
         for (let i = 0; i < m; i++) {
             const f = R[i][c];
             if (i !== r && !is_1.isZeroAtomOrTensor(f)) {
-                R[i] = R[i].map((e, j) => tidy(add_1.subtract(e, multiply_1.multiply(f, R[r][j]))));
+                R[i] = R[i].map((e, j) => tidy(minus(e, multiply_1.multiply(f, R[r][j]))));
             }
         }
         pivots.push(c);
@@ -159,6 +166,7 @@ function rowReduce(M) {
     }
     return [R, pivots];
 }
+exports.rowReduce = rowReduce;
 // a constant such as 8*cos(pi/9)^3-6*cos(pi/9)-1 or a difference of Cardano
 // radicals that simplify does not reduce to 0: certified sign 0, for complex
 // ones of the real and the imaginary part

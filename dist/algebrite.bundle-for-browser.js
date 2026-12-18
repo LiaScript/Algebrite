@@ -11304,7 +11304,7 @@
     "bazel-out/k8-fastbuild/bin/sources/rref.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+      exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.Eval_matrixrank = exports.Eval_rref = void 0;
       var defs_1 = require_defs();
       var alloc_1 = require_alloc();
       var assume_1 = require_assume();
@@ -11418,6 +11418,10 @@
           e = simplify_1.simplify(e);
           return isHiddenZero(e) ? defs_1.Constants.zero : e;
         };
+        const minus = (a, b) => {
+          const d = add_1.subtract(a, b);
+          return defs_1.isdouble(d) && defs_1.isNumericAtom(a) && Math.abs(d.d) < 1e-12 * Math.abs(bignum_1.nativeDouble(a)) ? defs_1.Constants.zero : d;
+        };
         const [m, n] = M.dim;
         const R = [];
         for (let i = 0; i < m; i++) {
@@ -11435,7 +11439,7 @@
           for (let i = 0; i < m; i++) {
             const f = R[i][c];
             if (i !== r && !is_1.isZeroAtomOrTensor(f)) {
-              R[i] = R[i].map((e, j) => tidy(add_1.subtract(e, multiply_1.multiply(f, R[r][j]))));
+              R[i] = R[i].map((e, j) => tidy(minus(e, multiply_1.multiply(f, R[r][j]))));
             }
           }
           pivots.push(c);
@@ -11443,6 +11447,7 @@
         }
         return [R, pivots];
       }
+      exports.rowReduce = rowReduce;
       function isHiddenZero(e) {
         if (defs_1.isNumericAtom(e) || assume_1.hasSymbol(e)) {
           return false;
@@ -23218,6 +23223,7 @@ FACTOR=${p8}`);
       var inner_1 = require_inner();
       var inv_1 = require_inv();
       var is_1 = require_is();
+      var gcd_1 = require_gcd();
       var multiply_1 = require_multiply();
       var assume_1 = require_assume();
       var coeff_1 = require_coeff();
@@ -23249,10 +23255,8 @@ FACTOR=${p8}`);
           return solve_inequality_1.solveInequalities(eqsArg.elem, x);
         }
         if (defs_1.istensor(eqsArg) || defs_1.istensor(vars)) {
-          const eqs = defs_1.istensor(eqsArg) ? scan_1.build_tensor(eqsArg.elem.map(roots_1.equationToExpr)) : eval_1.Eval(eqsArg);
-          if (!defs_1.istensor(eqs)) {
-            run_1.stop("solve: a list of variables needs a list of equations");
-          }
+          const one = defs_1.istensor(eqsArg) ? void 0 : roots_1.equationToExpr(eqsArg);
+          const eqs = defs_1.istensor(eqsArg) ? scan_1.build_tensor(eqsArg.elem.map(roots_1.equationToExpr)) : defs_1.istensor(one) ? one : scan_1.build_tensor([one]);
           return solveLinearSystem(eqs, defs_1.istensor(vars) ? vars : scan_1.build_tensor(vars === symbol_1.symbol(defs_1.NIL) ? freeSymbols(eqs) : [vars]));
         }
         const [POLY1, X1] = roots_1.normalizeEquation(p1);
@@ -23290,15 +23294,13 @@ FACTOR=${p8}`);
         if (!vars.elem.every(defs_1.issymbol) || new Set(vars.elem).size !== n) {
           run_1.stop("solve: variables must be distinct symbols");
         }
-        if (eqs.nelem !== n) {
-          run_1.stop("solve: need as many equations as variables");
-        }
-        const A = alloc_1.alloc_tensor(n * n);
+        const m = eqs.nelem;
+        const A = alloc_1.alloc_tensor(m * n);
         A.ndim = 2;
-        A.dim = [n, n];
-        const b = alloc_1.alloc_tensor(n);
+        A.dim = [m, n];
+        const b = alloc_1.alloc_tensor(m);
         b.ndim = 1;
-        b.dim = [n];
+        b.dim = [m];
         const exprs = eqs.elem.map((e) => defs_1.car(e) === symbol_1.symbol(defs_1.TESTEQ) ? add_1.subtract(defs_1.cadr(e), defs_1.caddr(e)) : e);
         let linear = true;
         exprs.forEach((eq, i) => {
@@ -23316,10 +23318,8 @@ FACTOR=${p8}`);
         }
         tensor_1.check_tensor_dimensions(A);
         tensor_1.check_tensor_dimensions(b);
-        if (is_1.isZeroAtomOrTensor(det_1.det(A))) {
-          run_1.stop("solve: system has no unique solution");
-        }
-        const solution = inner_1.inner(inv_1.inv(A), b);
+        const floats = A.elem.every(defs_1.isNumericAtom) && A.elem.some(defs_1.isdouble);
+        const solution = m === n && !floats && !is_1.isZeroAtomOrTensor(det_1.det(A)) ? inner_1.inner(inv_1.inv(A), b) : solveByElimination(A, b, vars);
         vars.elem.forEach((v, i) => {
           if (assume_1.violatesAssumptions(solution.elem[i], v)) {
             run_1.stop(`solve: no solution satisfies the assumptions about ${v}`);
@@ -23328,6 +23328,21 @@ FACTOR=${p8}`);
         return solution;
       }
       exports.solveLinearSystem = solveLinearSystem;
+      function solveByElimination(A, b, vars) {
+        const [m, n] = A.dim;
+        const [rows, pivots] = rref_1.rowReduce(rref_1.matrix(b.elem.map((bi, i) => [...A.elem.slice(i * n, (i + 1) * n), bi])));
+        if (pivots.includes(n)) {
+          stopUnsolvable([...A.elem, ...b.elem].some(assume_1.hasSymbol));
+        }
+        const free = vars.elem.map((_, j) => j).filter((j) => !pivots.includes(j));
+        return scan_1.build_tensor(vars.elem.map((v, j) => {
+          const row = rows[pivots.indexOf(j)];
+          return free.includes(j) ? v : free.reduce((acc, k) => add_1.subtract(acc, multiply_1.multiply(row[k], vars.elem[k])), row[n]);
+        }));
+      }
+      function stopUnsolvable(hasParameters) {
+        run_1.stop(`solve: system has no solution${hasParameters ? " for general parameters" : ""}`);
+      }
       function solvePolySystemMatrix(eqs, vars) {
         eqs.forEach((e) => vars.forEach((v) => {
           if (find_1.Find(e, v) && !is_1.ispolyexpandedform(e, v)) {
@@ -23336,7 +23351,7 @@ FACTOR=${p8}`);
         }));
         const rows = solvePolySystem(eqs, vars).sort(cmpRows).filter((r, i, all) => i === 0 || cmpRows(r, all[i - 1]) !== 0);
         if (rows.length === 0) {
-          run_1.stop("solve: system has no solution");
+          stopUnsolvable(freeSymbols(scan_1.build_tensor(eqs)).some((s) => !vars.includes(s)));
         }
         const kept = rows.filter((r) => !r.some((value, i) => assume_1.violatesAssumptions(value, vars[i])));
         if (kept.length === 0) {
@@ -23356,6 +23371,10 @@ FACTOR=${p8}`);
       function solvePolySystem(eqs, vars) {
         const v = vars[vars.length - 1];
         const rest = vars.slice(0, -1);
+        const split = splitByCommonFactor(eqs, v);
+        if (split) {
+          return solvePolySystem(split[0], vars).concat(solvePolySystem(split[1], vars));
+        }
         const partials = rest.length === 0 ? [[]] : solvePolySystem(eliminate(eqs, v), rest);
         const elim = pivotFor(eqs, v);
         const leading = elim === void 0 ? void 0 : coeff_1.coeff(elim, v).slice(-1)[0];
@@ -23394,12 +23413,25 @@ FACTOR=${p8}`);
           if (!find_1.Find(g, v)) {
             return g;
           }
-          const r = resultant_1.resultant(pivot, g, v);
-          if (is_1.isZeroAtomOrTensor(r)) {
-            run_1.stop("solve: system has infinitely many solutions");
-          }
-          return r;
+          return resultant_1.resultant(pivot, g, v);
         });
+      }
+      function splitByCommonFactor(eqs, v) {
+        const p = pivotFor(eqs, v);
+        const q = eqs.find((e) => e !== p && find_1.Find(e, v) && is_1.isZeroAtomOrTensor(resultant_1.resultant(p, e, v)));
+        if (q === void 0) {
+          return void 0;
+        }
+        const h = gcd_1.gcd(p, q);
+        if (!find_1.Find(h, v)) {
+          run_1.stop("solve: cannot separate the equations of the system");
+        }
+        const others = eqs.filter((e) => e !== p && e !== q);
+        const over = (e) => defs_1.doexpand(eval_1.Eval, simplify_1.simplify(multiply_1.divide(e, h)));
+        return [
+          [...others, h],
+          [...others, over(p), over(q)]
+        ];
       }
       function pivotFor(eqs, v) {
         const degree = (e) => coeff_1.coeff(e, v).length;
@@ -23923,6 +23955,9 @@ FACTOR=${p8}`);
           }, multiply_1.negate(laplace_1.laplace(lin.q, t, s)));
         });
         const solved = solve_1.solveLinearSystem(scan_1.build_tensor(eqs), scan_1.build_tensor(transforms));
+        if (transforms.some((Yj) => find_1.Find(solved, Yj))) {
+          run_1.stop("dsolve: system has no unique solution");
+        }
         const sol = scan_1.build_tensor(solved.elem.map((Yj) => laplace_1.invlaplace(Yj, s, t)));
         if (find_1.Find(sol, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(sol, symbol_1.symbol(defs_1.INVLAPLACE))) {
           run_1.stop("dsolve: the laplace transform does not solve this system");

@@ -39,8 +39,9 @@ run_test([
   'solve([a*x+b*y-u,c*x+k*y-v],[x,y])',
   '[-b*v/(a*k-b*c)+k*u/(a*k-b*c),a*v/(a*k-b*c)-c*u/(a*k-b*c)]',
 
+  // the free variable y stands for itself
   'solve([x+y-1,2*x+2*y-2],[x,y])',
-  'Stop: solve: system has no unique solution',
+  '[1-y,y]',
 
   // Polynomial systems: one row [x,y,...] per solution, even for a single
   // one. Each row was checked by substituting it into the equations.
@@ -113,7 +114,7 @@ run_test([
   'Stop: solve: system has infinitely many solutions',
 
   'solve([x+y-1],[x,y])',
-  'Stop: solve: need as many equations as variables',
+  '[1-y,y]',
 
   'solve([x+y=3,x-y=1],[x,y])',
   '[2,1]',
@@ -133,11 +134,11 @@ run_test([
   '[1,2]',
 
   'solve([x+y=3])',
-  'Stop: solve: need as many equations as variables',
+  '[3-y,y]',
 
   // a single variable is a one element list, not a request to guess
   'solve([x+y=3,x-y=1],y)',
-  'Stop: solve: need as many equations as variables',
+  'Stop: solve: system has no solution for general parameters',
 
   'solve([x+1=3],x)',
   '[2]',
@@ -154,17 +155,75 @@ run_test([
 
   // inconsistent
   'solve([x+y=2,x+y=3],[x,y])',
-  'Stop: solve: system has no unique solution',
+  'Stop: solve: system has no solution',
 
   'solve([x+y+z=1,x+y+z=2,x-y=0],[x,y,z])',
-  'Stop: solve: system has no unique solution',
+  'Stop: solve: system has no solution',
 
   // dependent
   'solve([x+2*y=5,3*x+6*y=15],[x,y])',
-  'Stop: solve: system has no unique solution',
+  '[5-2*y,y]',
+
+  // one equation needs no list
+  'solve(x+y=1,[x,y])',
+  '[1-y,y]',
+
+  // 2*x+z = 1, y = x
+  'solve([x+y+z=1,x-y=0],[x,y,z])',
+  '[1/2-1/2*z,1/2-1/2*z,z]',
+
+  'solve([x+y+z=6],[x,y,z])',
+  '[6-y-z,y,z]',
+
+  'solve([x=x,y=1],[x,y])',
+  '[x,1]',
+
+  'solve([x+y=a,2*x+2*y=2*a],[x,y])',
+  '[a-y,y]',
+
+  'solve([x+y=a,x+y=b],[x,y])',
+  'Stop: solve: system has no solution for general parameters',
+
+  // more equations than variables
+  'solve([x+y=3,x-y=1,2*x+y=5],[x,y])',
+  '[2,1]',
+
+  'solve([x+y=3,x-y=1,2*x+y=6],[x,y])',
+  'Stop: solve: system has no solution',
+
+  // (2,1) and (-1,-2) of x-y = 1, x*y = 2 have x^2+y^2 = 5
+  'solve([x^2+y^2=5,x*y=2,x-y=1],[x,y])',
+  '[[-1,-2],[2,1]]',
+
+  'solve([x*y=1,x+y=3,x-y=1],[x,y])',
+  'Stop: solve: system has no solution',
+
+  // x = 0 leaves y = 3, x != 0 needs y = 0 and y = 1
+  'solve([x*y=0,x*(y-1)=0,x+y=3],[x,y])',
+  '[[0,3]]',
+
+  // x = y gives x^2 = 1, x+y = 2 and x = 1 give (1,1) again
+  'solve([(x-y)*(x+y-2)=0,(x-y)*(x-1)=0,x^2+y^2=2],[x,y])',
+  '[[-1,-1],[1,1]]',
+
+  'solve([x^2+y^2=1],[x,y])',
+  'Stop: solve: system has infinitely many solutions',
+
+  'solve([x^2=a,x=b],[x])',
+  'Stop: solve: system has no solution for general parameters',
+
+  // rounding errors are no contradiction: both equations are x+2*y = 3
+  'solve([0.1*x+0.2*y=0.3,0.3*x+0.6*y=0.9],[x,y])',
+  '[3.000000...-2.0*y,y]',
+
+  'solve([0.1*x=0.3,x=3],[x])',
+  '[3.000000...]',
+
+  'solve([0.1*x+0.2*y=0.3,x+2*y=4],[x,y])',
+  'Stop: solve: system has no solution',
 
   'solve([x+1],[y])',
-  'Stop: solve: system has no unique solution',
+  'Stop: solve: system has no solution for general parameters',
 
   'solve([sin(x)+y=1,x-y=0],[x,y])',
   'Stop: solve: system is not polynomial in the given variables',
