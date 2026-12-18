@@ -78,6 +78,119 @@ export function numericDefint(p1: U): number | undefined {
   return integrate(f, x, a, b, lo, hi);
 }
 
+// Value of sum(f,x,a,inf) and product(f,x,a,inf) for float(), through the
+// partial sums S(N) for N = 2^m. A tail of powers of 1/N is a sum of
+// geometric sequences in m, which Wynn's epsilon algorithm removes. It would
+// also give a divergent series its formal value (zeta(1/2) for 1/sqrt(k)):
+// the steps S(2N)-S(N) and the terms have to become smaller first.
+// shortcut: no value for slow oscillation, sin(k^2)/k, and 1/(k*log(k)^2)
+export function numericSeries(p1: U, isProduct: boolean): number | undefined {
+  if (!iscons(p1) || p1.tail().length !== 4) {
+    return undefined;
+  }
+  const [f, x, a, b] = p1.tail();
+  const from = bound(a);
+  if (b !== symbol(INF) || !Number.isInteger(from)) {
+    return undefined;
+  }
+  const body = compile(f, x);
+  let sign = 1;
+  const term = (k: number): number => {
+    const v = body(k);
+    if (!isProduct) {
+      return v;
+    }
+    sign *= Math.sign(v);
+    return Math.log(Math.abs(v));
+  };
+  const result = (s: number) => (isProduct ? sign * Math.exp(s) : s);
+
+  let [sum, size, peak, quiet] = [0, 0, 0, 0];
+  const sums: number[] = [];
+  const peaks: number[] = []; // the largest term of each step
+  const started = Date.now();
+  let k = from;
+  for (let m = 3; m <= MAX_DOUBLINGS; m++) {
+    peak = 0;
+    for (const end = from + 2 ** m; k < end; k++) {
+      const v = term(k);
+      if (v === -Infinity && isProduct) {
+        return 0;
+      }
+      if (!isFinite(v)) {
+        return undefined;
+      }
+      sum += v;
+      size += Math.abs(v);
+      peak = Math.max(peak, Math.abs(v));
+      // x^k/k!: gone before the factorial overflows
+      quiet = Math.abs(v) <= 1e-18 * size ? quiet + 1 : 0;
+      if (quiet === 20) {
+        return result(sum);
+      }
+    }
+    check_esc_flag();
+    sums.push(sum);
+    peaks.push(peak);
+    // a term that only Eval can compute takes long
+    if (Date.now() - started > 1000) {
+      break;
+    }
+  }
+
+  const n = sums.length;
+  const steps = sums.slice(1).map((s, i) => Math.abs(s - sums[i]));
+  const scale = Math.max(Math.abs(sum), isProduct ? 1 : 0);
+  const shrinks = (v: number[]) => {
+    const [first, middle, last] = [v[v.length - 5], v[v.length - 3], v[v.length - 1]];
+    return middle < 0.9 * first && last < 0.9 * middle;
+  };
+  if (n < 9 || !shrinks(peaks)) {
+    return undefined;
+  }
+  // the differences have died off: rounding errors only
+  if (Math.max(...steps.slice(-3)) <= 1e-14 * size) {
+    return result(sum);
+  }
+  if (shrinks(steps)) {
+    const [v, w] = [epsilon(sums), epsilon(sums.slice(0, -1))];
+    if (Math.abs(v - w) <= 1e-10 * scale) {
+      return result(v);
+    }
+  }
+  // erratic terms, 1/(k^3+sin(k)): the sum as it stands
+  const rest = steps[steps.length - 1];
+  return steps.slice(-5).every((d, i, s) => i === 0 || d < 0.6 * s[i - 1]) && rest <= 1e-9 * scale
+    ? result(sum)
+    : undefined;
+}
+
+const MAX_DOUBLINGS = 18;
+
+// Wynn's epsilon algorithm: the limit of a sequence c + sum c_i*q_i^m. Of the
+// columns of the table the one counts whose last two entries agree best.
+function epsilon(s: number[]): number {
+  let [before, column] = [s.map(() => 0), s];
+  let best = s[s.length - 1];
+  let error = Infinity;
+  for (let c = 1; column.length > 2; c++) {
+    const next = column
+      .slice(1)
+      .map((v, i) => before[i + 1] + 1 / (v - column[i]));
+    [before, column] = [column, next];
+    if (!column.every(isFinite)) {
+      break;
+    }
+    if (c % 2 === 0) {
+      const d = Math.abs(column[column.length - 1] - column[column.length - 2]);
+      if (d < error) {
+        [best, error] = [column[column.length - 1], d];
+      }
+    }
+  }
+  return best;
+}
+
 function bound(p: U): number {
   if (p === symbol(INF)) {
     return Infinity;

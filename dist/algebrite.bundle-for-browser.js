@@ -2862,7 +2862,7 @@
     "bazel-out/k8-fastbuild/bin/sources/gamma.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.lanczos = exports.Eval_gamma = void 0;
+      exports.lanczos = exports.gamma = exports.Eval_gamma = void 0;
       var defs_1 = require_defs();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
@@ -2884,6 +2884,7 @@
       function gamma(p1) {
         return gammaf(p1);
       }
+      exports.gamma = gamma;
       function gammaf(p1) {
         if (is_1.isZeroAtomOrTensor(p1)) {
           run_1.stop("divide by zero");
@@ -4478,7 +4479,7 @@
     "bazel-out/k8-fastbuild/bin/sources/quadrature.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.numericDefint = void 0;
+      exports.numericSeries = exports.numericDefint = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -4512,6 +4513,99 @@
         return integrate(f, x, a, b, lo, hi);
       }
       exports.numericDefint = numericDefint;
+      function numericSeries(p1, isProduct) {
+        if (!defs_1.iscons(p1) || p1.tail().length !== 4) {
+          return void 0;
+        }
+        const [f, x, a, b] = p1.tail();
+        const from = bound(a);
+        if (b !== symbol_1.symbol(defs_1.INF) || !Number.isInteger(from)) {
+          return void 0;
+        }
+        const body = compile(f, x);
+        let sign = 1;
+        const term = (k2) => {
+          const v = body(k2);
+          if (!isProduct) {
+            return v;
+          }
+          sign *= Math.sign(v);
+          return Math.log(Math.abs(v));
+        };
+        const result = (s) => isProduct ? sign * Math.exp(s) : s;
+        let [sum, size, peak, quiet] = [0, 0, 0, 0];
+        const sums = [];
+        const peaks = [];
+        const started = Date.now();
+        let k = from;
+        for (let m = 3; m <= MAX_DOUBLINGS; m++) {
+          peak = 0;
+          for (const end = from + Math.pow(2, m); k < end; k++) {
+            const v = term(k);
+            if (v === -Infinity && isProduct) {
+              return 0;
+            }
+            if (!isFinite(v)) {
+              return void 0;
+            }
+            sum += v;
+            size += Math.abs(v);
+            peak = Math.max(peak, Math.abs(v));
+            quiet = Math.abs(v) <= 1e-18 * size ? quiet + 1 : 0;
+            if (quiet === 20) {
+              return result(sum);
+            }
+          }
+          run_1.check_esc_flag();
+          sums.push(sum);
+          peaks.push(peak);
+          if (Date.now() - started > 1e3) {
+            break;
+          }
+        }
+        const n = sums.length;
+        const steps = sums.slice(1).map((s, i) => Math.abs(s - sums[i]));
+        const scale = Math.max(Math.abs(sum), isProduct ? 1 : 0);
+        const shrinks = (v) => {
+          const [first, middle, last] = [v[v.length - 5], v[v.length - 3], v[v.length - 1]];
+          return middle < 0.9 * first && last < 0.9 * middle;
+        };
+        if (n < 9 || !shrinks(peaks)) {
+          return void 0;
+        }
+        if (Math.max(...steps.slice(-3)) <= 1e-14 * size) {
+          return result(sum);
+        }
+        if (shrinks(steps)) {
+          const [v, w] = [epsilon(sums), epsilon(sums.slice(0, -1))];
+          if (Math.abs(v - w) <= 1e-10 * scale) {
+            return result(v);
+          }
+        }
+        const rest = steps[steps.length - 1];
+        return steps.slice(-5).every((d, i, s) => i === 0 || d < 0.6 * s[i - 1]) && rest <= 1e-9 * scale ? result(sum) : void 0;
+      }
+      exports.numericSeries = numericSeries;
+      var MAX_DOUBLINGS = 18;
+      function epsilon(s) {
+        let [before, column] = [s.map(() => 0), s];
+        let best = s[s.length - 1];
+        let error = Infinity;
+        for (let c = 1; column.length > 2; c++) {
+          const next = column.slice(1).map((v, i) => before[i + 1] + 1 / (v - column[i]));
+          [before, column] = [column, next];
+          if (!column.every(isFinite)) {
+            break;
+          }
+          if (c % 2 === 0) {
+            const d = Math.abs(column[column.length - 1] - column[column.length - 2]);
+            if (d < error) {
+              [best, error] = [column[column.length - 1], d];
+            }
+          }
+        }
+        return best;
+      }
       function bound(p) {
         if (p === symbol_1.symbol(defs_1.INF)) {
           return Infinity;
@@ -4668,6 +4762,7 @@
       exports.yyfloat = exports.zzfloat = exports.evalExactly = exports.Eval_float = void 0;
       var count_1 = require_count();
       var defs_1 = require_defs();
+      var find_1 = require_find();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var bigfloat_1 = require_bigfloat();
@@ -4722,6 +4817,11 @@
         if (defs_1.iscons(p1)) {
           if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT)) {
             const value = quadrature_1.numericDefint(p1);
+            return value === void 0 ? p1 : bignum_1.double(value);
+          }
+          const isProduct = defs_1.car(p1) === symbol_1.symbol(defs_1.PRODUCT);
+          if ((isProduct || defs_1.car(p1) === symbol_1.symbol(defs_1.SUM)) && find_1.Find(p1, symbol_1.symbol(defs_1.INF))) {
+            const value = quadrature_1.numericSeries(p1, isProduct);
             return value === void 0 ? p1 : bignum_1.double(value);
           }
           if (defs_1.ispower(p1) && defs_1.cadr(p1) === symbol_1.symbol(defs_1.E)) {
@@ -8513,7 +8613,7 @@
       }
       exports.logarithm = logarithm;
       function isInHalfOpenUnit(b) {
-        const v = b.q.a.toJSNumber() / b.q.b.toJSNumber();
+        const v = bignum_1.convert_rational_to_double(b);
         return v > -1 && v <= 1;
       }
     }
@@ -9425,7 +9525,7 @@
     "bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
+      exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var abs_1 = require_abs();
@@ -9527,7 +9627,7 @@
         return factorsOf(F).some((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && slope(defs_1.caddr(f), X) !== void 0);
       }
       var MAX_TRIG_FACTORS = 20;
-      function linearizeTrig(F, X, depth) {
+      function trigProductToSum(F, X) {
         const others = [];
         const trig = [];
         for (const f of factorsOf(F)) {
@@ -9559,8 +9659,17 @@
         };
         const termsOf = (p) => defs_1.isadd(p) ? p.tail() : [p];
         const linear = trig.reduce((sum, f) => termsOf(sum).reduce((s, t) => add_1.add(s, times(t, f)), defs_1.Constants.zero), defs_1.Constants.one);
+        return { terms: termsOf(linear), trig, others };
+      }
+      exports.trigProductToSum = trigProductToSum;
+      function linearizeTrig(F, X, depth) {
+        const sums = trigProductToSum(F, X);
+        if (!sums) {
+          return void 0;
+        }
+        const { terms, trig, others } = sums;
         let result = defs_1.Constants.zero;
-        for (const t of termsOf(linear)) {
+        for (const t of terms) {
           const part = tryIntegral(others.reduce(multiply_1.multiply, t), X, depth);
           if (part === void 0) {
             return void 0;
@@ -15892,6 +16001,337 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/asymptotic.js
+  var require_asymptotic = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/asymptotic.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.growsFast = exports.asymptoticLimit = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var log_1 = require_log();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var simplify_1 = require_simplify();
+      var EPS = 1e-9;
+      var compare = (p, q) => Math.abs(p[0] - q[0]) > EPS ? p[0] - q[0] : Math.abs(p[1] - q[1]) > EPS ? p[1] - q[1] : 0;
+      var plus = (p, q) => [p[0] + q[0], p[1] + q[1]];
+      var larger = (p, q) => !p ? q : !q ? p : compare(p, q) > 0 ? p : q;
+      var MAX_TERMS = 40;
+      var ORDERS = 6;
+      var isZero = (c) => {
+        if (is_1.isZeroAtomOrTensor(c)) {
+          return true;
+        }
+        return !assume_1.hasSymbol(c) && !(Math.abs(toNumber(c)) > 1e-6) && assume_1.constantSign(c) === 0;
+      };
+      function collect(terms, err) {
+        const groups = [];
+        for (const t of terms) {
+          const g = groups.find((h) => compare(h.o, t.o) === 0);
+          if (g) {
+            g.c = add_1.add(g.c, t.c);
+          } else {
+            groups.push(Object.assign({}, t));
+          }
+        }
+        let result = groups.filter((t) => !err || compare(t.o, err) > 0).map((t) => ({ c: simplify_1.simplify(t.c), o: t.o })).filter((t) => !is_1.isZeroAtomOrTensor(t.c)).sort((p, q) => compare(q.o, p.o));
+        while (result.length > 0 && isZero(result[0].c)) {
+          result.shift();
+        }
+        if (result.length > MAX_TERMS) {
+          err = larger(err, result[MAX_TERMS].o);
+          result = result.slice(0, MAX_TERMS);
+        }
+        return { terms: result, err };
+      }
+      var constant = (c) => collect([{ c, o: [0, 0] }]);
+      var sum = (p, q) => collect([...p.terms, ...q.terms], larger(p.err, q.err));
+      var scale = (p, c) => ({
+        terms: p.terms.map((t) => ({ c: multiply_1.multiply(t.c, c), o: t.o })),
+        err: p.err
+      });
+      function product(p, q) {
+        run_1.check_esc_flag();
+        const top = (s) => s.terms.length ? s.terms[0].o : s.err;
+        const error = (s, t) => s.err && top(t) && plus(s.err, top(t));
+        const terms = [];
+        p.terms.forEach((s) => q.terms.forEach((t) => terms.push({ c: multiply_1.multiply(s.c, t.c), o: plus(s.o, t.o) })));
+        return collect(terms, larger(error(p, q), error(q, p)));
+      }
+      function split(p) {
+        if (p.terms.length === 0) {
+          return void 0;
+        }
+        const T = p.terms[0];
+        const inverse = { terms: [{ c: multiply_1.divide(defs_1.Constants.one, T.c), o: [-T.o[0], -T.o[1]] }] };
+        return { T, u: product({ terms: p.terms.slice(1), err: p.err }, inverse) };
+      }
+      function powerSeries(u, a) {
+        var _a;
+        let result = constant(a(0));
+        if (u.terms.length === 0 && !u.err) {
+          return result;
+        }
+        let un = constant(defs_1.Constants.one);
+        for (let n = 1; n < ORDERS; n++) {
+          un = product(un, u);
+          result = sum(result, scale(un, a(n)));
+        }
+        const rest = product(un, u);
+        return sum(result, { terms: [], err: larger((_a = rest.terms[0]) === null || _a === void 0 ? void 0 : _a.o, rest.err) });
+      }
+      function powerOf(p, r) {
+        const s = split(p);
+        const e = toNumber(r);
+        if (!s || isNaN(e) || !is_1.isinteger(r) && assume_1.isPositive(s.T.c) !== true) {
+          return void 0;
+        }
+        const T = { c: power_1.power(s.T.c, r), o: [s.T.o[0] * e, s.T.o[1] * e] };
+        const binomials = [defs_1.Constants.one];
+        for (let n = 1; n < ORDERS; n++) {
+          binomials.push(multiply_1.divide(multiply_1.multiply(binomials[n - 1], add_1.add(r, bignum_1.integer(1 - n))), bignum_1.integer(n)));
+        }
+        return product({ terms: [T] }, powerSeries(s.u, (n) => binomials[n]));
+      }
+      function logOfSeries(p) {
+        const s = split(p);
+        if (!s || Math.abs(s.T.o[1]) > EPS) {
+          return void 0;
+        }
+        return sum(collect([
+          { c: log_1.logarithm(abs_1.abs(s.T.c)), o: [0, 0] },
+          { c: toRational(s.T.o[0]), o: [0, 1] }
+        ]), powerSeries(s.u, (n) => n ? bignum_1.rational(n % 2 ? 1 : -1, n) : defs_1.Constants.zero));
+      }
+      function toRational(x) {
+        for (let q = 1; q <= 60; q++) {
+          if (Math.abs(x * q - Math.round(x * q)) < EPS * q) {
+            return multiply_1.divide(bignum_1.integer(Math.round(x * q)), bignum_1.integer(q));
+          }
+        }
+        return run_1.stop("limit: exponent");
+      }
+      var toNumber = (p) => {
+        const v = float_1.zzfloat(p);
+        return defs_1.isdouble(v) ? v.d : NaN;
+      };
+      var isFn = (p, name) => defs_1.iscons(p) && defs_1.car(p) === symbol_1.usr_symbol(name);
+      function valueOf(p, X) {
+        if (!find_1.Find(p, X)) {
+          return constant(p);
+        }
+        if (p === X) {
+          return { terms: [{ c: defs_1.Constants.one, o: [1, 0] }] };
+        }
+        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
+          const parts = p.tail().map((q) => valueOf(q, X));
+          return parts.every((s) => s) ? parts.reduce(defs_1.isadd(p) ? sum : product) : defs_1.ismultiply(p) ? expOfLog(p, X) : void 0;
+        }
+        if (defs_1.ispower(p)) {
+          const s = find_1.Find(defs_1.caddr(p), X) ? void 0 : valueOf(defs_1.cadr(p), X);
+          return s && powerOf(s, defs_1.caddr(p)) || expOfLog(p, X);
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG)) {
+          const g = logOf(defs_1.cadr(p), X);
+          return g && g.sign === 1 ? g.log : void 0;
+        }
+        if (isFn(p, "harmonic")) {
+          const digamma = (q) => list_1.makeList(symbol_1.usr_symbol("digamma"), q);
+          return valueOf(add_1.subtract(digamma(add_1.add(defs_1.cadr(p), defs_1.Constants.one)), digamma(defs_1.Constants.one)), X);
+        }
+        if (isFn(p, "digamma")) {
+          const g = valueOf(defs_1.cadr(p), X);
+          const L = g && growsToInfinity(g) && logOfSeries(g);
+          const inverse = g && powerOf(g, defs_1.Constants.negOne);
+          if (!L || !inverse) {
+            return void 0;
+          }
+          const square = product(inverse, inverse);
+          const rest = product(square, square);
+          return [
+            scale(inverse, bignum_1.rational(-1, 2)),
+            scale(square, bignum_1.rational(-1, 12)),
+            { terms: [], err: rest.terms[0].o }
+          ].reduce(sum, L);
+        }
+        return void 0;
+      }
+      function expOfLog(p, X) {
+        const g = logOf(p, X);
+        if (!g || !g.sign) {
+          return void 0;
+        }
+        const front = { c: bignum_1.integer(g.sign), o: [0, 0] };
+        const small = [];
+        for (const t of g.log.terms) {
+          const order = compare(t.o, [0, 0]);
+          if (order < 0) {
+            small.push(t);
+          } else if (order === 0) {
+            front.c = multiply_1.multiply(front.c, expOfSum(t.c));
+          } else if (compare(t.o, [0, 1]) === 0 && defs_1.isNumericAtom(t.c)) {
+            front.o = [toNumber(t.c), 0];
+          } else {
+            return void 0;
+          }
+        }
+        if (g.log.err && compare(g.log.err, [0, 0]) >= 0) {
+          return void 0;
+        }
+        let factorial = defs_1.Constants.one;
+        const exp = powerSeries({ terms: small, err: g.log.err }, (n) => {
+          factorial = n ? multiply_1.multiply(factorial, bignum_1.integer(n)) : factorial;
+          return multiply_1.divide(defs_1.Constants.one, factorial);
+        });
+        return product({ terms: [front] }, exp);
+      }
+      function expOfSum(c) {
+        const p = misc_1.yyexpand(c);
+        return (defs_1.isadd(p) ? p.tail() : [p]).map(misc_1.exponential).reduce(multiply_1.multiply);
+      }
+      var growsToInfinity = (g) => g.terms.length > 0 && compare(g.terms[0].o, [0, 0]) > 0 && assume_1.isPositive(g.terms[0].c) === true;
+      function logOf(p, X) {
+        var _a;
+        if (!find_1.Find(p, X)) {
+          const sign = assume_1.isPositive(p) === true ? 1 : assume_1.isNegative(p) === true ? -1 : 0;
+          return is_1.isZeroAtomOrTensor(p) ? void 0 : { log: constant(log_1.logarithm(abs_1.abs(p))), sign };
+        }
+        if (defs_1.ismultiply(p)) {
+          let result = { log: { terms: [] }, sign: 1 };
+          for (const q of p.tail()) {
+            const s = logOf(q, X);
+            if (!s) {
+              return void 0;
+            }
+            result = {
+              log: sum(result.log, s.log),
+              sign: result.sign * s.sign,
+              alternating: result.alternating || s.alternating
+            };
+          }
+          return result;
+        }
+        if (defs_1.isfactorial(p) || isFn(p, "gamma") || isFn(p, "Gamma")) {
+          return stirling(p, X);
+        }
+        if (defs_1.ispower(p)) {
+          const [b, e] = [defs_1.cadr(p), defs_1.caddr(p)];
+          const g = logOf(b, X);
+          const exponent = valueOf(e, X);
+          if (!g || !exponent) {
+            return void 0;
+          }
+          const log = product(exponent, g.log);
+          if (g.sign === 1) {
+            return { log, sign: 1 };
+          }
+          const n = is_1.isinteger(e) ? toNumber(e) : NaN;
+          return isNaN(n) ? { log, sign: 0, alternating: g.sign < 0 && find_1.Find(e, X) ? p : g.alternating } : { log, sign: n % 2 === 0 ? 1 : g.sign, alternating: n % 2 === 0 ? void 0 : g.alternating };
+        }
+        const value = valueOf(p, X);
+        if (value) {
+          const log = logOfSeries(value);
+          const c = (_a = value.terms[0]) === null || _a === void 0 ? void 0 : _a.c;
+          return log && { log, sign: assume_1.isPositive(c) === true ? 1 : assume_1.isNegative(c) === true ? -1 : 0 };
+        }
+        if (defs_1.isadd(p)) {
+          const terms = p.tail();
+          const logs = terms.map((q) => logOf(q, X));
+          const i = logs.every((g) => g) ? logs.findIndex((g) => logs.every((h) => {
+            const d = h === g ? void 0 : sum(g.log, scale(h.log, defs_1.Constants.negOne));
+            return !d || growsToInfinity(d) && d.terms[0].o[0] > EPS;
+          })) : -1;
+          return i < 0 ? void 0 : Object.assign(Object.assign({}, logs[i]), { main: terms[i] });
+        }
+        return void 0;
+      }
+      function stirling(p, X) {
+        const g = valueOf(defs_1.cadr(p), X);
+        if (!g || !growsToInfinity(g)) {
+          return void 0;
+        }
+        const L = logOfSeries(g);
+        const inverse = powerOf(g, defs_1.Constants.negOne);
+        if (!L || !inverse) {
+          return void 0;
+        }
+        const cube = product(inverse, product(inverse, inverse));
+        const rest = product(cube, product(inverse, inverse));
+        const front = sum(g, constant(bignum_1.rational(defs_1.isfactorial(p) ? 1 : -1, 2)));
+        const log = [
+          scale(g, defs_1.Constants.negOne),
+          constant(multiply_1.divide(log_1.logarithm(multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI))), bignum_1.integer(2))),
+          scale(inverse, bignum_1.rational(1, 12)),
+          scale(cube, bignum_1.rational(-1, 360)),
+          { terms: [], err: rest.terms[0].o }
+        ].reduce(sum, product(front, L));
+        return { log, sign: 1 };
+      }
+      function limitOf(s) {
+        const zero = [0, 0];
+        const T = s.terms[0];
+        if (!T || compare(T.o, zero) < 0) {
+          return !s.err || compare(s.err, zero) < 0 ? defs_1.Constants.zero : void 0;
+        }
+        if (compare(T.o, zero) === 0) {
+          return !s.err || compare(s.err, zero) < 0 ? T.c : void 0;
+        }
+        const sign = assume_1.isPositive(T.c) === true ? 1 : assume_1.isNegative(T.c) === true ? -1 : 0;
+        if (!sign) {
+          run_1.stop(`limit: the result depends on the sign of ${T.c}, use assume`);
+        }
+        return multiply_1.multiply(bignum_1.integer(sign), symbol_1.symbol(defs_1.INF));
+      }
+      function asymptoticLimit(F, X) {
+        const constants = defs_1.ismultiply(F) ? F.tail().filter((p) => !find_1.Find(p, X)) : [];
+        if (constants.length > 0) {
+          const c = constants.reduce(multiply_1.multiply);
+          const r = asymptoticLimit(multiply_1.divide(F, c), X);
+          return r === void 0 || is_1.isZeroAtomOrTensor(r) ? r : !find_1.Find(r, symbol_1.symbol(defs_1.INF)) ? multiply_1.multiply(c, r) : assume_1.isPositive(c) === true ? r : assume_1.isNegative(c) === true ? multiply_1.negate(r) : run_1.stop(`limit: the result depends on the sign of ${c}, use assume`);
+        }
+        const value = valueOf(F, X);
+        if (value) {
+          return limitOf(value);
+        }
+        const g = logOf(F, X);
+        if (!g) {
+          return void 0;
+        }
+        const L = limitOf(g.log);
+        if (L === void 0) {
+          return void 0;
+        }
+        if (g.main && L === symbol_1.symbol(defs_1.INF)) {
+          return asymptoticLimit(g.main, X);
+        }
+        if (equalsMinusInf(L)) {
+          return defs_1.Constants.zero;
+        }
+        if (g.alternating) {
+          run_1.stop(`limit: the limit does not exist: ${g.alternating} keeps changing its sign`);
+        }
+        return g.sign ? multiply_1.multiply(bignum_1.integer(g.sign), L === symbol_1.symbol(defs_1.INF) ? L : expOfSum(L)) : void 0;
+      }
+      exports.asymptoticLimit = asymptoticLimit;
+      var equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
+      function growsFast(p, X) {
+        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic"].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
+      }
+      exports.growsFast = growsFast;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/limit.js
   var require_limit = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
@@ -15904,6 +16344,7 @@
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var abs_1 = require_abs();
+      var asymptotic_1 = require_asymptotic();
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
       var condense_1 = require_condense();
@@ -16056,6 +16497,12 @@
           }
         }
         F = unboundFloors(F, X, A, sides);
+        if (A === symbol_1.symbol(defs_1.INF) && asymptotic_1.growsFast(F, X)) {
+          const r = asymptotic_1.asymptoticLimit(F, X);
+          if (r !== void 0) {
+            return r;
+          }
+        }
         const viaExp = powerLimit(F, X, A, sides);
         if (viaExp !== void 0) {
           return viaExp;
@@ -16064,7 +16511,7 @@
           return limitCore(F, X, A, sides);
         } catch (e) {
           const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-          const r = polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
+          const r = growthLimit(F, X, A) || polynomialLogs(F, X, A, sides) || squeeze(F, X, A, sides) || (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : void 0) || termwise(F, X, A, sides) || combineLogs(F, X, A, sides) || boundedPlusInfinite(F, X, A, sides) || factorwise(F, X, A, sides) || compose(F, X, A, sides) || viaKernel(F, X, A, sides) || leadingTerm(F, X, A, sides) || expProduct(F, X, A, sides) || invert(F, X, A, sides) || lhopitalOnce(F, X, A, sides);
           if (r !== void 0) {
             return r;
           }
@@ -16222,6 +16669,9 @@
         } catch (e) {
           return void 0;
         }
+      }
+      function growthLimit(F, X, A) {
+        return isInfinite(A) ? asymptotic_1.asymptoticLimit(A === symbol_1.symbol(defs_1.INF) ? F : eval_1.Eval(subst_1.subst(F, X, multiply_1.negate(X))), X) : void 0;
       }
       function polynomialLogs(F, X, A, sides) {
         if (!defs_1.isadd(F) || !isInfinite(A)) {
@@ -21488,8 +21938,8 @@ FACTOR=${p8}`);
           defs_1.breakpoint;
         }
         const quotientAndRemainder = p.q.a.divmod(p.q.b);
-        const result = quotientAndRemainder.quotient.toJSNumber() + quotientAndRemainder.remainder.toJSNumber() / p.q.b.toJSNumber();
-        return result;
+        const excess = Math.max(0, p.q.b.bitLength().toJSNumber() - 1e3);
+        return quotientAndRemainder.quotient.toJSNumber() + quotientAndRemainder.remainder.shiftRight(excess).toJSNumber() / p.q.b.shiftRight(excess).toJSNumber();
       }
       exports.convert_rational_to_double = convert_rational_to_double;
       function integer(n) {
@@ -23731,7 +24181,7 @@ FACTOR=${p8}`);
             [arg1, arg2] = atBounds(F);
           } catch (e2) {
             run_1.check_esc_flag();
-            if (/could not resolve/.test(`${e2}`)) {
+            if (/could not resolve|depends on the sign/.test(`${e2}`)) {
               return unevaluated;
             }
             throw e2;
@@ -26635,6 +27085,528 @@ FACTOR=${p8}`);
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/sum_symmetric.js
+  var require_sum_symmetric = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/sum_symmetric.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.shiftedPower = exports.fromFirst = exports.symmetricSum = exports.denominatorFactors = exports.powerSum = exports.squareRoot = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var cos_1 = require_cos();
+      var cosh_1 = require_cosh();
+      var denominator_1 = require_denominator();
+      var derivative_1 = require_derivative();
+      var eval_1 = require_eval();
+      var expand_1 = require_expand();
+      var is_1 = require_is();
+      var log_1 = require_log();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var power_1 = require_power();
+      var rationalize_1 = require_rationalize();
+      var simplify_1 = require_simplify();
+      var sin_1 = require_sin();
+      var sinh_1 = require_sinh();
+      var subst_1 = require_subst();
+      var zeta_1 = require_zeta();
+      var MAX_HEAD = 50;
+      function squareRoot(r) {
+        const negative = is_1.isnegativeterm(r) || assume_1.isNegative(r) === true;
+        const p = negative ? multiply_1.negate(r) : r;
+        const half = bignum_1.rational(1, 2);
+        const y = (defs_1.ismultiply(p) ? p.tail() : [p]).map((f) => defs_1.ispower(f) && defs_1.isNumericAtom(caddrOf(f)) ? power_1.power(f.tail()[0], multiply_1.multiply(caddrOf(f), half)) : power_1.power(f, half)).reduce(multiply_1.multiply, defs_1.Constants.one);
+        return { y, negative };
+      }
+      exports.squareRoot = squareRoot;
+      var caddrOf = (p) => defs_1.ispower(p) ? p.tail()[1] : defs_1.Constants.one;
+      function powerSum(s, { half, alternating }) {
+        const two = (e) => power_1.power(bignum_1.integer(2), e);
+        if (!half) {
+          return !alternating ? zeta_1.zeta(s) : bignum_1.nativeInt(s) === 1 ? multiply_1.negate(log_1.logarithm(bignum_1.integer(2))) : multiply_1.negate(multiply_1.multiply(add_1.subtract(defs_1.Constants.one, two(add_1.subtract(defs_1.Constants.one, s))), zeta_1.zeta(s)));
+        }
+        if (!alternating) {
+          return multiply_1.multiply(add_1.subtract(two(s), defs_1.Constants.one), zeta_1.zeta(s));
+        }
+        const n = bignum_1.nativeInt(s);
+        if (isNaN(n) || n % 2 === 0 || n > 2 * MAX_HEAD) {
+          return null;
+        }
+        const c = [defs_1.Constants.one];
+        for (let m = 1; m <= (n - 1) / 2; m++) {
+          let next = defs_1.Constants.zero;
+          let f = defs_1.Constants.one;
+          for (let k = 1; k <= m; k++) {
+            f = multiply_1.divide(f, bignum_1.integer((k === 1 ? 1 : -1) * 2 * k * (2 * k - 1)));
+            next = add_1.add(next, multiply_1.multiply(f, c[m - k]));
+          }
+          c.push(next);
+        }
+        return multiply_1.multiply(multiply_1.divide(power_1.power(symbol_1.symbol(defs_1.PI), s), bignum_1.integer(2)), c[(n - 1) / 2]);
+      }
+      exports.powerSum = powerSum;
+      function simplePole(w, negative, { half, alternating }) {
+        const pi = symbol_1.symbol(defs_1.PI);
+        const z = multiply_1.multiply(pi, w);
+        const [sin, cos] = negative ? [sinh_1.ysinh, cosh_1.ycosh] : [sin_1.sine, cos_1.cosine];
+        const front = multiply_1.divide(pi, multiply_1.multiply(bignum_1.integer(2), w));
+        if (half) {
+          return alternating ? multiply_1.divide(pi, multiply_1.multiply(bignum_1.integer(2), cos(z))) : multiply_1.multiply(front, tangent(z, negative));
+        }
+        const edge = multiply_1.divide(defs_1.Constants.one, multiply_1.multiply(bignum_1.integer(2), power_1.power(w, bignum_1.integer(2))));
+        const r = add_1.subtract(edge, multiply_1.divide(front, alternating ? sin(z) : tangent(z, negative)));
+        return negative ? multiply_1.negate(r) : r;
+      }
+      var tangent = (z, hyperbolic) => eval_1.Eval(list_1.makeList(symbol_1.symbol(hyperbolic ? "tanh" : "tan"), z));
+      function conjugatePoles(e, f, b, c, { half, alternating }) {
+        const pi = symbol_1.symbol(defs_1.PI);
+        const M = power_1.power(c, bignum_1.rational(1, 2));
+        const u = multiply_1.divide(b, bignum_1.integer(-2));
+        const v = power_1.power(add_1.subtract(c, multiply_1.multiply(u, u)), bignum_1.rational(1, 2));
+        const part = (s) => simplify_1.simplify(power_1.power(multiply_1.divide(s, bignum_1.integer(2)), bignum_1.rational(1, 2)));
+        const [p, q] = [part(add_1.add(M, u)), part(add_1.subtract(M, u))];
+        const [P, Q] = [multiply_1.multiply(pi, p), multiply_1.multiply(pi, q)];
+        const double = (t) => multiply_1.multiply(bignum_1.integer(2), t);
+        const pair = (s, t) => multiply_1.multiply(double(s), t);
+        const cosh2Q = cosh_1.ycosh(double(Q));
+        const cos2P = cos_1.cosine(double(P));
+        const [cr, ci] = half ? alternating ? [pair(cos_1.cosine(P), cosh_1.ycosh(Q)), pair(sin_1.sine(P), sinh_1.ysinh(Q))] : [sin_1.sine(double(P)), sinh_1.ysinh(double(Q))] : alternating ? [pair(sin_1.sine(P), cosh_1.ycosh(Q)), multiply_1.negate(pair(cos_1.cosine(P), sinh_1.ysinh(Q)))] : [sin_1.sine(double(P)), multiply_1.negate(sinh_1.ysinh(double(Q)))];
+        const size = half ? add_1.add(cosh2Q, cos2P) : add_1.subtract(cosh2Q, cos2P);
+        const g = multiply_1.divide(f, M);
+        const [ar, ai] = half && alternating ? [add_1.add(multiply_1.multiply(e, u), f), multiply_1.multiply(e, v)] : [multiply_1.multiply(add_1.add(e, g), p), multiply_1.multiply(add_1.subtract(e, g), q)];
+        const im = multiply_1.divide(multiply_1.multiply(pi, add_1.add(multiply_1.multiply(ar, ci), multiply_1.multiply(ai, cr))), multiply_1.multiply(double(v), size));
+        return half ? im : multiply_1.negate(add_1.add(multiply_1.divide(f, double(c)), im));
+      }
+      var denominatorFactors = (F, x) => {
+        const D = defs_1.noexpand(denominator_1.denominator, F);
+        return (defs_1.ismultiply(D) ? D.tail() : [D]).filter((p) => find_1.Find(p, x));
+      };
+      exports.denominatorFactors = denominatorFactors;
+      function fraction(F, t, grid) {
+        var _a;
+        const factors = exports.denominatorFactors(F, t);
+        if (factors.length !== 1) {
+          return null;
+        }
+        const [base, n] = defs_1.ispower(factors[0]) ? [factors[0].tail()[0], bignum_1.nativeInt(factors[0].tail()[1])] : [factors[0], 1];
+        const k = coeff_1.coeff(misc_1.yyexpand(base), t);
+        const front = simplify_1.simplify(multiply_1.multiply(F, power_1.power(base, bignum_1.integer(n))));
+        if (k.length === 2 && n >= 1 && !find_1.Find(front, t)) {
+          const c2 = multiply_1.divide(front, power_1.power(k[1], bignum_1.integer(n)));
+          const t0 = simplify_1.simplify(multiply_1.negate(multiply_1.divide(k[0], k[1])));
+          if (is_1.isZeroAtomOrTensor(t0)) {
+            const value = powerSum(bignum_1.integer(2 * n - (grid.half && grid.alternating ? 1 : 0)), grid);
+            return value && multiply_1.multiply(c2, value);
+          }
+          return multiply_1.multiply(c2, higherPole(t0, n, grid));
+        }
+        if (k.length !== 3 || n !== 1) {
+          return null;
+        }
+        const num = coeff_1.coeff(misc_1.yyexpand(front), t);
+        const [c, b] = [multiply_1.divide(k[0], k[2]), multiply_1.divide(k[1], k[2])];
+        const [f, e] = [num[0], (_a = num[1]) !== null && _a !== void 0 ? _a : defs_1.Constants.zero].map((q) => multiply_1.divide(q, k[2]));
+        const square = simplify_1.simplify(add_1.subtract(multiply_1.multiply(b, b), multiply_1.multiply(bignum_1.integer(4), c)));
+        if (assume_1.isNegative(square) === true) {
+          return conjugatePoles(e, f, b, c, grid);
+        }
+        if (assume_1.isPositive(square) !== true) {
+          return null;
+        }
+        const root = power_1.power(square, bignum_1.rational(1, 2));
+        const [t1, t2] = [root, multiply_1.negate(root)].map((r) => multiply_1.divide(add_1.subtract(r, b), bignum_1.integer(2)));
+        const residue = (p, q) => multiply_1.divide(add_1.add(multiply_1.multiply(e, p), f), add_1.subtract(p, q));
+        return add_1.add(multiply_1.multiply(residue(t1, t2), higherPole(t1, 1, grid)), multiply_1.multiply(residue(t2, t1), higherPole(t2, 1, grid)));
+      }
+      function higherPole(t0, n, grid) {
+        const { y, negative } = squareRoot(t0);
+        if (n === 1) {
+          return simplePole(y, negative, grid);
+        }
+        const w = symbol_1.usr_symbol("$w");
+        let g = simplePole(w, negative, grid);
+        for (let k = 1; k < n; k++) {
+          g = multiply_1.divide(derivative_1.derivative(g, w), multiply_1.multiply(bignum_1.integer((negative ? -2 : 2) * k), w));
+        }
+        return eval_1.Eval(subst_1.subst(g, w, y));
+      }
+      function symmetricSum(R, x, a, alternating) {
+        const from = bignum_1.nativeInt(a);
+        const D = misc_1.yyexpand(denominator_1.denominator(rationalize_1.rationalize(R)));
+        const d = find_1.Find(D, x) && is_1.ispolyexpandedform(D, x) ? coeff_1.coeff(D, x) : [];
+        const n = d.length - 1;
+        if (isNaN(from) || n < 1) {
+          return null;
+        }
+        const center = simplify_1.simplify(multiply_1.divide(d[n - 1], multiply_1.multiply(bignum_1.integer(-n), d[n])));
+        const twice = bignum_1.nativeInt(multiply_1.multiply(bignum_1.integer(2), center));
+        if (isNaN(twice)) {
+          return null;
+        }
+        const grid = { half: twice % 2 !== 0, alternating };
+        const j = symbol_1.usr_symbol("$j");
+        const t = symbol_1.usr_symbol("$t");
+        const shifted = rationalize_1.rationalize(eval_1.Eval(subst_1.subst(R, x, add_1.add(j, center))));
+        const [num, den] = [numerator_1.numerator(shifted), denominator_1.denominator(shifted)].map((p) => coeff_1.coeff(misc_1.yyexpand(p), j));
+        if (grid.half && alternating) {
+          den.unshift(defs_1.Constants.zero);
+        }
+        const only = (c, parity2) => c.every((v, i) => i % 2 === parity2 || is_1.isZeroAtomOrTensor(simplify_1.simplify(v)));
+        const parity = [0, 1].find((r) => only(num, r) && only(den, r));
+        if (parity === void 0) {
+          return null;
+        }
+        const inSquare = (c) => c.filter((_, i) => i % 2 === parity).reduce((s, v, i) => add_1.add(s, multiply_1.multiply(v, power_1.power(t, bignum_1.integer(i)))), defs_1.Constants.zero);
+        const P = expand_1.apart(multiply_1.divide(inSquare(num), inSquare(den)), t);
+        let sum = defs_1.Constants.zero;
+        for (const F of defs_1.isadd(P) ? P.tail() : [P]) {
+          const value = fraction(F, t, grid);
+          if (!value) {
+            return null;
+          }
+          sum = add_1.add(sum, value);
+        }
+        const shift = Math.floor((twice + 1) / 2);
+        if (alternating && shift % 2 !== 0) {
+          sum = multiply_1.negate(sum);
+        }
+        return fromFirst(sum, Math.floor(twice / 2) + 1, from, (k) => {
+          const value = eval_1.Eval(subst_1.subst(R, x, bignum_1.integer(k)));
+          return alternating && k % 2 !== 0 ? multiply_1.negate(value) : value;
+        });
+      }
+      exports.symmetricSum = symmetricSum;
+      function fromFirst(sum, first, from, term) {
+        if (Math.abs(first - from) > MAX_HEAD) {
+          return null;
+        }
+        for (let k = first; k < from; k++) {
+          sum = add_1.subtract(sum, term(k));
+        }
+        for (let k = from; k < first; k++) {
+          sum = add_1.add(sum, term(k));
+        }
+        return sum;
+      }
+      exports.fromFirst = fromFirst;
+      function shiftedPower(u, x, a, alternating) {
+        const f = exports.denominatorFactors(u, x);
+        const from = bignum_1.nativeInt(a);
+        if (f.length !== 1 || isNaN(from) || find_1.Find(numerator_1.numerator(u), x)) {
+          return null;
+        }
+        const [base, s] = defs_1.ispower(f[0]) ? f[0].tail() : [f[0], defs_1.Constants.one];
+        const k = is_1.ispolyexpandedform(base, x) ? coeff_1.coeff(base, x) : [];
+        const twice = k.length === 2 ? bignum_1.nativeInt(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), k[0]), k[1])) : NaN;
+        if (isNaN(twice) || !defs_1.isrational(s) || assume_1.isPositive(s) !== true || !is_1.isposint(s) && assume_1.isPositive(k[1]) !== true) {
+          return null;
+        }
+        const half = twice % 2 !== 0;
+        const m = Math.floor(twice / 2);
+        const value = powerSum(s, { half, alternating });
+        if (!value) {
+          return null;
+        }
+        const c = (defs_1.ismultiply(u) ? u.tail() : [u]).filter((p) => !find_1.Find(p, x)).reduce(multiply_1.multiply, power_1.power(k[1], multiply_1.negate(s)));
+        const sum = defs_1.noexpand(multiply_1.multiply, alternating && m % 2 !== 0 ? multiply_1.negate(c) : c, value);
+        return fromFirst(sum, half ? -m : 1 - m, from, (i) => {
+          const term = eval_1.Eval(subst_1.subst(u, x, bignum_1.integer(i)));
+          return alternating && i % 2 !== 0 ? multiply_1.negate(term) : term;
+        });
+      }
+      exports.shiftedPower = shiftedPower;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/product_closed.js
+  var require_product_closed = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/product_closed.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.closedProduct = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var cos_1 = require_cos();
+      var cosh_1 = require_cosh();
+      var denominator_1 = require_denominator();
+      var eval_1 = require_eval();
+      var factorial_1 = require_factorial();
+      var factorpoly_1 = require_factorpoly();
+      var gamma_1 = require_gamma();
+      var is_1 = require_is();
+      var float_1 = require_float();
+      var integral_heuristic_1 = require_integral_heuristic();
+      var limit_1 = require_limit();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var power_1 = require_power();
+      var rationalize_1 = require_rationalize();
+      var simplify_1 = require_simplify();
+      var sin_1 = require_sin();
+      var sinh_1 = require_sinh();
+      var subst_1 = require_subst();
+      var sum_symmetric_1 = require_sum_symmetric();
+      var MAX_SHIFT = 50;
+      var SAMPLES = 20;
+      function closedProduct(f, x, a, b, infinite) {
+        try {
+          return infinite ? infiniteProduct(f, x, a) : finiteProduct(f, x, a, b);
+        } catch (e) {
+          run_1.check_esc_flag();
+          if (e instanceof Error && e.message.endsWith("divide by zero")) {
+            throw e;
+          }
+          return null;
+        }
+      }
+      exports.closedProduct = closedProduct;
+      var range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+      var toNumber = (p) => {
+        const v = float_1.zzfloat(p);
+        return defs_1.isdouble(v) ? v.d : NaN;
+      };
+      var sumOf = (g, x, a, b) => {
+        const s = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.SUM), g, x, a, b));
+        return find_1.Find(s, symbol_1.symbol(defs_1.SUM)) || find_1.Find(s, symbol_1.symbol(defs_1.INF)) ? null : s;
+      };
+      function splitOff(f, x, a, b) {
+        let done = defs_1.Constants.one;
+        let rest = defs_1.Constants.one;
+        for (const g of integral_heuristic_1.factorsOf(f)) {
+          if (defs_1.ispower(g) && !find_1.Find(defs_1.cadr(g), x) && find_1.Find(defs_1.caddr(g), x)) {
+            const s = sumOf(defs_1.caddr(g), x, a, b);
+            if (!s) {
+              return null;
+            }
+            done = multiply_1.multiply(done, power_1.power(defs_1.cadr(g), s));
+            continue;
+          }
+          const h = halvedAngles(g, x, a, b);
+          if (h) {
+            done = multiply_1.multiply(done, h);
+          } else {
+            rest = multiply_1.multiply(rest, g);
+          }
+        }
+        return { done, rest };
+      }
+      function halvedAngles(g, x, a, b) {
+        if (!integral_heuristic_1.isFn(g, defs_1.COS) || !find_1.Find(g, x)) {
+          return null;
+        }
+        const u = (v) => eval_1.Eval(subst_1.subst(defs_1.cadr(g), x, v));
+        const r = simplify_1.simplify(multiply_1.divide(u(add_1.add(x, defs_1.Constants.one)), u(x)));
+        const twice = (p) => multiply_1.multiply(bignum_1.integer(2), p);
+        if (b === symbol_1.symbol(defs_1.INF)) {
+          return isHalf(r) ? multiply_1.divide(sin_1.sine(twice(u(a))), twice(u(a))) : null;
+        }
+        const scale = power_1.power(bignum_1.integer(2), add_1.add(add_1.subtract(b, a), defs_1.Constants.one));
+        return isHalf(r) ? multiply_1.divide(sin_1.sine(twice(u(a))), multiply_1.multiply(scale, sin_1.sine(u(b)))) : is_1.equaln(r, 2) ? multiply_1.divide(sin_1.sine(twice(u(b))), multiply_1.multiply(scale, sin_1.sine(u(a)))) : null;
+      }
+      var isHalf = (r) => is_1.equaln(multiply_1.multiply(bignum_1.integer(2), r), 1);
+      function factorize(f, x) {
+        const result = { front: defs_1.Constants.one, linear: [], quadratic: [] };
+        const take = (p, e) => {
+          if (!find_1.Find(p, x)) {
+            result.front = multiply_1.multiply(result.front, power_1.power(p, e));
+            return true;
+          }
+          if (defs_1.ismultiply(p)) {
+            return p.tail().every((q) => take(q, e));
+          }
+          if (defs_1.ispower(p) && !find_1.Find(defs_1.caddr(p), x)) {
+            return take(defs_1.cadr(p), multiply_1.multiply(e, defs_1.caddr(p)));
+          }
+          const k = is_1.ispolyexpandedform(p, x) ? coeff_1.coeff(p, x) : [];
+          if (k.length === 2 || k.length === 3) {
+            const lead = k[k.length - 1];
+            result.front = multiply_1.multiply(result.front, power_1.power(lead, e));
+            const [c, b] = k.map((v) => multiply_1.divide(v, lead));
+            if (k.length === 2) {
+              result.linear.push({ m: c, e });
+            } else {
+              result.quadratic.push({ b, c, e });
+            }
+            return true;
+          }
+          if (k.length > 3) {
+            const q = factorpoly_1.factorpoly(p, x);
+            return (defs_1.ismultiply(q) || defs_1.ispower(q)) && take(q, e);
+          }
+          return false;
+        };
+        const polynomial = (p, e) => {
+          const q = misc_1.yyexpand(p);
+          return take(find_1.Find(q, x) ? factorpoly_1.factorpoly(q, x) : q, e);
+        };
+        const takeFraction = (p, e) => polynomial(numerator_1.numerator(p), e) && polynomial(denominator_1.denominator(p), multiply_1.negate(e));
+        const ok = integral_heuristic_1.factorsOf(f).every((g) => {
+          const [base, e] = defs_1.ispower(g) && !find_1.Find(defs_1.caddr(g), x) ? [defs_1.cadr(g), defs_1.caddr(g)] : [g, defs_1.Constants.one];
+          return find_1.Find(base, x) ? takeFraction(rationalize_1.rationalize(base), e) : take(base, e);
+        });
+        return ok ? result : null;
+      }
+      function groups(linear) {
+        const result = [];
+        for (const { m, e } of linear) {
+          const g = result.find((h) => !isNaN(bignum_1.nativeInt(simplify_1.simplify(add_1.subtract(m, h[0].m)))));
+          if (g) {
+            g.push({ m, e, shift: bignum_1.nativeInt(simplify_1.simplify(add_1.subtract(m, g[0].m))) });
+          } else {
+            result.push([{ m, e, shift: 0 }]);
+          }
+        }
+        return result;
+      }
+      function finiteProduct(f, x, a, b) {
+        const split = splitOff(f, x, a, b);
+        const F = split && factorize(split.rest, x);
+        if (!F || F.quadratic.length > 0) {
+          return null;
+        }
+        const one = defs_1.Constants.one;
+        let result = multiply_1.multiply(split.done, power_1.power(F.front, add_1.add(add_1.subtract(b, a), one)));
+        for (const { m, e } of F.linear) {
+          if (meetsZero(m, a)) {
+            return assume_1.isNegative(e) === true ? run_1.stop("divide by zero") : defs_1.Constants.zero;
+          }
+        }
+        for (const group of groups(F.linear)) {
+          const first = Math.min(...group.map((p) => p.shift));
+          const m0 = add_1.add(group[0].m, bignum_1.integer(first));
+          let total = defs_1.Constants.zero;
+          for (const { e, shift } of group) {
+            total = add_1.add(total, e);
+            if (shift - first > MAX_SHIFT) {
+              return null;
+            }
+            for (let j = 1; j <= shift - first; j++) {
+              const at = (v) => add_1.add(add_1.add(v, m0), bignum_1.integer(j));
+              result = defs_1.noexpand(() => multiply_1.multiply(result, power_1.power(multiply_1.divide(at(b), at(add_1.subtract(a, one))), e)));
+            }
+          }
+          if (!is_1.isZeroAtomOrTensor(total)) {
+            result = defs_1.noexpand(multiply_1.multiply, result, power_1.power(multiply_1.divide(below(add_1.add(b, m0)), below(add_1.add(add_1.subtract(a, one), m0))), total));
+          }
+        }
+        return result;
+      }
+      function meetsZero(m, a) {
+        const first = bignum_1.nativeInt(add_1.add(a, m));
+        return !isNaN(first) && first <= 0;
+      }
+      function below(p) {
+        const N = add_1.add(p, bignum_1.rational(1, 2));
+        const constant = defs_1.isadd(p) ? p.tail().find((q) => defs_1.isNumericAtom(q)) : p;
+        if (constant && defs_1.isrational(constant) && !is_1.isinteger(constant) && is_1.isinteger(multiply_1.multiply(bignum_1.integer(2), constant))) {
+          return multiply_1.divide(factorial_1.factorial(multiply_1.multiply(bignum_1.integer(2), N)), multiply_1.multiply(power_1.power(bignum_1.integer(2), multiply_1.multiply(bignum_1.integer(2), N)), factorial_1.factorial(N)));
+        }
+        return constant && defs_1.isrational(constant) && !is_1.isinteger(constant) ? gamma_1.gamma(add_1.add(p, defs_1.Constants.one)) : factorial_1.factorial(p);
+      }
+      function infiniteProduct(f, x, a) {
+        var _a;
+        const inf = symbol_1.symbol(defs_1.INF);
+        const from = bignum_1.nativeInt(a);
+        if (isNaN(from)) {
+          return null;
+        }
+        const vanishes = (p) => assume_1.isPositive(add_1.subtract(defs_1.Constants.one, multiply_1.multiply(p, p))) === true ? defs_1.Constants.zero : null;
+        if (!find_1.Find(f, x)) {
+          return (_a = vanishes(f)) !== null && _a !== void 0 ? _a : power_1.power(f, inf);
+        }
+        const first = range(from, from + SAMPLES).map((k) => eval_1.Eval(subst_1.subst(f, x, bignum_1.integer(k))));
+        if (first.some(is_1.isZeroAtomOrTensor)) {
+          return defs_1.Constants.zero;
+        }
+        const unbounded = () => first.every((v) => assume_1.isPositive(v) === true) ? inf : null;
+        const L = limit_1.limit(f, x, inf);
+        if (!is_1.equaln(L, 1)) {
+          const above = L === inf || assume_1.isPositive(add_1.subtract(L, defs_1.Constants.one)) === true;
+          return above ? unbounded() : vanishes(L);
+        }
+        const split = splitOff(f, x, a, inf);
+        const F = split && factorize(split.rest, x);
+        if (!F) {
+          return null;
+        }
+        if (![...F.linear, ...F.quadratic].every((p) => is_1.isinteger(p.e))) {
+          return null;
+        }
+        const units = [];
+        for (const { m, e } of F.linear) {
+          const n = bignum_1.nativeInt(e);
+          units.push(...range(0, Math.abs(n)).map(() => ({ m, e: bignum_1.integer(Math.sign(n)) })));
+        }
+        if (units.some((p) => meetsZero(p.m, a))) {
+          return units.some((p) => meetsZero(p.m, a) && is_1.equaln(p.e, -1)) ? run_1.stop("divide by zero") : defs_1.Constants.zero;
+        }
+        const s = simplify_1.simplify([...units.map((p) => multiply_1.multiply(p.m, p.e)), ...F.quadratic.map((p) => multiply_1.multiply(p.b, p.e))].reduce(add_1.add, defs_1.Constants.zero));
+        if (!is_1.isZeroAtomOrTensor(s)) {
+          return assume_1.isPositive(s) === true ? unbounded() : assume_1.isNegative(s) === true ? defs_1.Constants.zero : null;
+        }
+        const isHalves = (m) => !isNaN(bignum_1.nativeInt(multiply_1.multiply(bignum_1.integer(2), m)));
+        const quadratic = [...F.quadratic];
+        const linear = [];
+        for (const p of units) {
+          const i = isHalves(p.m) ? -1 : linear.findIndex((q) => misc_1.equal(p.e, q.e) && !isHalves(q.m) && !isNaN(bignum_1.nativeInt(simplify_1.simplify(add_1.add(p.m, q.m)))));
+          if (i < 0) {
+            linear.push(p);
+          } else {
+            const [q] = linear.splice(i, 1);
+            quadratic.push({ b: simplify_1.simplify(add_1.add(p.m, q.m)), c: multiply_1.multiply(p.m, q.m), e: p.e });
+          }
+        }
+        const least = [...quadratic.map((q) => multiply_1.divide(q.b, bignum_1.integer(2))), ...linear.map((p) => p.m)].filter(defs_1.isrational).map((m) => 1 - Math.ceil(toNumber(m)));
+        const start = Math.max(from, ...least);
+        if (start - from > MAX_SHIFT) {
+          return null;
+        }
+        let result = multiply_1.multiply(split.done, F.front);
+        for (let k = from; k < start; k++) {
+          const g = multiply_1.divide(eval_1.Eval(subst_1.subst(split.rest, x, bignum_1.integer(k))), F.front);
+          result = multiply_1.multiply(result, g);
+        }
+        for (const { b, c, e } of quadratic) {
+          if (isNaN(bignum_1.nativeInt(b))) {
+            return null;
+          }
+          const half = multiply_1.divide(b, bignum_1.integer(2));
+          const t = simplify_1.simplify(add_1.subtract(multiply_1.multiply(half, half), c));
+          let g = squares(t, !is_1.isinteger(half));
+          for (let j = add_1.add(bignum_1.integer(start - 1), half); assume_1.isPositive(j) === true; j = add_1.subtract(j, defs_1.Constants.one)) {
+            g = multiply_1.divide(g, add_1.subtract(defs_1.Constants.one, multiply_1.divide(t, multiply_1.multiply(j, j))));
+          }
+          result = multiply_1.multiply(result, power_1.power(g, e));
+          linear.push({ m: half, e: multiply_1.multiply(bignum_1.integer(2), e) });
+        }
+        return linear.reduce((acc, { m, e }) => multiply_1.multiply(acc, power_1.power(gamma_1.gamma(add_1.add(bignum_1.integer(start), m)), multiply_1.negate(e))), result);
+      }
+      function squares(t, half) {
+        if (is_1.isZeroAtomOrTensor(t)) {
+          return defs_1.Constants.one;
+        }
+        const { y, negative } = sum_symmetric_1.squareRoot(t);
+        const z = multiply_1.multiply(symbol_1.symbol(defs_1.PI), y);
+        return half ? negative ? cosh_1.ycosh(z) : cos_1.cosine(z) : multiply_1.divide(negative ? sinh_1.ysinh(z) : sin_1.sine(z), z);
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/product.js
   var require_product = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/product.js"(exports) {
@@ -26648,11 +27620,8 @@ FACTOR=${p8}`);
       var eval_1 = require_eval();
       var float_1 = require_float();
       var multiply_1 = require_multiply();
-      var find_1 = require_find();
-      var add_1 = require_add();
-      var factorial_1 = require_factorial();
-      var power_1 = require_power();
       var misc_1 = require_misc();
+      var product_closed_1 = require_product_closed();
       function Eval_product(p1) {
         return float_1.evalExactly(evalProduct, p1);
       }
@@ -26689,6 +27658,7 @@ FACTOR=${p8}`);
         return temp;
       }
       function symbolicProduct(p1, body, x) {
+        var _a;
         const saved = symbol_1.get_binding(x);
         symbol_1.set_binding(x, x);
         try {
@@ -26698,30 +27668,10 @@ FACTOR=${p8}`);
           if ([a, b].some((p) => defs_1.isNumericAtom(p) && isNaN(bignum_1.nativeInt(p)))) {
             return p1;
           }
-          const count = add_1.add(add_1.subtract(b, a), defs_1.Constants.one);
-          const one = (g) => {
-            if (!find_1.Find(g, x)) {
-              return power_1.power(g, count);
-            }
-            if (defs_1.ispower(g) && !find_1.Find(defs_1.caddr(g), x)) {
-              const base = one(defs_1.cadr(g));
-              return base && power_1.power(base, defs_1.caddr(g));
-            }
-            const m = add_1.subtract(g, x);
-            if (find_1.Find(m, x)) {
-              return null;
-            }
-            return multiply_1.divide(factorial_1.factorial(add_1.add(b, m)), factorial_1.factorial(add_1.add(add_1.subtract(a, defs_1.Constants.one), m)));
-          };
-          let result = defs_1.Constants.one;
-          for (const g of defs_1.ismultiply(f) ? f.tail() : [f]) {
-            const r = one(g);
-            if (!r) {
-              return p1;
-            }
-            result = multiply_1.multiply(result, r);
+          if (defs_1.defs.codeGen) {
+            return p1;
           }
-          return result;
+          return (_a = product_closed_1.closedProduct(f, x, a, b, b === symbol_1.symbol(defs_1.INF))) !== null && _a !== void 0 ? _a : p1;
         } finally {
           symbol_1.set_binding(x, saved);
         }
@@ -26959,12 +27909,242 @@ FACTOR=${p8}`);
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/sum_trig.js
+  var require_sum_trig = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/sum_trig.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.trigSeries = exports.trigSum = exports.linearTrig = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var arctan_1 = require_arctan();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var cos_1 = require_cos();
+      var denominator_1 = require_denominator();
+      var derivative_1 = require_derivative();
+      var eval_1 = require_eval();
+      var expand_1 = require_expand();
+      var float_1 = require_float();
+      var integral_heuristic_1 = require_integral_heuristic();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var log_1 = require_log();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var power_1 = require_power();
+      var sgn_1 = require_sgn();
+      var simplify_1 = require_simplify();
+      var sin_1 = require_sin();
+      var subst_1 = require_subst();
+      var sum_1 = require_sum();
+      var sum_symmetric_1 = require_sum_symmetric();
+      var zeta_1 = require_zeta();
+      function linearTrig(f, x) {
+        return (defs_1.isadd(f) ? f.tail() : [f]).reduce((sum, t) => {
+          const s = integral_heuristic_1.trigProductToSum(t, x);
+          return s ? s.terms.reduce((acc, p) => add_1.add(acc, s.others.reduce(multiply_1.multiply, p)), sum) : add_1.add(sum, t);
+        }, defs_1.Constants.zero);
+      }
+      exports.linearTrig = linearTrig;
+      function trigOf(t, x) {
+        const found = integral_heuristic_1.factorsOf(t).filter((p) => (integral_heuristic_1.isFn(p, defs_1.SIN) || integral_heuristic_1.isFn(p, defs_1.COS)) && find_1.Find(p, x));
+        if (found.length !== 1) {
+          return null;
+        }
+        const arg = defs_1.cadr(found[0]);
+        const alpha = integral_heuristic_1.slope(arg, x);
+        if (!alpha) {
+          return null;
+        }
+        const c = multiply_1.divide(t, found[0]);
+        const isSine = integral_heuristic_1.isFn(found[0], defs_1.SIN);
+        return hasTrig(c, x) ? null : { c, isSine, trig: isSine ? sin_1.sine : cos_1.cosine, alpha, beta: eval_1.Eval(subst_1.subst(arg, x, defs_1.Constants.zero)) };
+      }
+      var hasTrig = (p, x) => integral_heuristic_1.factorsOf(p).some((q) => (integral_heuristic_1.isFn(q, defs_1.SIN) || integral_heuristic_1.isFn(q, defs_1.COS)) && find_1.Find(q, x));
+      var polynomial = (x) => (p) => !find_1.Find(p, x) || is_1.ispolyexpandedform(p, x);
+      function withPolynomial(p, x, { alpha, beta }, S) {
+        const c = coeff_1.coeff(p, x);
+        if (c.length <= 1) {
+          return multiply_1.multiply(p, S(alpha, beta));
+        }
+        const y = symbol_1.usr_symbol("$a");
+        return c.reduce((sum, cj, j) => {
+          if (is_1.isZeroAtomOrTensor(cj)) {
+            return sum;
+          }
+          let g = S(j ? y : alpha, add_1.subtract(beta, multiply_1.multiply(bignum_1.rational(j, 2), symbol_1.symbol(defs_1.PI))));
+          for (let i = 0; i < j; i++) {
+            g = derivative_1.derivative(g, y);
+          }
+          return add_1.add(sum, multiply_1.multiply(cj, eval_1.Eval(subst_1.subst(g, y, alpha))));
+        }, defs_1.Constants.zero);
+      }
+      function trigSum(t, x, a, b) {
+        const f = trigOf(t, x);
+        const split = f && sum_1.splitPower(f.c, x, polynomial(x));
+        if (!split) {
+          return null;
+        }
+        const { p, r } = split;
+        const n = add_1.add(add_1.subtract(b, a), defs_1.Constants.one);
+        const half = bignum_1.rational(1, 2);
+        if (!is_1.equaln(r, 1)) {
+          const end = add_1.add(b, defs_1.Constants.one);
+          const sum2 = withPolynomial(p, x, f, (al, be) => add_1.subtract(geometric(r, f, al, be, a), geometric(r, f, al, be, end)));
+          return simplify_1.simplify(sum2);
+        }
+        if (is_1.isZeroAtomOrTensor(sin_1.sine(multiply_1.multiply(f.alpha, half)))) {
+          return find_1.Find(p, x) ? null : multiply_1.multiply(multiply_1.multiply(p, n), f.trig(add_1.add(multiply_1.multiply(f.alpha, a), f.beta)));
+        }
+        const sum = withPolynomial(p, x, f, (al, be) => multiply_1.multiply(multiply_1.divide(sin_1.sine(multiply_1.multiply(multiply_1.multiply(al, n), half)), sin_1.sine(multiply_1.multiply(al, half))), f.trig(misc_1.yyexpand(add_1.add(multiply_1.multiply(multiply_1.multiply(al, add_1.add(a, b)), half), be)))));
+        return find_1.Find(p, x) ? simplify_1.simplify(sum) : sum;
+      }
+      exports.trigSum = trigSum;
+      function geometric(r, f, al, be, a) {
+        const at = (v) => f.trig(misc_1.yyexpand(add_1.add(multiply_1.multiply(al, v), be)));
+        return multiply_1.divide(multiply_1.multiply(power_1.power(r, a), add_1.subtract(at(a), multiply_1.multiply(r, at(add_1.subtract(a, defs_1.Constants.one))))), distance(r, al));
+      }
+      var distance = (r, al) => add_1.subtract(add_1.add(defs_1.Constants.one, power_1.power(r, bignum_1.integer(2))), multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), r), cos_1.cosine(al)));
+      var size = (r) => {
+        const v = float_1.zzfloat(r);
+        return assume_1.hasSymbol(r) ? 0 : "d" in v ? Math.abs(v.d) : NaN;
+      };
+      function trigSeries(t, x, a) {
+        const f = trigOf(t, x);
+        const from = bignum_1.nativeInt(a);
+        if (!f || isNaN(from)) {
+          return null;
+        }
+        const split = sum_1.splitPower(f.c, x, polynomial(x));
+        if (split) {
+          const { p, r } = split;
+          return size(r) < 1 ? simplify_1.simplify(withPolynomial(p, x, f, (al, be) => geometric(r, f, al, be, a))) : null;
+        }
+        const term = (k) => eval_1.Eval(subst_1.subst(t, x, bignum_1.integer(k)));
+        return overFactorial(f, x, from, term) || overPower(f, x, from);
+      }
+      exports.trigSeries = trigSeries;
+      function overFactorial(f, x, from, term) {
+        const F = integral_heuristic_1.factorsOf(denominator_1.denominator(f.c)).find((p2) => defs_1.isfactorial(p2) && defs_1.cadr(p2) === x);
+        const split = F && sum_1.splitPower(simplify_1.simplify(multiply_1.multiply(f.c, F)), x, (p2) => !find_1.Find(p2, x));
+        if (!split) {
+          return null;
+        }
+        const { p, r } = split;
+        const sum = multiply_1.multiply(multiply_1.multiply(p, misc_1.exponential(multiply_1.multiply(r, cos_1.cosine(f.alpha)))), f.trig(add_1.add(multiply_1.multiply(r, sin_1.sine(f.alpha)), f.beta)));
+        return sum_symmetric_1.fromFirst(sum, 0, from, term);
+      }
+      function overPower(f, x, from) {
+        const split = sum_1.splitPower(f.c, x, sum_1.isRationalFunction(x));
+        if (!split || !(size(split.r) <= 1)) {
+          return null;
+        }
+        let { alpha } = f;
+        let { r } = split;
+        if (!assume_1.hasSymbol(r) && is_1.equaln(r, -1)) {
+          alpha = add_1.add(alpha, symbol_1.symbol(defs_1.PI));
+          r = defs_1.Constants.one;
+        }
+        const P = expand_1.apart(split.p, x);
+        let sum = defs_1.Constants.zero;
+        for (const part of defs_1.isadd(P) ? P.tail() : [P]) {
+          const g = onePower(part, r, Object.assign(Object.assign({}, f), { alpha }), x, from);
+          if (!g) {
+            return null;
+          }
+          sum = add_1.add(sum, g);
+        }
+        return sum;
+      }
+      function onePower(part, r, f, x, from) {
+        const D = sum_symmetric_1.denominatorFactors(part, x);
+        if (D.length !== 1 || find_1.Find(numerator_1.numerator(part), x)) {
+          return null;
+        }
+        const [base, s] = defs_1.ispower(D[0]) ? [defs_1.cadr(D[0]), bignum_1.nativeInt(defs_1.caddr(D[0]))] : [D[0], 1];
+        const k = is_1.ispolyexpandedform(base, x) ? coeff_1.coeff(base, x) : [];
+        const c = simplify_1.simplify(multiply_1.multiply(part, power_1.power(base, bignum_1.integer(s))));
+        const quotient = k.length === 2 ? multiply_1.divide(k[0], k[1]) : defs_1.Constants.zero;
+        const q = bignum_1.nativeInt(quotient) === bignum_1.nativeInt(quotient) ? 1 : 2;
+        const m = bignum_1.nativeInt(multiply_1.multiply(quotient, bignum_1.integer(q)));
+        if (k.length !== 2 || !(s >= 1) || isNaN(m)) {
+          return null;
+        }
+        const front = multiply_1.divide(c, power_1.power(multiply_1.divide(k[1], bignum_1.integer(q)), bignum_1.integer(s)));
+        const theta = multiply_1.divide(f.alpha, bignum_1.integer(q));
+        const phase = add_1.subtract(f.beta, multiply_1.multiply(theta, bignum_1.integer(m)));
+        const odd = q === 2;
+        const isOne = is_1.equaln(r, 1);
+        if (!isOne && (s !== 1 || odd)) {
+          return null;
+        }
+        const [C, S] = [cos_1.cosine(phase), sin_1.sine(phase)];
+        const weights = f.isSine ? [S, C] : [C, multiply_1.negate(S)];
+        let sum = defs_1.Constants.zero;
+        for (const [i, w] of weights.entries()) {
+          if (is_1.isZeroAtomOrTensor(w)) {
+            continue;
+          }
+          const value = isOne ? fourierSum(theta, s, i === 1, odd) : logSum(r, theta, i === 1);
+          if (!value) {
+            return null;
+          }
+          sum = add_1.add(sum, multiply_1.multiply(w, value));
+        }
+        const start = q * from + m;
+        const total = sum_symmetric_1.fromFirst(sum, odd ? 0 : 1, odd ? (start - 1) / 2 : start, (j) => {
+          const n = odd ? 2 * j + 1 : j;
+          return multiply_1.divide(multiply_1.multiply(power_1.power(r, bignum_1.integer(n)), f.trig(add_1.add(multiply_1.multiply(theta, bignum_1.integer(n)), phase))), power_1.power(bignum_1.integer(n), bignum_1.integer(s)));
+        });
+        return start > 0 && total ? multiply_1.multiply(multiply_1.multiply(front, power_1.power(r, bignum_1.integer(-m))), total) : null;
+      }
+      function logSum(r, y, isSine) {
+        return isSine ? arctan_1.arctan(multiply_1.divide(multiply_1.multiply(r, sin_1.sine(y)), add_1.subtract(defs_1.Constants.one, multiply_1.multiply(r, cos_1.cosine(y))))) : multiply_1.multiply(bignum_1.rational(-1, 2), log_1.logarithm(distance(r, y)));
+      }
+      function fourierSum(y, s, isSine, odd) {
+        const cos = cos_1.cosine(y);
+        if (s === 1 && !isSine) {
+          return odd ? multiply_1.multiply(bignum_1.rational(1, 4), log_1.logarithm(multiply_1.divide(add_1.add(defs_1.Constants.one, cos), add_1.subtract(defs_1.Constants.one, cos)))) : multiply_1.multiply(bignum_1.rational(-1, 2), log_1.logarithm(add_1.subtract(bignum_1.integer(2), multiply_1.multiply(bignum_1.integer(2), cos))));
+        }
+        if (s % 2 === 1 !== isSine || s > 20) {
+          return null;
+        }
+        const pi = symbol_1.symbol(defs_1.PI);
+        const arccos = (p) => integral_heuristic_1.isFn(p, defs_1.SIN) ? add_1.subtract(multiply_1.divide(pi, bignum_1.integer(2)), eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ARCSIN), p))) : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ARCCOS), p));
+        const v = is_1.isnegativeterm(cos) ? add_1.subtract(pi, arccos(multiply_1.negate(cos))) : arccos(cos);
+        const twoPi = multiply_1.multiply(bignum_1.integer(2), pi);
+        const B = (w) => {
+          let binomial = defs_1.Constants.one;
+          let sum = defs_1.Constants.zero;
+          for (let j = 0; j <= s; j++) {
+            const part = multiply_1.multiply(multiply_1.multiply(zeta_1.bernoulliNumber(j), power_1.power(twoPi, bignum_1.integer(j))), power_1.power(w, bignum_1.integer(s - j)));
+            sum = add_1.add(sum, multiply_1.multiply(binomial, part));
+            binomial = multiply_1.divide(multiply_1.multiply(binomial, bignum_1.integer(s - j)), bignum_1.integer(j + 1));
+          }
+          return sum;
+        };
+        let front = bignum_1.rational(Math.floor(s / 2) % 2 === 0 ? -1 : 1, 2);
+        for (let j = 2; j <= s; j++) {
+          front = multiply_1.divide(front, bignum_1.integer(j));
+        }
+        const value = odd ? add_1.subtract(B(v), multiply_1.divide(B(multiply_1.multiply(bignum_1.integer(2), v)), power_1.power(bignum_1.integer(2), bignum_1.integer(s)))) : B(v);
+        const r = multiply_1.multiply(front, misc_1.yyexpand(value));
+        return isSine ? multiply_1.multiply(r, sgn_1.sgn(sin_1.sine(y))) : r;
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/sum.js
   var require_sum = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/sum.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_sum = void 0;
+      exports.isRationalFunction = exports.splitPower = exports.Eval_sum = void 0;
       var defs_1 = require_defs();
       var count_1 = require_count();
       var find_1 = require_find();
@@ -27000,6 +28180,8 @@ FACTOR=${p8}`);
       var limit_1 = require_limit();
       var rationalize_1 = require_rationalize();
       var sum_gosper_1 = require_sum_gosper();
+      var sum_symmetric_1 = require_sum_symmetric();
+      var sum_trig_1 = require_sum_trig();
       function Eval_sum(p1) {
         return float_1.evalExactly(evalSum, p1);
       }
@@ -27032,7 +28214,7 @@ FACTOR=${p8}`);
         const saved = symbol_1.get_binding(x);
         symbol_1.set_binding(x, x);
         try {
-          const f = eval_1.Eval(body);
+          const f = sum_trig_1.linearTrig(eval_1.Eval(body), x);
           const a = eval_1.Eval(defs_1.cadddr(p1));
           const b = eval_1.Eval(defs_1.caddddr(p1));
           if ([a, b].some((p) => defs_1.isNumericAtom(p) && isNaN(bignum_1.nativeInt(p)))) {
@@ -27064,7 +28246,7 @@ FACTOR=${p8}`);
           }
           let result = polynomialSum(terms.filter(isPoly).reduce(add_1.add, defs_1.Constants.zero), x, a, b);
           const rest = terms.filter((t) => !isPoly(t));
-          const closed = rest.map((t) => geometricSum(t, x, a, b) || gosperSum(t, x, a, b));
+          const closed = rest.map((t) => sum_trig_1.trigSum(t, x, a, b) || geometricSum(t, x, a, b) || gosperSum(t, x, a, b));
           if (closed.every((g) => g)) {
             return closed.reduce(add_1.add, add_1.add(telescoped, result));
           }
@@ -27116,7 +28298,7 @@ FACTOR=${p8}`);
         const next = eval_1.Eval(subst_1.subst(t, x, add_1.add(x, defs_1.Constants.one)));
         const atInf = (p) => {
           try {
-            return hasFactorial(p) ? null : limit_1.limit(p, x, symbol_1.symbol(defs_1.INF));
+            return limit_1.limit(p, x, symbol_1.symbol(defs_1.INF));
           } catch (e) {
             return null;
           }
@@ -27203,6 +28385,7 @@ FACTOR=${p8}`);
         const expanded = misc_1.yyexpand(simplify_1.simplify(p));
         return shape(expanded) ? { p: expanded, r } : null;
       }
+      exports.splitPower = splitPower;
       function polynomialSum(f, x, a, b) {
         const c = coeff_1.coeff(f, x);
         const upper = powerSums(b, c.length - 1);
@@ -27234,10 +28417,19 @@ FACTOR=${p8}`);
       var DIVERGES = "diverges";
       function infiniteSum(p1, terms, x, a) {
         const isRational = (t) => !find_1.Find(t, x) || is_1.ispolyexpandedform(t, x) || isRationalIn(t, x);
-        const parts = terms.filter((t) => !isRational(t) && !is_1.isZeroAtomOrTensor(t)).map((t) => ({
+        let parts = terms.filter((t) => !isRational(t) && !is_1.isZeroAtomOrTensor(t)).map((t) => ({
           t,
-          g: infiniteTerm(t, x, a) || gosperSeries(t, x, a) || powerSeries(t, x, a)
+          g: sum_trig_1.trigSeries(t, x, a) || infiniteTerm(t, x, a) || gosperSeries(t, x, a) || powerSeries(t, x, a)
         }));
+        if (parts.some((p) => p.g === null)) {
+          const signed = parts.map((p) => alternatingFactor(p.t, x));
+          const rest = signed.filter((R2) => R2);
+          if (rest.length > 0) {
+            const g = alternatingSeries(rest.reduce(add_1.add, defs_1.Constants.zero), x, a);
+            parts = parts.filter((_, i) => !signed[i]);
+            parts.push({ t: rest.reduce((s, R2) => add_1.add(s, multiply_1.multiply(power_1.power(defs_1.Constants.negOne, x), R2)), defs_1.Constants.zero), g });
+          }
+        }
         const R = terms.filter(isRational).reduce(add_1.add, defs_1.Constants.zero);
         if (!is_1.isZeroAtomOrTensor(R)) {
           parts.push(...rationalSeries(R, x, a));
@@ -27310,14 +28502,65 @@ FACTOR=${p8}`);
         const fractions = defs_1.isadd(P) ? P.tail() : [P];
         const simple = fractions.filter((t) => degree(denominator_1.denominator(t)) === 1);
         const parts = fractions.filter((t) => !simple.includes(t)).map((t) => {
-          const g = find_1.Find(t, x) ? infiniteTerm(t, x, a) || gosperSeries(t, x, a) : null;
+          const g = find_1.Find(t, x) ? sum_symmetric_1.shiftedPower(t, x, a, false) || symmetric(t, x, a, false) || gosperSeries(t, x, a) : null;
           return { t, g: g === DIVERGES ? null : g };
         });
         if (simple.length > 0) {
           const t = simple.reduce(add_1.add, defs_1.Constants.zero);
           parts.push({ t, g: telescope(t, x, a, symbol_1.symbol(defs_1.INF)) });
         }
+        if (parts.some(({ g }) => g === null || find_1.Find(g, symbol_1.usr_symbol("digamma")))) {
+          const g = symmetric(R, x, a, false) || gosperSeries(R, x, a);
+          if (g && g !== DIVERGES) {
+            return [{ t: R, g }];
+          }
+        }
         return parts;
+      }
+      function symmetric(R, x, a, alternating) {
+        try {
+          return sum_symmetric_1.symmetricSum(R, x, a, alternating);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return null;
+        }
+      }
+      function alternatingFactor(t, x) {
+        const split = findSign(t, x) && splitPower(t, x, exports.isRationalFunction(x));
+        return split && is_1.equaln(split.r, -1) ? split.p : null;
+      }
+      var isRationalFunction = (x) => (p) => [numerator_1.numerator(p), denominator_1.denominator(p)].every((q) => !find_1.Find(q, x) || is_1.ispolyfactoredorexpandedform(q, x));
+      exports.isRationalFunction = isRationalFunction;
+      function alternatingSeries(R, x, a) {
+        const from = bignum_1.nativeInt(a);
+        if (isNaN(from)) {
+          return null;
+        }
+        const degree = (p) => coeff_1.coeff(misc_1.yyexpand(p), x).length - 1;
+        if (degree(denominator_1.denominator(R)) <= degree(numerator_1.numerator(R))) {
+          return DIVERGES;
+        }
+        const P = expand_1.apart(R, x);
+        let sum = defs_1.Constants.zero;
+        for (const part of defs_1.isadd(P) ? P.tail() : [P]) {
+          const k = coeff_1.coeff(misc_1.yyexpand(denominator_1.denominator(part)), x);
+          const m = k.length === 2 ? multiply_1.divide(k[0], k[1]) : null;
+          let g = sum_symmetric_1.shiftedPower(part, x, a, true);
+          if (!g && m && defs_1.isrational(m)) {
+            const half = bignum_1.rational(1, 2);
+            const at = [add_1.add(add_1.add(a, m), defs_1.Constants.one), add_1.add(a, m)].map((v) => multiply_1.multiply(v, half));
+            const exact = at.map(digammaPlusEuler);
+            const psi = exact.every((v) => v !== null) ? exact : at.map((v) => list_1.makeList(symbol_1.usr_symbol("digamma"), v));
+            const c = multiply_1.divide(multiply_1.multiply(numerator_1.numerator(part), half), k[1]);
+            g = multiply_1.multiply(from % 2 === 0 ? c : multiply_1.negate(c), add_1.subtract(psi[0], psi[1]));
+          }
+          g = g || symmetric(part, x, a, true);
+          if (!g) {
+            return symmetric(R, x, a, true);
+          }
+          sum = add_1.add(sum, g);
+        }
+        return sum;
       }
       var MAX_SKIPPED = 1e3;
       var maxSkipped = (r) => assume_1.hasSymbol(r) ? 50 : MAX_SKIPPED;
@@ -27363,7 +28606,7 @@ FACTOR=${p8}`);
         if (alternating !== void 0) {
           const u = simplify_1.simplify(multiply_1.divide(t, alternating));
           const su = simplify_1.simplify(multiply_1.negate(multiply_1.divide(multiply_1.multiply(x, derivative_1.derivative(u, x)), u)));
-          const cu = is_1.isposint(su) ? simplify_1.simplify(multiply_1.multiply(u, power_1.power(x, su))) : x;
+          const cu = defs_1.isrational(su) && assume_1.isPositive(su) ? simplify_1.simplify(multiply_1.multiply(u, power_1.power(x, su))) : x;
           const head = skipped(1);
           const shift = eval_1.Eval(power_1.power(defs_1.Constants.negOne, add_1.subtract(defs_1.caddr(alternating), x)));
           if (findSign(u, x) === void 0 && defs_1.isNumericAtom(shift) && find_1.Find(cu, x)) {
@@ -27377,8 +28620,8 @@ FACTOR=${p8}`);
           return add_1.subtract(multiply_1.negate(multiply_1.multiply(multiply_1.multiply(shift, cu), eta)), head);
         }
         const s = simplify_1.simplify(multiply_1.negate(multiply_1.divide(multiply_1.multiply(x, derivative_1.derivative(t, x)), t)));
-        if (is_1.isposint(s)) {
-          if (is_1.equaln(s, 1)) {
+        if (defs_1.isrational(s) && assume_1.isPositive(s)) {
+          if (toNumber(s) <= 1) {
             return DIVERGES;
           }
           const c = simplify_1.simplify(multiply_1.multiply(t, power_1.power(x, s)));
@@ -27407,15 +28650,8 @@ FACTOR=${p8}`);
         collect(t);
         return found.length === 0 ? rationalPowerSeries(t, x, from) : found.length === 1 ? factorialSeries(t, found[0], x, from) : null;
       }
-      function squareRoot(r) {
-        const negative = is_1.isnegativeterm(r);
-        const p = negative ? multiply_1.negate(r) : r;
-        const half = bignum_1.rational(1, 2);
-        const y = (defs_1.ismultiply(p) ? p.tail() : [p]).map((f) => defs_1.ispower(f) && defs_1.isNumericAtom(defs_1.caddr(f)) ? power_1.power(defs_1.cadr(f), multiply_1.multiply(defs_1.caddr(f), half)) : power_1.power(f, half)).reduce(multiply_1.multiply, defs_1.Constants.one);
-        return { y, negative };
-      }
       function rationalPowerSeries(t, x, from) {
-        const split = splitPower(t, x, (p2) => [numerator_1.numerator(p2), denominator_1.denominator(p2)].every((q) => !find_1.Find(q, x) || is_1.ispolyfactoredorexpandedform(q, x)));
+        const split = splitPower(t, x, exports.isRationalFunction(x));
         if (!split) {
           return null;
         }
@@ -27450,7 +28686,7 @@ FACTOR=${p8}`);
           }
           let series;
           if (odd) {
-            const { y, negative } = squareRoot(r);
+            const { y, negative } = sum_symmetric_1.squareRoot(r);
             series = multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), negative ? arctan_1.arctan(y) : arctanh_1.arctanh(y)), y);
           } else {
             series = multiply_1.negate(log_1.logarithm(misc_1.yyexpand(add_1.subtract(defs_1.Constants.one, r))));
@@ -27491,7 +28727,7 @@ FACTOR=${p8}`);
           return null;
         }
         const { p, r } = split;
-        const { y, negative } = q === 1 ? { y: r, negative: false } : squareRoot(r);
+        const { y, negative } = q === 1 ? { y: r, negative: false } : sum_symmetric_1.squareRoot(r);
         const Y = symbol_1.symbol(defs_1.SECRETX);
         const even = s % 2 === 0;
         const base = q === 1 ? misc_1.exponential(Y) : negative ? even ? cos_1.cosine(Y) : sin_1.sine(Y) : even ? cosh_1.ycosh(Y) : sinh_1.ysinh(Y);

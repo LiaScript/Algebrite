@@ -199,6 +199,33 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_asymptotic",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/asymptotic.ts",
+)
+
+nodejs_test(
+    name = "test_sum_closed",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/sum_closed.ts",
+)
+
+nodejs_test(
+    name = "test_product_closed",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/product_closed.ts",
+)
+
+nodejs_test(
     name = "test_sum_gosper",
     data = [
         ":tsc",

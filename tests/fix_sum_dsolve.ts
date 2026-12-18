@@ -239,7 +239,7 @@ run_test([
   '1/6*pi^2+zeta(3)',
 
   'sum(1/(k^2+1),k,1,inf)',
-  'sum(1/(k^2+1),k,1,inf)',
+  '-1/2+pi/(2*tanh(pi))',
 
   'sum(1/(k*(k+a)),k,1,inf)',
   'sum(1/(k*(k+a)),k,1,inf)',
@@ -254,12 +254,12 @@ run_test([
   'sum(1/((2*k+1)*(2*k+3)*(2*k+5)),k,0,inf)',
   '1/12',
 
-  // irrational poles, a double pole off the integers: no closed form
+  // irrational poles, a double pole off the integers
   'sum(1/(k^2-2),k,0,inf)',
-  'sum(1/(k^2-2),k,0,inf)',
+  '-1/4-pi/(2*2^(1/2)*tan(2^(1/2)*pi))',
 
   'sum(1/(k+1/2)^2,k,0,inf)',
-  'sum(1/((k+1/2)^2),k,0,inf)',
+  '1/2*pi^2',
 
   // not an integer lower limit
   'sum(1/(k*(2*k+1)),k,1/2,inf)',

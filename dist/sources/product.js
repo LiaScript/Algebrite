@@ -8,11 +8,8 @@ const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const multiply_1 = require("./multiply");
-const find_1 = require("../runtime/find");
-const add_1 = require("./add");
-const factorial_1 = require("./factorial");
-const power_1 = require("./power");
 const misc_1 = require("./misc");
+const product_closed_1 = require("./product_closed");
 // 'product' function
 function Eval_product(p1) {
     return float_1.evalExactly(evalProduct, p1);
@@ -57,11 +54,9 @@ function evalProduct(p1) {
     }
     return temp;
 }
-// Closed form for a symbolic bound, factor by factor: a constant c gives
-// c^(b-a+1), the index shifted by a constant m gives (b+m)!/(a-1+m)!, and a
-// constant power of such a factor the power of its product. Any other factor
-// leaves the product unevaluated. As with sum, b >= a is taken for granted.
+// Closed form for a symbolic bound. As with sum, b >= a is taken for granted.
 function symbolicProduct(p1, body, x) {
+    var _a;
     const saved = symbol_1.get_binding(x);
     symbol_1.set_binding(x, x);
     try {
@@ -72,30 +67,11 @@ function symbolicProduct(p1, body, x) {
         if ([a, b].some((p) => defs_1.isNumericAtom(p) && isNaN(bignum_1.nativeInt(p)))) {
             return p1;
         }
-        const count = add_1.add(add_1.subtract(b, a), defs_1.Constants.one);
-        const one = (g) => {
-            if (!find_1.Find(g, x)) {
-                return power_1.power(g, count);
-            }
-            if (defs_1.ispower(g) && !find_1.Find(defs_1.caddr(g), x)) {
-                const base = one(defs_1.cadr(g));
-                return base && power_1.power(base, defs_1.caddr(g));
-            }
-            const m = add_1.subtract(g, x);
-            if (find_1.Find(m, x)) {
-                return null;
-            }
-            return multiply_1.divide(factorial_1.factorial(add_1.add(b, m)), factorial_1.factorial(add_1.add(add_1.subtract(a, defs_1.Constants.one), m)));
-        };
-        let result = defs_1.Constants.one;
-        for (const g of defs_1.ismultiply(f) ? f.tail() : [f]) {
-            const r = one(g);
-            if (!r) {
-                return p1;
-            }
-            result = multiply_1.multiply(result, r);
+        // generated code has no factorial, the loop is printed
+        if (defs_1.defs.codeGen) {
+            return p1;
         }
-        return result;
+        return (_a = product_closed_1.closedProduct(f, x, a, b, b === symbol_1.symbol(defs_1.INF))) !== null && _a !== void 0 ? _a : p1;
     }
     finally {
         symbol_1.set_binding(x, saved);

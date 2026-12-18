@@ -192,7 +192,7 @@ function definite(F: U, X: U, A: U, B: U): U {
       [arg1, arg2] = atBounds(F);
     } catch (e2) {
       check_esc_flag();
-      if (/could not resolve/.test(`${e2}`)) {
+      if (/could not resolve|depends on the sign/.test(`${e2}`)) {
         return unevaluated; // float() may still find the value
       }
       throw e2;

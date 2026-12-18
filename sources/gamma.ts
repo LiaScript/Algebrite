@@ -36,7 +36,7 @@ export function Eval_gamma(p1: U) {
   return gamma(Eval(cadr(p1)));
 }
 
-function gamma(p1: U): U {
+export function gamma(p1: U): U {
   return gammaf(p1);
 }
 

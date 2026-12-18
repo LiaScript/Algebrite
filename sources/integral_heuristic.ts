@@ -215,8 +215,11 @@ const MAX_TRIG_FACTORS = 20;
 // becomes a sum of single ones, cos(x)^2 = 1/2+1/2*cos(2*x), with
 //   sin(a)*sin(q) = (cos(a-q)-cos(a+q))/2,  cos(a)*cos(q) = (cos(a-q)+cos(a+q))/2,
 //   sin(a)*cos(q) = (sin(a+q)+sin(a-q))/2,  cos(a)*sin(q) = (sin(a+q)-sin(a-q))/2.
-// Every term times the other factors, exp(a*x) or a power of x, is integrated.
-function linearizeTrig(F: U, X: U, depth: number): U | undefined {
+// undefined for anything else. `others` are the other factors.
+export function trigProductToSum(
+  F: U,
+  X: U
+): { terms: U[]; trig: U[]; others: U[] } | undefined {
   const others: U[] = [];
   const trig: U[] = [];
   for (const f of factorsOf(F)) {
@@ -256,8 +259,18 @@ function linearizeTrig(F: U, X: U, depth: number): U | undefined {
     (sum: U, f) => termsOf(sum).reduce((s: U, t) => add(s, times(t, f)), Constants.zero),
     Constants.one
   );
+  return { terms: termsOf(linear), trig, others };
+}
+
+// every term times the other factors, exp(a*x) or a power of x, is integrated
+function linearizeTrig(F: U, X: U, depth: number): U | undefined {
+  const sums = trigProductToSum(F, X);
+  if (!sums) {
+    return undefined;
+  }
+  const { terms, trig, others } = sums;
   let result: U = Constants.zero;
-  for (const t of termsOf(linear)) {
+  for (const t of terms) {
     const part = tryIntegral(others.reduce(multiply, t), X, depth);
     if (part === undefined) {
       return undefined;

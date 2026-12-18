@@ -56,6 +56,7 @@ import {
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { abs } from './abs';
+import { asymptoticLimit, growsFast } from './asymptotic';
 import { double, integer, nativeInt, rational } from './bignum';
 import { coeff } from './coeff';
 import { Condense } from './condense';
@@ -277,6 +278,12 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
     }
   }
   F = unboundFloors(F, X, A, sides);
+  if (A === symbol(INF) && growsFast(F, X)) {
+    const r = asymptoticLimit(F, X);
+    if (r !== undefined) {
+      return r;
+    }
+  }
   const viaExp = powerLimit(F, X, A, sides);
   if (viaExp !== undefined) {
     return viaExp;
@@ -287,6 +294,7 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
     // the evaluator expands (x-1)*sin(1/(x-1)); the factors are needed
     const C = isadd(F) ? Condense(F) : F;
     const r =
+      growthLimit(F, X, A) ||
       polynomialLogs(F, X, A, sides) ||
       squeeze(F, X, A, sides) ||
       (ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
@@ -495,6 +503,13 @@ function combineLogs(F: U, X: U, A: U, sides: number[]): U | undefined {
   } catch (e) {
     return undefined;
   }
+}
+
+// a^x, x^n*exp(-x), (-1/2)^x at +-inf
+function growthLimit(F: U, X: U, A: U): U | undefined {
+  return isInfinite(A)
+    ? asymptoticLimit(A === symbol(INF) ? F : Eval(subst(F, X, negate(X))), X)
+    : undefined;
 }
 
 // Logs of polynomials at +-inf: log(abs(l*X^n+...)) is log(abs(l))+n*log(abs(X))

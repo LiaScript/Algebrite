@@ -23,7 +23,7 @@ import {
 } from '../runtime/defs';
 import { count } from '../runtime/count';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import {
   collectUserSymbols,
   get_binding,
@@ -40,8 +40,6 @@ import {
   equaln,
   isinteger,
   isnegativenumber,
-  isnegativeterm,
-  isposint,
   ispolyexpandedform,
   ispolyfactoredorexpandedform,
   isZeroAtomOrTensor
@@ -70,6 +68,8 @@ import { binomial } from './binomial';
 import { limit } from './limit';
 import { rationalize } from './rationalize';
 import { gosper } from './sum_gosper';
+import { shiftedPower, squareRoot, symmetricSum } from './sum_symmetric';
+import { linearTrig, trigSeries, trigSum } from './sum_trig';
 
 // 'sum' function
 
@@ -123,7 +123,7 @@ function symbolicSum(p1: U, body: U, x: U): U {
   const saved = get_binding(x);
   set_binding(x, x);
   try {
-    const f = Eval(body);
+    const f = linearTrig(Eval(body), x);
     const a = Eval(cadddr(p1));
     const b = Eval(caddddr(p1));
     // numeric bounds that are not integers: the closed forms below assume
@@ -168,7 +168,7 @@ function symbolicSum(p1: U, body: U, x: U): U {
     // its own: (k+1)! - k!
     const rest = terms.filter((t) => !isPoly(t));
     const closed = rest.map(
-      (t) => geometricSum(t, x, a, b) || gosperSum(t, x, a, b)
+      (t) => trigSum(t, x, a, b) || geometricSum(t, x, a, b) || gosperSum(t, x, a, b)
     );
     if (closed.every((g) => g)) {
       return closed.reduce(add, add(telescoped, result));
@@ -246,10 +246,9 @@ function gosperSeries(t: U, x: U, a: U): Series {
     return null;
   }
   const next = Eval(subst(t, x, add(x, Constants.one)));
-  // limit() does not come back from quotients of factorials
   const atInf = (p: U): U | null => {
     try {
-      return hasFactorial(p) ? null : limit(p, x, symbol(INF));
+      return limit(p, x, symbol(INF));
     } catch (e) {
       return null; // no limit found
     }
@@ -327,7 +326,7 @@ function binomialRow(f: U, x: U, a: U, b: U): U | null {
 // q = p(x)*r^x for integers x, p must have the wanted shape. Read off the
 // factors, b^(c*x+d) = b^d*(b^c)^x, since simplify does not see that
 // (2*y)^(2*x) is 4^x*y^(2*x). r keeps its factors, (y-1)^2 has a square root.
-function splitPower(q: U, x: U, shape: (p: U) => boolean): { p: U; r: U } | null {
+export function splitPower(q: U, x: U, shape: (p: U) => boolean): { p: U; r: U } | null {
   const strip = (u: U): { p: U; r: U } => {
     const whole = { p: u, r: Constants.one };
     if (!Find(u, x)) {
@@ -428,12 +427,26 @@ type Series = U | null | typeof DIVERGES;
 function infiniteSum(p1: U, terms: U[], x: U, a: U): U {
   const isRational = (t: U) =>
     !Find(t, x) || ispolyexpandedform(t, x) || isRationalIn(t, x);
-  const parts = terms
+  let parts: { t: U; g: Series }[] = terms
     .filter((t) => !isRational(t) && !isZeroAtomOrTensor(t))
     .map((t) => ({
       t,
-      g: infiniteTerm(t, x, a) || gosperSeries(t, x, a) || powerSeries(t, x, a)
+      g:
+        trigSeries(t, x, a) ||
+        infiniteTerm(t, x, a) ||
+        gosperSeries(t, x, a) ||
+        powerSeries(t, x, a)
     }));
+  if (parts.some((p) => p.g === null)) {
+    // (-1)^x*(2*x+1)/(x^2+x+1): the two terms only together
+    const signed = parts.map((p) => alternatingFactor(p.t, x));
+    const rest = signed.filter((R) => R);
+    if (rest.length > 0) {
+      const g = alternatingSeries(rest.reduce(add, Constants.zero), x, a);
+      parts = parts.filter((_, i) => !signed[i]);
+      parts.push({ t: rest.reduce((s, R) => add(s, multiply(power(Constants.negOne, x), R)), Constants.zero), g });
+    }
+  }
   const R = terms.filter(isRational).reduce(add, Constants.zero);
   if (!isZeroAtomOrTensor(R)) {
     parts.push(...rationalSeries(R, x, a));
@@ -533,14 +546,81 @@ function rationalSeries(R: U, x: U, a: U): { t: U; g: Series }[] {
   const parts = fractions
     .filter((t) => !simple.includes(t))
     .map((t) => {
-      const g = Find(t, x) ? infiniteTerm(t, x, a) || gosperSeries(t, x, a) : null;
+      const g = Find(t, x)
+        ? shiftedPower(t, x, a, false) ||
+          symmetric(t, x, a, false) ||
+          gosperSeries(t, x, a)
+        : null;
       return { t, g: g === DIVERGES ? null : g };
     });
   if (simple.length > 0) {
     const t = simple.reduce(add, Constants.zero);
     parts.push({ t, g: telescope(t, x, a, symbol(INF)) });
   }
+  // k/(k^4+k^2+1), 1/(k^4+4): only the fractions together have a closed form
+  if (parts.some(({ g }) => g === null || Find(g as U, usr_symbol('digamma')))) {
+    const g = symmetric(R, x, a, false) || gosperSeries(R, x, a);
+    if (g && g !== DIVERGES) {
+      return [{ t: R, g }];
+    }
+  }
   return parts;
+}
+
+// a pole on the way to the formula, or a root that factorpoly stops at
+function symmetric(R: U, x: U, a: U, alternating: boolean): U | null {
+  try {
+    return symmetricSum(R, x, a, alternating);
+  } catch (e) {
+    check_esc_flag();
+    return null;
+  }
+}
+
+// R for a term (-1)^x*R(x) with a rational R
+function alternatingFactor(t: U, x: U): U | null {
+  const split = findSign(t, x) && splitPower(t, x, isRationalFunction(x));
+  return split && equaln(split.r, -1) ? split.p : null;
+}
+
+export const isRationalFunction = (x: U) => (p: U): boolean =>
+  [numerator(p), denominator(p)].every((q) => !Find(q, x) || ispolyfactoredorexpandedform(q, x));
+
+// sum_{x=a}^{inf} (-1)^x*R(x) for a rational R. The partial fractions with a
+// simple pole are, two terms at a time,
+//   sum (-1)^x/(x+m) = (-1)^a/2*(digamma((a+m+1)/2) - digamma((a+m)/2))
+function alternatingSeries(R: U, x: U, a: U): Series {
+  const from = nativeInt(a);
+  if (isNaN(from)) {
+    return null;
+  }
+  const degree = (p: U) => coeff(yyexpand(p), x).length - 1;
+  if (degree(denominator(R)) <= degree(numerator(R))) {
+    return DIVERGES;
+  }
+  const P = apart(R, x);
+  let sum: U = Constants.zero;
+  for (const part of isadd(P) ? P.tail() : [P]) {
+    const k = coeff(yyexpand(denominator(part)), x);
+    const m = k.length === 2 ? divide(k[0], k[1]) : null;
+    let g = shiftedPower(part, x, a, true);
+    if (!g && m && isrational(m)) {
+      const half = rational(1, 2);
+      const at = [add(add(a, m), Constants.one), add(a, m)].map((v) => multiply(v, half));
+      const exact = at.map(digammaPlusEuler);
+      const psi = exact.every((v) => v !== null)
+        ? exact
+        : at.map((v) => makeList(usr_symbol('digamma'), v));
+      const c = divide(multiply(numerator(part), half), k[1]);
+      g = multiply(from % 2 === 0 ? c : negate(c), subtract(psi[0], psi[1]));
+    }
+    g = g || symmetric(part, x, a, true);
+    if (!g) {
+      return symmetric(R, x, a, true);
+    }
+    sum = add(sum, g);
+  }
+  return sum;
 }
 
 // more terms than this are not subtracted from a known series
@@ -601,7 +681,7 @@ function infiniteTerm(t: U, x: U, a: U): Series {
   if (alternating !== undefined) {
     const u = simplify(divide(t, alternating));
     const su = simplify(negate(divide(multiply(x, derivative(u, x)), u)));
-    const cu = isposint(su) ? simplify(multiply(u, power(x, su))) : x;
+    const cu = isrational(su) && isPositive(su) ? simplify(multiply(u, power(x, su))) : x;
     const head = skipped(1);
     const shift = Eval(power(Constants.negOne, subtract(caddr(alternating), x)));
     if (findSign(u, x) === undefined && isNumericAtom(shift) && Find(cu, x)) {
@@ -622,8 +702,8 @@ function infiniteTerm(t: U, x: U, a: U): Series {
 
   // c/x^s: s = -x*t'/t
   const s = simplify(negate(divide(multiply(x, derivative(t, x)), t)));
-  if (isposint(s)) {
-    if (equaln(s, 1)) {
+  if (isrational(s) && isPositive(s)) {
+    if (toNumber(s) <= 1) {
       return DIVERGES;
     }
     const c = simplify(multiply(t, power(x, s)));
@@ -662,32 +742,12 @@ function powerSeries(t: U, x: U, a: U): Series {
     : null;
 }
 
-// r = s*y^2 with s = -1 for a term with a minus sign. y is any square root,
-// x for x^2: it goes into even functions only.
-function squareRoot(r: U): { y: U; negative: boolean } {
-  const negative = isnegativeterm(r);
-  const p = negative ? negate(r) : r;
-  const half = rational(1, 2);
-  const y = (ismultiply(p) ? p.tail() : [p])
-    .map((f) =>
-      ispower(f) && isNumericAtom(caddr(f))
-        ? power(cadr(f), multiply(caddr(f), half))
-        : power(f, half)
-    )
-    .reduce(multiply, Constants.one);
-  return { y, negative };
-}
-
 // Partial fractions c/(x+m) of p(x), with j = x+s:
 //   m = s:     r^(-s)*sum r^j/j,       sum_{j>=1} r^j/j = -log(1-r)
 //   m = s+1/2: r^(-s)*sum r^j/(j+1/2), sum_{j>=0} r^j/(j+1/2)
 //              = 2*arctanh(y)/y for r = y^2, 2*arctan(y)/y for r = -y^2
 function rationalPowerSeries(t: U, x: U, from: number): Series {
-  const split = splitPower(
-    t,
-    x,
-    (p) => [numerator(p), denominator(p)].every((q) => !Find(q, x) || ispolyfactoredorexpandedform(q, x))
-  );
+  const split = splitPower(t, x, isRationalFunction(x));
   if (!split) {
     return null;
   }

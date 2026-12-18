@@ -329,9 +329,9 @@ run_test([
   'sum(k*k!,k,1,inf)',
   'Stop: sum: the series diverges',
 
-  // the ratio goes to 1 and limit() cannot decide about k!/(k+3)!
+  // 1/((k+1)*(k+2)*(k+3)) = (1/((k+1)*(k+2))-1/((k+2)*(k+3)))/2
   'sum(k!/(k+3)!,k,1,inf)',
-  'sum(k!/(k+3)!,k,1,inf)',
+  '1/12',
 
   // from a symbolic start: (m+1)/2^(m-1)
   'simplify(sum(k/2^k,k,m,inf)-(m+1)/2^(m-1))',
@@ -339,7 +339,7 @@ run_test([
 
   // alternating without a limit
   'sum((-1)^k*k,k,1,inf)',
-  'sum((-1)^k*k,k,1,inf)',
+  'Stop: sum: the series diverges',
 
   // where the series converges, as for sum(x^k,k,0,inf)
   'sum(k*x^k,k,1,inf)',
@@ -523,9 +523,10 @@ run_test([
   'sum((-1)^k/(2*k+1),k,m,inf)',
   'sum((-1)^k/(2*k+1),k,m,inf)',
 
-  // too many terms to subtract
+  // too many terms to subtract, but two terms at a time are
+  // 1/(4*j+1/2)-1/(4*j+3/2) from j = 50000 on, over 2
   'sum((-1)^k/(2*k+1),k,100000,inf)',
-  'sum((-1)^k/(2*k+1),k,100000,inf)',
+  '-1/4*digamma(200001/4)+1/4*digamma(200003/4)',
 
   // shifted alternating harmonic series
   'sum((-1)^k/(k+1),k,0,inf)',
@@ -541,9 +542,9 @@ run_test([
   'sum((-1)^k/k^2,k,1,inf)',
   '-1/12*pi^2',
 
-  // (pi/sqrt(3)+log(2))/3 is not in the table
+  // (pi/sqrt(3)+log(2))/3
   'sum((-1)^k/(3*k+1),k,0,inf)',
-  'sum((-1)^k/(3*k+1),k,0,inf)',
+  '1/3*log(2)+1/9*3^(1/2)*pi',
 ]);
 
 // no closed form: the sum stays as it is
@@ -569,8 +570,8 @@ run_test([
   'sum(2^k/k,k,1,n)',
   'sum(2^k/k,k,1,n)',
 
-  'sum(sin(k),k,1,n)',
-  'sum(sin(k),k,1,n)',
+  'sum(sin(k)/k,k,1,n)',
+  'sum(sin(k)/k,k,1,n)',
 
   'sum(harmonic(k),k,1,n)',
   'sum(harmonic(k),k,1,n)',

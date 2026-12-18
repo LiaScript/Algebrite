@@ -5,8 +5,8 @@ run_test([
   'sum(1/k,k,b,c)',
   'sum(1/k,k,b,c)',
 
-  'sum(sin(k),k,0,n)',
-  'sum(sin(k),k,0,n)',
+  'sum(sin(k)/k,k,1,n)',
+  'sum(sin(k)/k,k,1,n)',
 
   // polynomial times geometric term, by Gosper's algorithm (sum_gosper.ts):
   // (n-1)*2^(n+1)+2
@@ -214,8 +214,9 @@ run_test([
   'sum(1/(k*(k+1)),k,1,n)',
   '1-1/(1+n)',
 
+  // sin(n/2)*sin((n+1)/2)/sin(1/2), see sum_trig.ts
   'sum(sin(k),k,1,n)',
-  'sum(sin(k),k,1,n)',
+  'sin(1/2+1/2*n)*sin(1/2*n)/sin(1/2)',
 
   // non-integer numeric bounds: the closed form would give 49/8 and 5.625,
   // but k takes the values 1/2, 3/2, 5/2 (and 1.5, 2.5)

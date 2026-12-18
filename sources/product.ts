@@ -5,23 +5,20 @@ import {
   cadr,
   Constants,
   DEBUG,
-  ismultiply,
+  defs,
+  INF,
   isNumericAtom,
-  ispower,
   issymbol,
   U
 } from '../runtime/defs';
 import { stop } from '../runtime/run';
-import { get_binding, set_binding } from '../runtime/symbol';
+import { get_binding, set_binding, symbol } from '../runtime/symbol';
 import { integer, nativeInt } from './bignum';
 import { Eval, evaluate_integer } from './eval';
 import { evalExactly } from './float';
-import { divide, multiply } from './multiply';
-import { Find } from '../runtime/find';
-import { add, subtract } from './add';
-import { factorial } from './factorial';
-import { power } from './power';
+import { multiply } from './multiply';
 import { checkArgCount } from './misc';
+import { closedProduct } from './product_closed';
 
 // 'product' function
 
@@ -74,10 +71,7 @@ function evalProduct(p1: U): U {
     return temp;
 }
 
-// Closed form for a symbolic bound, factor by factor: a constant c gives
-// c^(b-a+1), the index shifted by a constant m gives (b+m)!/(a-1+m)!, and a
-// constant power of such a factor the power of its product. Any other factor
-// leaves the product unevaluated. As with sum, b >= a is taken for granted.
+// Closed form for a symbolic bound. As with sum, b >= a is taken for granted.
 function symbolicProduct(p1: U, body: U, x: U): U {
   const saved = get_binding(x);
   set_binding(x, x);
@@ -89,33 +83,11 @@ function symbolicProduct(p1: U, body: U, x: U): U {
     if ([a, b].some((p) => isNumericAtom(p) && isNaN(nativeInt(p)))) {
       return p1;
     }
-    const count = add(subtract(b, a), Constants.one);
-    const one = (g: U): U | null => {
-      if (!Find(g, x)) {
-        return power(g, count);
-      }
-      if (ispower(g) && !Find(caddr(g), x)) {
-        const base = one(cadr(g));
-        return base && power(base, caddr(g));
-      }
-      const m = subtract(g, x);
-      if (Find(m, x)) {
-        return null;
-      }
-      return divide(
-        factorial(add(b, m)),
-        factorial(add(subtract(a, Constants.one), m))
-      );
-    };
-    let result: U = Constants.one;
-    for (const g of ismultiply(f) ? f.tail() : [f]) {
-      const r = one(g);
-      if (!r) {
-        return p1;
-      }
-      result = multiply(result, r);
+    // generated code has no factorial, the loop is printed
+    if (defs.codeGen) {
+      return p1;
     }
-    return result;
+    return closedProduct(f, x, a, b, b === symbol(INF)) ?? p1;
   } finally {
     set_binding(x, saved);
   }

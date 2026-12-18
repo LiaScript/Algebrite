@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.lanczos = exports.Eval_gamma = void 0;
+exports.lanczos = exports.gamma = exports.Eval_gamma = void 0;
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
@@ -29,6 +29,7 @@ exports.Eval_gamma = Eval_gamma;
 function gamma(p1) {
     return gammaf(p1);
 }
+exports.gamma = gamma;
 function gammaf(p1) {
     // the pole at 0, like gamma(-1): left as Gamma(0), 0*Gamma(0) was 0
     if (is_1.isZeroAtomOrTensor(p1)) {

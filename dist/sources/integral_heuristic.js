@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
+exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const abs_1 = require("./abs");
@@ -153,8 +153,8 @@ const MAX_TRIG_FACTORS = 20;
 // becomes a sum of single ones, cos(x)^2 = 1/2+1/2*cos(2*x), with
 //   sin(a)*sin(q) = (cos(a-q)-cos(a+q))/2,  cos(a)*cos(q) = (cos(a-q)+cos(a+q))/2,
 //   sin(a)*cos(q) = (sin(a+q)+sin(a-q))/2,  cos(a)*sin(q) = (sin(a+q)-sin(a-q))/2.
-// Every term times the other factors, exp(a*x) or a power of x, is integrated.
-function linearizeTrig(F, X, depth) {
+// undefined for anything else. `others` are the other factors.
+function trigProductToSum(F, X) {
     const others = [];
     const trig = [];
     for (const f of factorsOf(F)) {
@@ -191,8 +191,18 @@ function linearizeTrig(F, X, depth) {
     };
     const termsOf = (p) => (defs_1.isadd(p) ? p.tail() : [p]);
     const linear = trig.reduce((sum, f) => termsOf(sum).reduce((s, t) => add_1.add(s, times(t, f)), defs_1.Constants.zero), defs_1.Constants.one);
+    return { terms: termsOf(linear), trig, others };
+}
+exports.trigProductToSum = trigProductToSum;
+// every term times the other factors, exp(a*x) or a power of x, is integrated
+function linearizeTrig(F, X, depth) {
+    const sums = trigProductToSum(F, X);
+    if (!sums) {
+        return undefined;
+    }
+    const { terms, trig, others } = sums;
     let result = defs_1.Constants.zero;
-    for (const t of termsOf(linear)) {
+    for (const t of terms) {
         const part = tryIntegral(others.reduce(multiply_1.multiply, t), X, depth);
         if (part === undefined) {
             return undefined;

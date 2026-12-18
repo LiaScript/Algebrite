@@ -6,10 +6,10 @@ import { run_test } from '../test-harness';
 run_test([
   // without an assumption the sign of a is unknown
   'limit(exp(a*x),x,inf)',
-  "Stop: limit: could not resolve after repeated L'Hopital iterations",
+  'Stop: limit: the result depends on the sign of a, use assume',
 
   'limit(a*x,x,inf)',
-  'Stop: limit: could not determine a real sign beside the point — try a one-sided limit',
+  'Stop: limit: the result depends on the sign of a, use assume',
 
   'limit(a/x,x,0,1)',
   'Stop: limit: could not determine a real sign beside the point — try a one-sided limit',

@@ -18,7 +18,7 @@ import { symbol } from "../runtime/symbol";
 import { abs, absval } from './abs';
 import { add, subtract } from './add';
 import { arg } from './arg';
-import { double, integer, nativeDouble } from './bignum';
+import { convert_rational_to_double, double, integer, nativeDouble } from './bignum';
 import { denominator } from './denominator';
 import { Eval } from './eval';
 import { equaln, iscomplexnumber, iseveninteger, isfraction, isnegativenumber } from './is';
@@ -128,6 +128,6 @@ export function logarithm(p1: U): U {
 
 // -1 < b <= 1
 function isInHalfOpenUnit(b: Num): boolean {
-  const v = b.q.a.toJSNumber() / b.q.b.toJSNumber();
+  const v = convert_rational_to_double(b);
   return v > -1 && v <= 1;
 }

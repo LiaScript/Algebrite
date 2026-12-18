@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.yyfloat = exports.zzfloat = exports.evalExactly = exports.Eval_float = void 0;
 const count_1 = require("../runtime/count");
 const defs_1 = require("../runtime/defs");
+const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const bigfloat_1 = require("./bigfloat");
@@ -93,6 +94,11 @@ function yyfloat_(p1) {
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT)) {
             // without a value the exact call: floats in it help nobody
             const value = quadrature_1.numericDefint(p1);
+            return value === undefined ? p1 : bignum_1.double(value);
+        }
+        const isProduct = defs_1.car(p1) === symbol_1.symbol(defs_1.PRODUCT);
+        if ((isProduct || defs_1.car(p1) === symbol_1.symbol(defs_1.SUM)) && find_1.Find(p1, symbol_1.symbol(defs_1.INF))) {
+            const value = quadrature_1.numericSeries(p1, isProduct);
             return value === undefined ? p1 : bignum_1.double(value);
         }
         // exp(x) keeps its e, Eval takes the value of exp(2.0)

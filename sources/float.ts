@@ -24,10 +24,13 @@ import {
   NIL,
   PI,
   POWER,
+  PRODUCT,
   SIN,
+  SUM,
   TAN,
   U
 } from '../runtime/defs';
+import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { bigFloat, MAX_DIGITS } from './bigfloat';
@@ -36,7 +39,7 @@ import { decimalsToFractions, fractionsToDecimals, hasDouble } from './decimals'
 import { Eval } from './eval';
 import { isfloating } from './is';
 import { makeList } from './list';
-import { numericDefint } from './quadrature';
+import { numericDefint, numericSeries } from './quadrature';
 import { copy_tensor } from './tensor';
 
 // float(x) in double precision, float(x, n) to n significant digits
@@ -122,6 +125,11 @@ function yyfloat_(p1: U): U {
     if (car(p1) === symbol(DEFINT)) {
       // without a value the exact call: floats in it help nobody
       const value = numericDefint(p1);
+      return value === undefined ? p1 : double(value);
+    }
+    const isProduct = car(p1) === symbol(PRODUCT);
+    if ((isProduct || car(p1) === symbol(SUM)) && Find(p1, symbol(INF))) {
+      const value = numericSeries(p1, isProduct);
       return value === undefined ? p1 : double(value);
     }
     // exp(x) keeps its e, Eval takes the value of exp(2.0)

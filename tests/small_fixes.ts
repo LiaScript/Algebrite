@@ -828,7 +828,7 @@ run_test([
   'Stop: limit: left and right limits differ — limit does not exist',
 
   'limit(exp(b*x),x,inf)',
-  "Stop: limit: could not resolve after repeated L'Hopital iterations",
+  'Stop: limit: the result depends on the sign of b, use assume',
 ]);
 
 // a pole of log or tan inside another function says nothing about the sign

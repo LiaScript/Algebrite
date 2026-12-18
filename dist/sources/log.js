@@ -99,6 +99,6 @@ function logarithm(p1) {
 exports.logarithm = logarithm;
 // -1 < b <= 1
 function isInHalfOpenUnit(b) {
-    const v = b.q.a.toJSNumber() / b.q.b.toJSNumber();
+    const v = bignum_1.convert_rational_to_double(b);
     return v > -1 && v <= 1;
 }

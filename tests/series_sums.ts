@@ -162,8 +162,8 @@ run_test([
   '15/8',
 
   // unknown summands stay
-  'sum(sin(k)/k,k,1,inf)',
-  'sum(sin(k)/k,k,1,inf)',
+  'sum(sin(k)/k^2,k,1,inf)',
+  'sum(sin(k)/(k^2),k,1,inf)',
 
   // symbolic products: constants, the index, shifts and powers
   'product(k,k,1,n)',

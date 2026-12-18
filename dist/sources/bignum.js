@@ -243,9 +243,11 @@ function convert_rational_to_double(p) {
         defs_1.breakpoint;
     }
     const quotientAndRemainder = p.q.a.divmod(p.q.b);
-    const result = quotientAndRemainder.quotient.toJSNumber() +
-        quotientAndRemainder.remainder.toJSNumber() / p.q.b.toJSNumber();
-    return result;
+    // harmonic(1000): both above the largest double, the leading bits are enough
+    const excess = Math.max(0, p.q.b.bitLength().toJSNumber() - 1000);
+    return (quotientAndRemainder.quotient.toJSNumber() +
+        quotientAndRemainder.remainder.shiftRight(excess).toJSNumber() /
+            p.q.b.shiftRight(excess).toJSNumber());
 }
 exports.convert_rational_to_double = convert_rational_to_double;
 function integer(n) {

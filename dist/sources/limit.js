@@ -7,6 +7,7 @@ const assume_1 = require("./assume");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const abs_1 = require("./abs");
+const asymptotic_1 = require("./asymptotic");
 const bignum_1 = require("./bignum");
 const coeff_1 = require("./coeff");
 const condense_1 = require("./condense");
@@ -199,6 +200,12 @@ function limitGuarded(F, X, A, sides) {
         }
     }
     F = unboundFloors(F, X, A, sides);
+    if (A === symbol_1.symbol(defs_1.INF) && asymptotic_1.growsFast(F, X)) {
+        const r = asymptotic_1.asymptoticLimit(F, X);
+        if (r !== undefined) {
+            return r;
+        }
+    }
     const viaExp = powerLimit(F, X, A, sides);
     if (viaExp !== undefined) {
         return viaExp;
@@ -209,7 +216,8 @@ function limitGuarded(F, X, A, sides) {
     catch (e) {
         // the evaluator expands (x-1)*sin(1/(x-1)); the factors are needed
         const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-        const r = polynomialLogs(F, X, A, sides) ||
+        const r = growthLimit(F, X, A) ||
+            polynomialLogs(F, X, A, sides) ||
             squeeze(F, X, A, sides) ||
             (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
             termwise(F, X, A, sides) ||
@@ -415,6 +423,12 @@ function combineLogs(F, X, A, sides) {
     catch (e) {
         return undefined;
     }
+}
+// a^x, x^n*exp(-x), (-1/2)^x at +-inf
+function growthLimit(F, X, A) {
+    return isInfinite(A)
+        ? asymptotic_1.asymptoticLimit(A === symbol_1.symbol(defs_1.INF) ? F : eval_1.Eval(subst_1.subst(F, X, multiply_1.negate(X))), X)
+        : undefined;
 }
 // Logs of polynomials at +-inf: log(abs(l*X^n+...)) is log(abs(l))+n*log(abs(X))
 // there. When the logs of X cancel, also with coefficients such as cos(pi/5),
