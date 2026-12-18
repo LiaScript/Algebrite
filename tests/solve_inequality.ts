@@ -146,7 +146,7 @@ run_test([
   'x>a',
 
   'solve(x^2>a,x)',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of a, see assume',
 
   'solve(sin(x)>0,x)',
   'and(x>0,x<pi)',
@@ -210,7 +210,7 @@ run_test([
   '',
 
   'solve(a*x>b,x)',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of a, see assume',
 
   // needs both branches of Lambert W: x*exp(x) < -1/4 between them
   'solve(x*exp(x)+1/4<0,x)',
@@ -222,13 +222,13 @@ run_test([
 
   // a sign that cannot be decided is no 0: it stops
   'solve(a*x>0,x)',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of a, see assume',
 
   'solve(sin(y)*x>0,x)',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of sin(y), see assume',
 
   'solve(a*(x-1)*(x-2)<0,x)',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of a, see assume',
 
   'assume(a,positive)',
   '',
@@ -345,7 +345,7 @@ run_test([
 
   // not covered
   'solve(x*sin(x)>0,x)',
-  'Stop: solve: inequalities with x inside and outside of sin, cos, tan are not supported',
+  'Stop: solve: infinitely many intervals, bound x on both sides',
 
   'solve(sin(x)>a,x)',
   'Stop: solve: inequalities with parameters are not supported',
@@ -358,4 +358,65 @@ run_test([
 
   'solve(sin(x)>n,x,n)',
   'Stop: solve: the parameter n occurs in the equation',
+]);
+
+run_test([
+  'solve(sinh(x)>2,x)',
+  'x>arcsinh(2)',
+
+  'solve(cosh(x)<=2,x)',
+  'and(x>=-arccosh(2),x<=arccosh(2))',
+
+  'solve(tanh(x)<1,x)',
+  '1',
+
+  // was 0, the factor x-1 got lost
+  'solve((x-1)*exp(x)>0,x)',
+  'x>1',
+
+  // ends of the domain: was x>0
+  'solve(arcsin(x)>0,x)',
+  'and(x>0,x<=1)',
+
+  'solve(arccosh(x)<1,x)',
+  'and(x>=1,x<cosh(1))',
+
+  'solve([x*sin(x)>0,x>-5,x<5],x)',
+  'or(and(x>-pi,x<0),and(x>0,x<pi))',
+]);
+
+// quadratic with parameters
+run_test([
+  // the discriminant is b^2-4
+  'solve(x^2+b*x+1>0,x)',
+  'Stop: solve: the solution depends on the sign of -4+b^2, see assume',
+
+  // right for a = 0 as well
+  'solve(x^2<a^2,x)',
+  'and(x>-abs(a),x<abs(a))',
+
+  'solve(x^2+a^2+1>0,x)',
+  '1',
+
+  'solve(x^2-2*a*x+a^2<=0,x)',
+  'x==a',
+
+  'assume(a,positive)',
+  '',
+
+  'solve(x^2>a,x)',
+  'or(x<-a^(1/2),x>a^(1/2))',
+
+  // a negative leading coefficient turns the relation
+  'solve(1-a*x^2>=0,x)',
+  'and(x>=-1/(a^(1/2)),x<=1/a^(1/2))',
+
+  'forget(a)',
+  '',
+
+  'assume(a,negative)',
+  '',
+
+  'solve(x^2>a,x)',
+  '1',
 ]);

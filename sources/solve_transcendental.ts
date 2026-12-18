@@ -2,13 +2,17 @@ import bigInt from 'big-integer';
 import {
   ABS,
   ARCCOS,
+  ARCCOSH,
   ARCSIN,
+  ARCSINH,
   ARCTAN,
+  ARCTANH,
   caddr,
   cadr,
   car,
   Constants,
   COS,
+  COSH,
   E,
   isadd,
   iscons,
@@ -18,9 +22,13 @@ import {
   isrational,
   issymbol,
   LOG,
+  MOD,
   Num,
+  POWER,
   SIN,
+  SINH,
   TAN,
+  TANH,
   U,
   YYE
 } from '../runtime/defs';
@@ -28,7 +36,7 @@ import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { absval } from './abs';
-import { isPositive, withSign } from './assume';
+import { hasSymbol, isNegative, isPositive, withSign } from './assume';
 import { add, add_all, subtract } from './add';
 import { integer, rational } from './bignum';
 import { coeff } from './coeff';
@@ -36,6 +44,7 @@ import { denominator } from './denominator';
 import { imag } from './imag';
 import { derivative } from './derivative';
 import { Eval } from './eval';
+import { factorpoly } from './factorpoly';
 import { zzfloat } from './float';
 import { gcd } from './gcd';
 import {
@@ -76,6 +85,12 @@ type Kind =
   | 'arcsin'
   | 'arccos'
   | 'arctan'
+  | 'sinh'
+  | 'cosh'
+  | 'tanh'
+  | 'arcsinh'
+  | 'arccosh'
+  | 'arctanh'
   | 'abs'
   | 'lambertw'
   | 'radical'
@@ -120,6 +135,12 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
   if (depth > MAX_DEPTH) {
     cannot(x);
   }
+  const factors = factorsWith(E, x);
+  if (factors.length > 1) {
+    return factors
+      .reduce<U[]>((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), [])
+      .filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
+  }
   const R = rationalize(E);
   const candidates = isone(denominator(R))
     ? solveInKernel(E, x, depth)
@@ -128,12 +149,46 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
 }
 
 function cannot(x: U): never {
-  return stop('solve: cannot solve the equation for ' + x);
+  return stop(`solve: cannot solve the equation for ${x}, try nsolve`);
+}
+
+// x*log(x) evaluates to 0 at 0, where log(x) has no value
+function isFiniteAt(p: U, x: U, c: U): boolean {
+  const infinite = (q: U): boolean =>
+    isdouble(q) ? !Number.isFinite(q.d) : iscons(q) && q.tail().some(infinite);
+  return !infinite(zzfloat(Eval(subst(p, x, c))));
+}
+
+// The factors of E that contain x, each with solutions of its own: (x-1)*exp(x)
+// or the expanded x*sin(x)-sin(x). Solving for the kernel alone would lose x = 1.
+function factorsWith(E: U, x: U): U[] {
+  const split = (p: U): U[] =>
+    ismultiply(p)
+      ? p.tail().reduce<U[]>((acc, f) => acc.concat(split(f)), [])
+      : ispower(p) && isrational(caddr(p)) && isPositive(caddr(p))
+      ? split(cadr(p))
+      : Find(p, x)
+      ? [p]
+      : [];
+  const direct = split(E);
+  if (direct.length !== 1 || !isadd(E)) {
+    return direct;
+  }
+  const ks = kernels(E, x);
+  const us = ks.map((_, i) => usr_symbol('solve_u' + i));
+  const Eu = ks.reduce((acc, k, i) => subst(acc, k, us[i]), E);
+  if (!Find(Eu, x) && new Set(ks.map((k) => kind(k, x))).size < 2) {
+    return direct;
+  }
+  if (![x, ...us].every((v) => !Find(Eu, v) || ispolyexpandedform(Eu, v))) {
+    return direct;
+  }
+  return split(us.reduce((acc, u, i) => subst(acc, u, ks[i]), factorpoly(Eu, us[0])));
 }
 
 // The maximal subexpressions of p containing x that are not sums, products
 // or integer powers, i.e. what has to be inverted to reach x.
-function kernels(p: U, x: U, acc: U[] = []): U[] {
+export function kernels(p: U, x: U, acc: U[] = []): U[] {
   if (!Find(p, x) || equal(p, x)) {
     return acc;
   }
@@ -162,6 +217,12 @@ function kind(k: U, x: U): Kind {
     [ARCSIN]: 'arcsin',
     [ARCCOS]: 'arccos',
     [ARCTAN]: 'arctan',
+    [SINH]: 'sinh',
+    [COSH]: 'cosh',
+    [TANH]: 'tanh',
+    [ARCSINH]: 'arcsinh',
+    [ARCCOSH]: 'arccosh',
+    [ARCTANH]: 'arctanh',
     [ABS]: 'abs',
     lambertw: 'lambertw'
   };
@@ -178,15 +239,25 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
     return lambert;
   }
   if (kinds.includes('other')) {
-    cannot(x);
+    return residues(E, ks, x) || cannot(x);
   }
   const u = usr_symbol('solve_u');
 
+  // several hyperbolic functions, or one next to exp(x): all as exp
+  if (ks.length > 1 && kinds.some(isHyperbolic)) {
+    const inExp = ks.reduce((acc, k, i) => (isHyperbolic(kinds[i]) ? subst(acc, k, asExp(k)) : acc), E);
+    return solveEquation(Eval(inExp), x, depth + 1).filter((s) => !notReal(s));
+  }
   if (kinds.every((k) => k === 'exp')) {
     let common: [U, U];
     try {
       common = commonExponential(E, ks, x, u);
     } catch (e) {
+      // exponents such as 1-x and x: the constant parts as factors
+      const split = splitExponents(E, ks, x);
+      if (split !== undefined) {
+        return viaKernel(split[1], u, split[0], x, depth);
+      }
       // bases that are no powers of one another: 2^x = 5*3^x
       const L = logsOfBothSides(E, x);
       if (L === undefined) {
@@ -203,6 +274,10 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
     return solveEquation(combineLogs(E, ks, x), x, depth + 1);
   }
   if (ks.length === 2 && kinds.includes('sin') && kinds.includes('cos')) {
+    const shifted = shiftedCosine(E, ks, kinds, x, depth);
+    if (shifted !== undefined) {
+      return shifted;
+    }
     const rewritten = pythagorean(E, ks, kinds, x) || asTangent(E, ks, kinds, x);
     if (rewritten !== undefined) {
       return solveEquation(rewritten, x, depth + 1);
@@ -218,6 +293,44 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
     cannot(x);
   }
   return viaKernel(subst(E, ks[i], u), u, ks[i], x, depth);
+}
+
+const MAX_RESIDUES = 10000;
+
+// E with x only inside of mod(g,m), g a polynomial with integer coefficients:
+// mod takes integers, so x is one, and every residue of the common modulus is
+// tried. undefined for any other shape.
+function residues(E: U, ks: U[], x: U): U[] | undefined {
+  const isMod = (k: U) =>
+    car(k) === symbol(MOD) &&
+    isinteger(caddr(k)) &&
+    ispolyexpandedform(cadr(k), x) &&
+    coeff(cadr(k), x).every(isinteger);
+  const rest = ks.reduce((acc, k) => subst(acc, k, Constants.zero), E);
+  if (!ks.every(isMod) || Find(rest, x) || hasSymbol(rest)) {
+    return undefined;
+  }
+  const L = ks.reduce((l, k) => bigInt.lcm(l, (caddr(k) as Num).a), bigInt.one);
+  if (L.greater(MAX_RESIDUES)) {
+    return stop('solve: the modulus is too large');
+  }
+  const out: U[] = [];
+  for (let r = 0; r < L.toJSNumber(); r++) {
+    if (isZeroAtomOrTensor(Eval(subst(E, x, integer(r))))) {
+      out.push(periodic(integer(r), integer(L.toJSNumber())));
+    }
+  }
+  return out;
+}
+
+const isHyperbolic = (k: Kind) => k === 'sinh' || k === 'cosh' || k === 'tanh';
+
+function asExp(k: U): U {
+  const [p, m] = [exponential(cadr(k)), exponential(negate(cadr(k)))];
+  const [s, c] = [subtract(p, m), add(p, m)];
+  return car(k) === symbol(TANH)
+    ? divide(s, c)
+    : divide(car(k) === symbol(SINH) ? s : c, integer(2));
 }
 
 // Equations that need the Lambert W function, W(z)*exp(W(z)) = z:
@@ -336,6 +449,36 @@ function invert(kernel: U, what: Kind, c: U, x: U, depth: number): U[] {
     case 'arctan':
       eqs = [subtract(g, call(TAN, c))];
       break;
+    case 'sinh':
+      if (notReal(c)) {
+        return [];
+      }
+      eqs = [subtract(g, oddCall(ARCSINH, c))];
+      break;
+    case 'cosh': {
+      if (notReal(c) || isNegative(subtract(c, Constants.one))) {
+        return [];
+      }
+      const a = call(ARCCOSH, c);
+      eqs = isZeroAtomOrTensor(a) ? [g] : [subtract(g, a), add(g, a)];
+      break;
+    }
+    case 'tanh':
+      // 1-c^2 <= 0
+      if (notReal(c) || isPositive(subtract(Constants.one, power(c, integer(2)))) === false) {
+        return [];
+      }
+      eqs = [subtract(g, oddCall(ARCTANH, c))];
+      break;
+    case 'arcsinh':
+      eqs = [subtract(g, call(SINH, c))];
+      break;
+    case 'arccosh':
+      eqs = [subtract(g, call(COSH, c))];
+      break;
+    case 'arctanh':
+      eqs = [subtract(g, call(TANH, c))];
+      break;
     case 'lambertw':
       // W(g) = c  <=>  g = c*exp(c)
       eqs = [subtract(g, multiply(c, exponential(c)))];
@@ -399,6 +542,11 @@ function call(fn: string, ...args: U[]): U {
   return Eval(makeList(usr_symbol(fn), ...args));
 }
 
+// f(-2) as -f(2)
+function oddCall(fn: string, c: U): U {
+  return isnegativenumber(c) ? negate(call(fn, negate(c))) : call(fn, c);
+}
+
 // Trig equations are solved over the reals: sin(x) = 2 has no solution, and
 // neither has sin(x) = i. Rationals are compared exactly; a radical may float
 // to 1.0000000000000002 and still be 1, which must not drop its family.
@@ -421,7 +569,7 @@ function notReal(c: U): boolean {
 // which is -1. A root whose float value is close to r or +-sqrt(r) for a small
 // rational r is confirmed by exact substitution and divided off, the quotient
 // is solved again, and what stays unrecognised is denested by simplify.
-function exactRoots(P: U, u: U): U[] {
+export function exactRoots(P: U, u: U): U[] {
   const roots = rootsList(P, u);
   const found: U[] = [];
   let Q = P;
@@ -574,6 +722,34 @@ function commonExponential(E: U, ks: U[], x: U, u: U): [U, U] {
   return [power(base, h), Eu];
 }
 
+// commonExponential after b^(g+c) = b^c*b^g with c free of x. undefined when
+// no exponent has such a part, or that does not help.
+function splitExponents(E: U, ks: U[], x: U): [U, U] | undefined {
+  const constants = ks.map((k) =>
+    ispolyexpandedform(caddr(k), x) ? Eval(subst(caddr(k), x, Constants.zero)) : Constants.zero
+  );
+  if (constants.every(isZeroAtomOrTensor)) {
+    return undefined;
+  }
+  const vs = ks.map((_, i) => usr_symbol('solve_v' + i));
+  const bare = ks.map((k, i) => power(cadr(k), subtract(caddr(k), constants[i])));
+  const Ev = ks.reduce(
+    (acc, k, i) => subst(acc, k, multiply(power(cadr(k), constants[i]), vs[i])),
+    E
+  );
+  try {
+    const [base, Eu] = commonExponential(
+      vs.reduce((acc, v, i) => subst(acc, v, makeList(symbol(POWER), cadr(bare[i]), caddr(bare[i]))), Ev),
+      bare,
+      x,
+      usr_symbol('solve_u')
+    );
+    return [base, Eval(Eu)];
+  } catch (e) {
+    return undefined;
+  }
+}
+
 // c1*P1 + c2*P2 with P1, P2 products of powers b^g(x): P1/P2 = -c2/c1, and
 // as b^g = exp(g*log(b)) the logarithm of it, sum g*log(b) - log(-c2/c1),
 // which has the principal solution as 2^x = -3 has. undefined for any
@@ -670,6 +846,50 @@ function asTangent(E: U, ks: U[], kinds: Kind[], x: U): U | undefined {
     return undefined;
   }
   return add(call(TAN, cadr(s)), divide(b, a));
+}
+
+// a*sin(g) + b*cos(g) + d = 0 with symbols in a, b or d: with the sign of b
+// known R*cos(g-arctan(a/b)) = -d, R = (a^2+b^2)^(1/2), otherwise the
+// quadratic equation (d-b)*t^2+2*a*t+(b+d) = 0 for t = tan(g/2).
+function shiftedCosine(E: U, ks: U[], kinds: Kind[], x: U, depth: number): U[] | undefined {
+  const g = cadr(ks[0]);
+  const [us, uc] = [usr_symbol('solve_u0'), usr_symbol('solve_u1')];
+  const Eu = subst(subst(E, ks[kinds.indexOf('sin')], us), ks[kinds.indexOf('cos')], uc);
+  let [a, b] = [derivative(Eu, us), derivative(Eu, uc)];
+  let d = Eval(subtract(Eu, add(multiply(a, us), multiply(b, uc))));
+  if (
+    !equal(g, cadr(ks[1])) ||
+    isZeroAtomOrTensor(d) ||
+    [a, b, d].some((p) => [x, us, uc].some((v) => Find(p, v))) ||
+    ![a, b, d].some(hasSymbol)
+  ) {
+    return undefined;
+  }
+  if (isNegative(b)) {
+    [a, b, d] = [a, b, d].map(negate);
+  }
+  const R2 = add(power(a, integer(2)), power(b, integer(2)));
+  let angles: U[];
+  if (isPositive(b)) {
+    const phi = call(ARCTAN, divide(a, b));
+    const c = divide(negate(d), power(R2, rational(1, 2)));
+    if (notReal(c) || outsideUnitInterval(c)) {
+      return [];
+    }
+    angles = [1, -1].map((s) => add(phi, multiply(integer(s), call(ARCCOS, c))));
+  } else {
+    const root = power(yyexpand(subtract(R2, power(d, integer(2)))), rational(1, 2));
+    angles = [1, -1].map((s) =>
+      multiply(
+        integer(2),
+        call(ARCTAN, divide(add(a, multiply(integer(s), root)), subtract(b, d)))
+      )
+    );
+  }
+  return distinctAngles(g, angles).reduce<U[]>(
+    (acc, eq) => acc.concat(solveEquation(yyexpand(eq), x, depth + 1)),
+    []
+  );
 }
 
 // Every g is an integer multiple of one angle t: [t, the integers], or
@@ -874,7 +1094,7 @@ function onUnitCircle(E: U, ks: U[], kinds: Kind[], x: U, depth: number): U[] | 
 
 // Whether E vanishes at x = c: exactly, numerically, or after simplifying.
 // A value that still holds other symbols cannot be decided and is kept.
-function holds(E: U, x: U, c: U): boolean {
+export function holds(E: U, x: U, c: U): boolean {
   // abs of the number: abs(z^(7/3)-2) is not evaluated right for a complex z
   const size = (p: U) => toNumber(absval(zzfloat(p)));
   try {

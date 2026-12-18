@@ -723,7 +723,7 @@ run_test([
   'or(x<-1,and(x>1,x<5))',
 
   'simplify(solve(a*x>b,x))',
-  'Stop: solve: inequalities with parameters are not supported',
+  'Stop: solve: the solution depends on the sign of a, see assume',
 
   // a solution combined with a further condition
   'and(solve(x^2<4,x),x>0)',

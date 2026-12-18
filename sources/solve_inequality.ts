@@ -1,13 +1,20 @@
 import bigInt from 'big-integer';
 import {
   AND,
+  ARCCOS,
+  ARCCOSH,
+  ARCSIN,
+  ARCTANH,
   caddr,
   cadr,
   car,
+  CEILING,
   Constants,
   COS,
+  FLOOR,
   iscons,
   isdouble,
+  ismultiply,
   isNumericAtom,
   isrational,
   LOG,
@@ -15,6 +22,8 @@ import {
   Num,
   OR,
   PI,
+  ROUND,
+  SGN,
   SIN,
   TAN,
   TESTEQ,
@@ -27,21 +36,24 @@ import {
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
+import { absval } from './abs';
 import { add, subtract } from './add';
-import { facts, violatesAssumptions } from './assume';
+import { facts, hasSymbol, violatesAssumptions } from './assume';
+import { coeff } from './coeff';
 import { derivative } from './derivative';
-import { divide, multiply, negate } from './multiply';
+import { divide, multiply, multiply_all, negate } from './multiply';
+import { power } from './power';
 import { simplify } from './simplify';
 import { double, integer, rational } from './bignum';
 import { cosine } from './cos';
 import { denominator } from './denominator';
 import { Eval } from './eval';
 import { zzfloat } from './float';
-import { isinteger, isone } from './is';
+import { isinteger, isone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
-import { solveEquation, solveWithFamily } from './solve_transcendental';
+import { exactRoots, kernels, solveEquation, solveWithFamily } from './solve_transcendental';
 import { subst } from './subst';
 
 // solve(lhs < rhs, x) for a real x: the line is cut at the real roots of
@@ -69,9 +81,10 @@ export function solveInequalities(rels: U[], x: U, n?: U): U {
   });
 
   if (sides.length === 1) {
-    const linear = linearWithParameters(sides[0].op, sides[0].E, x);
-    if (linear !== undefined) {
-      return linear;
+    const { op, E } = sides[0];
+    const direct = linearWithParameters(op, E, x) || quadraticWithParameters(op, E, x);
+    if (direct !== undefined) {
+      return direct;
     }
   }
 
@@ -193,7 +206,9 @@ function solvePeriodic(active: Side[], x: U, n: U | undefined): U {
   const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
 
   // always or never true: sin(x) < 2
-  const alone = trig.map((s) => periodicPieces([s], x, n));
+  // x*sin(x) does not repeat
+  const mixed = (s: Side) => Find(withoutTrig(s.E), x);
+  const alone = trig.map((s) => (mixed(s) ? undefined : periodicPieces([s], x, n)));
   if (alone.some((p) => p === Constants.zero)) {
     return Constants.zero;
   }
@@ -215,9 +230,12 @@ function solvePeriodic(active: Side[], x: U, n: U | undefined): U {
       stop('solve: infinitely many intervals, bound x on both sides');
     }
   } else {
+    if (trig.some(mixed)) {
+      stop('solve: infinitely many intervals, bound x on both sides');
+    }
     const sign = [1, -1].filter((v) => !violatesAssumptions(double(v), x));
     if (n !== undefined || sign.length !== 1) {
-      return trig.length === 1 ? alone[0] : periodicPieces(trig, x, n);
+      return trig.length === 1 ? alone.find((p) => p !== Constants.one)! : periodicPieces(trig, x, n);
     }
     const P = commonPeriod(trig, x);
     pts = sign[0] > 0 ? [Constants.zero, P] : [negate(P), Constants.zero];
@@ -345,9 +363,6 @@ function distinctCuts(cutSets: Cuts[]): U[] {
 function commonPeriod(active: Side[], x: U): U {
   const periods: U[] = [];
   const collect = (p: U) => {
-    if (p === x) {
-      stop('solve: inequalities with x inside and outside of sin, cos, tan are not supported');
-    }
     if (!iscons(p) || !Find(p, x)) {
       return;
     }
@@ -417,6 +432,10 @@ function inRange(families: U[], lo: number, hi: number): U[] {
     const n = copies();
     const [start, step] = [Eval(subst(s, n, Constants.zero)), derivative(s, n)];
     const [a, d] = [toNumber(start), Math.abs(toNumber(step))];
+    if (d === 0) {
+      out.push(...(a >= lo && a <= hi ? [start] : []));
+      continue;
+    }
     const [from, to] = [Math.ceil((lo - a) / d - 1e-9), Math.floor((hi - a) / d + 1e-9)];
     if (!(to - from <= MAX_COPIES)) {
       stop('solve: too many intervals');
@@ -470,16 +489,109 @@ function linearWithParameters(op: U, E: U, x: U): U | undefined {
   }
   const sign = facts(slope);
   if (!sign.positive && !sign.negative) {
-    stop('solve: inequalities with parameters are not supported');
+    signNeeded(slope);
   }
-  const flipped: { [op: string]: string } = {
-    [TESTLT]: TESTGT,
-    [TESTGT]: TESTLT,
-    [TESTLE]: TESTGE,
-    [TESTGE]: TESTLE
+  return makeList(sign.positive ? op : flipped(op), x, root);
+}
+
+function signNeeded(p: U): never {
+  // 4*a and a have one sign
+  const factors = ismultiply(p) ? p.tail().filter((f) => !isNumericAtom(f)) : [p];
+  return stop(`solve: the solution depends on the sign of ${multiply_all(factors)}, see assume`);
+}
+
+function flipped(op: U): U {
+  const pairs = [[TESTLT, TESTGT], [TESTGT, TESTLT], [TESTLE, TESTGE], [TESTGE, TESTLE]];
+  return symbol(pairs.find(([from]) => op === symbol(from))![1]);
+}
+
+// A*x^2 + B*x + C op 0 with symbols in the coefficients: the signs of A and of
+// the discriminant D decide. D >= 0 is enough, the pieces between or outside
+// of two equal roots are right as well. undefined for any other shape.
+function quadraticWithParameters(op: U, E: U, x: U): U | undefined {
+  if (!ispolyexpandedform(E, x) || coeff(E, x).length !== 3) {
+    return undefined;
+  }
+  let [C, B, A] = coeff(E, x);
+  if (![A, B, C].some(hasSymbol)) {
+    return undefined;
+  }
+  const lead = facts(A);
+  if (!lead.positive && !lead.negative) {
+    signNeeded(A);
+  }
+  if (lead.negative) {
+    op = flipped(op);
+    [A, B, C] = [A, B, C].map(negate);
+  }
+  const outside = op === symbol(TESTGT) || op === symbol(TESTGE);
+  const strict = op === symbol(TESTGT) || op === symbol(TESTLT);
+  const D = simplify(subtract(multiply(B, B), multiply(integer(4), multiply(A, C))));
+  const sign = isZeroAtomOrTensor(D) ? { zero: true } : facts(D);
+  if (sign.negative) {
+    return outside ? Constants.one : Constants.zero;
+  }
+  if (sign.negative === undefined && !sign.zero) {
+    signNeeded(D);
+  }
+  // (4*p)^(1/2) = 2*p^(1/2)
+  const content = ismultiply(D) && isNumericAtom(cadr(D)) ? absval(cadr(D)) : Constants.one;
+  const root = multiply(power(content, rational(1, 2)), power(divide(D, content), rational(1, 2)));
+  const [r1, r2] = [negate(root), root].map((r) =>
+    simplify(divide(subtract(r, B), multiply(integer(2), A)))
+  );
+  if (sign.zero && !(outside && strict)) {
+    return outside ? Constants.one : strict ? Constants.zero : makeList(symbol(TESTEQ), x, r1);
+  }
+  const [less, greater] = strict ? [TESTLT, TESTGT] : [TESTLE, TESTGE];
+  return outside
+    ? makeList(symbol(OR), makeList(symbol(less), x, r1), makeList(symbol(greater), x, r2))
+    : makeList(symbol(AND), makeList(symbol(greater), x, r1), makeList(symbol(less), x, r2));
+}
+
+// E = 0 for a polynomial E in one floor(g), ceiling(g), round(g) or sgn(g):
+// the x where g lies in the interval of each root. undefined: other shape.
+export function solveStep(E: U, x: U): U | undefined {
+  const ks = kernels(E, x);
+  const k = ks[0];
+  const u = usr_symbol('solve_u');
+  const half = rational(1, 2);
+  // c -> [lower bound, its relation, upper bound, its relation]
+  const bounds: { [name: string]: (c: U) => [U, string, U, string] } = {
+    [FLOOR]: (c) => [c, TESTGE, add(c, Constants.one), TESTLT],
+    [CEILING]: (c) => [subtract(c, Constants.one), TESTGT, c, TESTLE],
+    // round(5/2) = 3, round(-5/2) = -2
+    [ROUND]: (c) => [subtract(c, half), TESTGE, add(c, half), TESTLT]
   };
-  const name = (op as any).printname as string;
-  return makeList(symbol(sign.positive ? name : flipped[name]), x, root);
+  const isSgn = ks.length === 1 && car(k) === symbol(SGN);
+  const name = Object.keys(bounds).find((f) => ks.length === 1 && car(k) === symbol(f));
+  if (!isSgn && name === undefined) {
+    return undefined;
+  }
+  const Eu = subst(E, k, u);
+  if (Find(Eu, x) || !ispolyexpandedform(Eu, u) || hasSymbol(Eval(subst(Eu, u, half)))) {
+    return undefined;
+  }
+  const g = cadr(k);
+  const pieces = exactRoots(Eu, u)
+    .filter(isinteger)
+    .map((c) => {
+      if (isSgn) {
+        const op = isZeroAtomOrTensor(c) ? TESTEQ : toNumber(c) > 0 ? TESTGT : TESTLT;
+        return Math.abs(toNumber(c)) > 1
+          ? Constants.zero
+          : op === TESTEQ
+          ? solveInequalities([makeList(symbol(TESTLE), g, c), makeList(symbol(TESTGE), g, c)], x)
+          : solveInequality(makeList(symbol(op), g, Constants.zero), x);
+      }
+      const [lo, above, hi, below] = bounds[name!](c);
+      return solveInequalities([makeList(symbol(above), g, lo), makeList(symbol(below), g, hi)], x);
+    })
+    .filter((p) => p !== Constants.zero);
+  if (pieces.length === 0) {
+    stop('solve: no solution');
+  }
+  return pieces.length === 1 ? pieces[0] : Eval(makeList(symbol(OR), ...pieces));
 }
 
 // The condition for the run of segments a..b: even indices are open
@@ -559,19 +671,31 @@ function isTrig(p: U): boolean {
   return [SIN, COS, TAN].some((f) => car(p) === symbol(f));
 }
 
+function withoutTrig(p: U): U {
+  return isTrig(p) ? Constants.one : iscons(p) ? makeList(...[...p].map(withoutTrig)) : p;
+}
+
 function hasTrig(p: U, x: U): boolean {
   return (
     iscons(p) && ((isTrig(p) && Find(cadr(p), x)) || p.tail().some((el) => hasTrig(el, x)))
   );
 }
 
-// arguments of log and of even radicals that contain x
+// what vanishes at the ends of the real domain: arguments of log and of even
+// radicals that contain x, u-1 and u+1 for arcsin(u)
 function domainArgs(p: U, x: U, acc: U[] = []): U[] {
   if (!iscons(p)) {
     return acc;
   }
   if (car(p) === symbol(LOG) && Find(cadr(p), x)) {
     acc.push(cadr(p));
+  }
+  const [arg, one] = [cadr(p), Constants.one];
+  if (Find(arg, x) && [ARCSIN, ARCCOS, ARCTANH].some((f) => car(p) === symbol(f))) {
+    acc.push(subtract(arg, one), add(arg, one));
+  }
+  if (Find(arg, x) && car(p) === symbol(ARCCOSH)) {
+    acc.push(subtract(arg, one));
   }
   const e = caddr(p);
   if (

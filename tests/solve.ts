@@ -225,8 +225,9 @@ run_test([
   'solve([x+1],[y])',
   'Stop: solve: system has no solution for general parameters',
 
+  // sin(x)+x = 1
   'solve([sin(x)+y=1,x-y=0],[x,y])',
-  'Stop: solve: system is not polynomial in the given variables',
+  'Stop: solve: cannot solve the system',
 
   'solve([x=1,y=2],[x,y])',
   '[1,2]',
@@ -408,4 +409,39 @@ run_test([
 
   '(10^21)^(-1/3)',
   '1/10000000',
+]);
+
+// systems with exp, sin, ...
+run_test([
+  'solve([exp(x)=y,y=2],[x,y])',
+  '[[log(2),2]]',
+
+  'solve([sin(x)=y,y=1/2],[x,y])',
+  '[[1/6*pi,1/2],[5/6*pi,1/2]]',
+
+  'solve([x+y=3,2^x=4],[x,y])',
+  '[[2,1]]',
+
+  // x^2 = exp(1)
+  'solve([log(x)+log(y)=1,x=y],[x,y])',
+  '[[exp(1/2),exp(1/2)]]',
+
+  'solve([exp(x)+y=3,exp(x)-y=1],[x,y])',
+  '[[log(2),1]]',
+
+  // x = 0 or exp(y) = 0
+  'solve([x*exp(y)=0,x+y=1],[x,y])',
+  '[[0,1]]',
+
+  'solve([exp(x)=1,y^2=x+4],[x,y])',
+  '[[0,-2],[0,2]]',
+
+  'solve([exp(x)=y,y+z=3,z=1],[x,y,z])',
+  '[[log(2),2,1]]',
+
+  'solve([exp(x)=1,y=x,y=2],[x,y])',
+  'Stop: solve: system has no solution',
+
+  'solve([exp(x)=y],[x,y])',
+  'Stop: solve: system has infinitely many solutions',
 ]);

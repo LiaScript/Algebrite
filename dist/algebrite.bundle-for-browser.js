@@ -9303,7 +9303,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.tidySolutions = exports.solveEquation = exports.solveWithFamily = void 0;
+      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveEquation = exports.solveWithFamily = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -9318,6 +9318,7 @@
       var imag_1 = require_imag();
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
+      var factorpoly_1 = require_factorpoly();
       var float_1 = require_float();
       var gcd_1 = require_gcd();
       var is_1 = require_is();
@@ -9361,13 +9362,38 @@
         if (depth > MAX_DEPTH) {
           cannot(x);
         }
+        const factors = factorsWith(E, x);
+        if (factors.length > 1) {
+          return factors.reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), []).filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
+        }
         const R = rationalize_1.rationalize(E);
         const candidates = is_1.isone(denominator_1.denominator(R)) ? solveInKernel(E, x, depth) : solveEquation(numerator_1.numerator(R), x, depth + 1);
         return candidates.filter((c) => holds(E, x, c));
       }
       exports.solveEquation = solveEquation;
       function cannot(x) {
-        return run_1.stop("solve: cannot solve the equation for " + x);
+        return run_1.stop(`solve: cannot solve the equation for ${x}, try nsolve`);
+      }
+      function isFiniteAt(p, x, c) {
+        const infinite = (q) => defs_1.isdouble(q) ? !Number.isFinite(q.d) : defs_1.iscons(q) && q.tail().some(infinite);
+        return !infinite(float_1.zzfloat(eval_1.Eval(subst_1.subst(p, x, c))));
+      }
+      function factorsWith(E, x) {
+        const split = (p) => defs_1.ismultiply(p) ? p.tail().reduce((acc, f) => acc.concat(split(f)), []) : defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && assume_1.isPositive(defs_1.caddr(p)) ? split(defs_1.cadr(p)) : find_1.Find(p, x) ? [p] : [];
+        const direct = split(E);
+        if (direct.length !== 1 || !defs_1.isadd(E)) {
+          return direct;
+        }
+        const ks = kernels(E, x);
+        const us = ks.map((_, i) => symbol_1.usr_symbol("solve_u" + i));
+        const Eu = ks.reduce((acc, k, i) => subst_1.subst(acc, k, us[i]), E);
+        if (!find_1.Find(Eu, x) && new Set(ks.map((k) => kind(k, x))).size < 2) {
+          return direct;
+        }
+        if (![x, ...us].every((v) => !find_1.Find(Eu, v) || is_1.ispolyexpandedform(Eu, v))) {
+          return direct;
+        }
+        return split(us.reduce((acc, u, i) => subst_1.subst(acc, u, ks[i]), factorpoly_1.factorpoly(Eu, us[0])));
       }
       function kernels(p, x, acc = []) {
         if (!find_1.Find(p, x) || misc_1.equal(p, x)) {
@@ -9382,6 +9408,7 @@
         }
         return acc;
       }
+      exports.kernels = kernels;
       function kind(k, x) {
         if (defs_1.ispower(k)) {
           if (find_1.Find(defs_1.caddr(k), x)) {
@@ -9397,6 +9424,12 @@
           [defs_1.ARCSIN]: "arcsin",
           [defs_1.ARCCOS]: "arccos",
           [defs_1.ARCTAN]: "arctan",
+          [defs_1.SINH]: "sinh",
+          [defs_1.COSH]: "cosh",
+          [defs_1.TANH]: "tanh",
+          [defs_1.ARCSINH]: "arcsinh",
+          [defs_1.ARCCOSH]: "arccosh",
+          [defs_1.ARCTANH]: "arctanh",
           [defs_1.ABS]: "abs",
           lambertw: "lambertw"
         };
@@ -9412,14 +9445,22 @@
           return lambert;
         }
         if (kinds.includes("other")) {
-          cannot(x);
+          return residues(E, ks, x) || cannot(x);
         }
         const u = symbol_1.usr_symbol("solve_u");
+        if (ks.length > 1 && kinds.some(isHyperbolic)) {
+          const inExp = ks.reduce((acc, k, i2) => isHyperbolic(kinds[i2]) ? subst_1.subst(acc, k, asExp(k)) : acc, E);
+          return solveEquation(eval_1.Eval(inExp), x, depth + 1).filter((s) => !notReal(s));
+        }
         if (kinds.every((k) => k === "exp")) {
           let common;
           try {
             common = commonExponential(E, ks, x, u);
           } catch (e) {
+            const split = splitExponents(E, ks, x);
+            if (split !== void 0) {
+              return viaKernel(split[1], u, split[0], x, depth);
+            }
             const L = logsOfBothSides(E, x);
             if (L === void 0) {
               throw e;
@@ -9435,6 +9476,10 @@
           return solveEquation(combineLogs(E, ks, x), x, depth + 1);
         }
         if (ks.length === 2 && kinds.includes("sin") && kinds.includes("cos")) {
+          const shifted = shiftedCosine(E, ks, kinds, x, depth);
+          if (shifted !== void 0) {
+            return shifted;
+          }
           const rewritten = pythagorean(E, ks, kinds, x) || asTangent(E, ks, kinds, x);
           if (rewritten !== void 0) {
             return solveEquation(rewritten, x, depth + 1);
@@ -9448,6 +9493,31 @@
           cannot(x);
         }
         return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
+      }
+      var MAX_RESIDUES = 1e4;
+      function residues(E, ks, x) {
+        const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x) && coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
+        const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
+        if (!ks.every(isMod) || find_1.Find(rest, x) || assume_1.hasSymbol(rest)) {
+          return void 0;
+        }
+        const L = ks.reduce((l, k) => big_integer_1.default.lcm(l, defs_1.caddr(k).a), big_integer_1.default.one);
+        if (L.greater(MAX_RESIDUES)) {
+          return run_1.stop("solve: the modulus is too large");
+        }
+        const out = [];
+        for (let r = 0; r < L.toJSNumber(); r++) {
+          if (is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(E, x, bignum_1.integer(r))))) {
+            out.push(periodic(bignum_1.integer(r), bignum_1.integer(L.toJSNumber())));
+          }
+        }
+        return out;
+      }
+      var isHyperbolic = (k) => k === "sinh" || k === "cosh" || k === "tanh";
+      function asExp(k) {
+        const [p, m] = [misc_1.exponential(defs_1.cadr(k)), misc_1.exponential(multiply_1.negate(defs_1.cadr(k)))];
+        const [s, c] = [add_1.subtract(p, m), add_1.add(p, m)];
+        return defs_1.car(k) === symbol_1.symbol(defs_1.TANH) ? multiply_1.divide(s, c) : multiply_1.divide(defs_1.car(k) === symbol_1.symbol(defs_1.SINH) ? s : c, bignum_1.integer(2));
       }
       function lambertForm(E, ks, kinds, x) {
         if (ks.length !== 1) {
@@ -9548,6 +9618,35 @@
           case "arctan":
             eqs = [add_1.subtract(g, call(defs_1.TAN, c))];
             break;
+          case "sinh":
+            if (notReal(c)) {
+              return [];
+            }
+            eqs = [add_1.subtract(g, oddCall(defs_1.ARCSINH, c))];
+            break;
+          case "cosh": {
+            if (notReal(c) || assume_1.isNegative(add_1.subtract(c, defs_1.Constants.one))) {
+              return [];
+            }
+            const a = call(defs_1.ARCCOSH, c);
+            eqs = is_1.isZeroAtomOrTensor(a) ? [g] : [add_1.subtract(g, a), add_1.add(g, a)];
+            break;
+          }
+          case "tanh":
+            if (notReal(c) || assume_1.isPositive(add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))) === false) {
+              return [];
+            }
+            eqs = [add_1.subtract(g, oddCall(defs_1.ARCTANH, c))];
+            break;
+          case "arcsinh":
+            eqs = [add_1.subtract(g, call(defs_1.SINH, c))];
+            break;
+          case "arccosh":
+            eqs = [add_1.subtract(g, call(defs_1.COSH, c))];
+            break;
+          case "arctanh":
+            eqs = [add_1.subtract(g, call(defs_1.TANH, c))];
+            break;
           case "lambertw":
             eqs = [add_1.subtract(g, multiply_1.multiply(c, misc_1.exponential(c)))];
             break;
@@ -9598,6 +9697,9 @@
       function call(fn, ...args) {
         return eval_1.Eval(list_1.makeList(symbol_1.usr_symbol(fn), ...args));
       }
+      function oddCall(fn, c) {
+        return is_1.isnegativenumber(c) ? multiply_1.negate(call(fn, multiply_1.negate(c))) : call(fn, c);
+      }
       function outsideUnitInterval(c) {
         if (defs_1.isrational(c)) {
           return c.a.abs().compare(c.b) > 0;
@@ -9631,6 +9733,7 @@
         }
         return roots.map((c) => realForm(!Number.isNaN(toNumber(c)) && hasNestedRadical(c) ? simplify_1.simplify(c) : c));
       }
+      exports.exactRoots = exactRoots;
       function realForm(c) {
         const f = float_1.zzfloat(c);
         if (!defs_1.isdouble(f) || !find_1.Find(c, defs_1.Constants.imaginaryunit)) {
@@ -9724,6 +9827,21 @@
         });
         return [power_1.power(base, h), Eu];
       }
+      function splitExponents(E, ks, x) {
+        const constants = ks.map((k) => is_1.ispolyexpandedform(defs_1.caddr(k), x) ? eval_1.Eval(subst_1.subst(defs_1.caddr(k), x, defs_1.Constants.zero)) : defs_1.Constants.zero);
+        if (constants.every(is_1.isZeroAtomOrTensor)) {
+          return void 0;
+        }
+        const vs = ks.map((_, i) => symbol_1.usr_symbol("solve_v" + i));
+        const bare = ks.map((k, i) => power_1.power(defs_1.cadr(k), add_1.subtract(defs_1.caddr(k), constants[i])));
+        const Ev = ks.reduce((acc, k, i) => subst_1.subst(acc, k, multiply_1.multiply(power_1.power(defs_1.cadr(k), constants[i]), vs[i])), E);
+        try {
+          const [base, Eu] = commonExponential(vs.reduce((acc, v, i) => subst_1.subst(acc, v, list_1.makeList(symbol_1.symbol(defs_1.POWER), defs_1.cadr(bare[i]), defs_1.caddr(bare[i]))), Ev), bare, x, symbol_1.usr_symbol("solve_u"));
+          return [base, eval_1.Eval(Eu)];
+        } catch (e) {
+          return void 0;
+        }
+      }
       function logsOfBothSides(E, x) {
         if (!defs_1.isadd(E) || E.tail().length !== 2) {
           return void 0;
@@ -9803,6 +9921,33 @@
           return void 0;
         }
         return add_1.add(call(defs_1.TAN, defs_1.cadr(s)), multiply_1.divide(b, a));
+      }
+      function shiftedCosine(E, ks, kinds, x, depth) {
+        const g = defs_1.cadr(ks[0]);
+        const [us, uc] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = subst_1.subst(subst_1.subst(E, ks[kinds.indexOf("sin")], us), ks[kinds.indexOf("cos")], uc);
+        let [a, b] = [derivative_1.derivative(Eu, us), derivative_1.derivative(Eu, uc)];
+        let d = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us), multiply_1.multiply(b, uc))));
+        if (!misc_1.equal(g, defs_1.cadr(ks[1])) || is_1.isZeroAtomOrTensor(d) || [a, b, d].some((p) => [x, us, uc].some((v) => find_1.Find(p, v))) || ![a, b, d].some(assume_1.hasSymbol)) {
+          return void 0;
+        }
+        if (assume_1.isNegative(b)) {
+          [a, b, d] = [a, b, d].map(multiply_1.negate);
+        }
+        const R2 = add_1.add(power_1.power(a, bignum_1.integer(2)), power_1.power(b, bignum_1.integer(2)));
+        let angles;
+        if (assume_1.isPositive(b)) {
+          const phi = call(defs_1.ARCTAN, multiply_1.divide(a, b));
+          const c = multiply_1.divide(multiply_1.negate(d), power_1.power(R2, bignum_1.rational(1, 2)));
+          if (notReal(c) || outsideUnitInterval(c)) {
+            return [];
+          }
+          angles = [1, -1].map((s) => add_1.add(phi, multiply_1.multiply(bignum_1.integer(s), call(defs_1.ARCCOS, c))));
+        } else {
+          const root = power_1.power(misc_1.yyexpand(add_1.subtract(R2, power_1.power(d, bignum_1.integer(2)))), bignum_1.rational(1, 2));
+          angles = [1, -1].map((s) => multiply_1.multiply(bignum_1.integer(2), call(defs_1.ARCTAN, multiply_1.divide(add_1.add(a, multiply_1.multiply(bignum_1.integer(s), root)), add_1.subtract(b, d)))));
+        }
+        return distinctAngles(g, angles).reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
       }
       function commonAngle(gs) {
         const ratios = gs.map((g) => misc_1.equal(g, gs[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, gs[0])));
@@ -9988,6 +10133,7 @@
           return false;
         }
       }
+      exports.holds = holds;
       function tidySolutions(sols, n) {
         let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
         if (n !== void 0) {
@@ -10066,16 +10212,19 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.joinPieces = exports.solveInequalities = exports.solveInequality = void 0;
+      exports.solveStep = exports.joinPieces = exports.solveInequalities = exports.solveInequality = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
       var add_1 = require_add();
       var assume_1 = require_assume();
+      var coeff_1 = require_coeff();
       var derivative_1 = require_derivative();
       var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var simplify_1 = require_simplify();
       var bignum_1 = require_bignum();
       var cos_1 = require_cos();
@@ -10098,9 +10247,10 @@
           return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
         });
         if (sides.length === 1) {
-          const linear = linearWithParameters(sides[0].op, sides[0].E, x);
-          if (linear !== void 0) {
-            return linear;
+          const { op, E } = sides[0];
+          const direct = linearWithParameters(op, E, x) || quadraticWithParameters(op, E, x);
+          if (direct !== void 0) {
+            return direct;
           }
         }
         const constant = sides.filter(({ E }) => !find_1.Find(E, x));
@@ -10184,7 +10334,8 @@
         let trig = active.filter(({ E }) => hasTrig(E, x));
         const rest = active.filter((s) => !trig.includes(s));
         const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
-        const alone = trig.map((s) => periodicPieces([s], x, n));
+        const mixed = (s) => find_1.Find(withoutTrig(s.E), x);
+        const alone = trig.map((s) => mixed(s) ? void 0 : periodicPieces([s], x, n));
         if (alone.some((p) => p === defs_1.Constants.zero)) {
           return defs_1.Constants.zero;
         }
@@ -10203,9 +10354,12 @@
             run_1.stop("solve: infinitely many intervals, bound x on both sides");
           }
         } else {
+          if (trig.some(mixed)) {
+            run_1.stop("solve: infinitely many intervals, bound x on both sides");
+          }
           const sign = [1, -1].filter((v) => !assume_1.violatesAssumptions(bignum_1.double(v), x));
           if (n !== void 0 || sign.length !== 1) {
-            return trig.length === 1 ? alone[0] : periodicPieces(trig, x, n);
+            return trig.length === 1 ? alone.find((p) => p !== defs_1.Constants.one) : periodicPieces(trig, x, n);
           }
           const P = commonPeriod(trig, x);
           pts = sign[0] > 0 ? [defs_1.Constants.zero, P] : [multiply_1.negate(P), defs_1.Constants.zero];
@@ -10295,9 +10449,6 @@
       function commonPeriod(active, x) {
         const periods = [];
         const collect = (p) => {
-          if (p === x) {
-            run_1.stop("solve: inequalities with x inside and outside of sin, cos, tan are not supported");
-          }
           if (!defs_1.iscons(p) || !find_1.Find(p, x)) {
             return;
           }
@@ -10352,6 +10503,10 @@
           const n = copies();
           const [start, step] = [eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero)), derivative_1.derivative(s, n)];
           const [a, d] = [toNumber(start), Math.abs(toNumber(step))];
+          if (d === 0) {
+            out.push(...a >= lo && a <= hi ? [start] : []);
+            continue;
+          }
           const [from, to] = [Math.ceil((lo - a) / d - 1e-9), Math.floor((hi - a) / d + 1e-9)];
           if (!(to - from <= MAX_COPIES)) {
             run_1.stop("solve: too many intervals");
@@ -10396,17 +10551,87 @@
         }
         const sign = assume_1.facts(slope);
         if (!sign.positive && !sign.negative) {
-          run_1.stop("solve: inequalities with parameters are not supported");
+          signNeeded(slope);
         }
-        const flipped = {
-          [defs_1.TESTLT]: defs_1.TESTGT,
-          [defs_1.TESTGT]: defs_1.TESTLT,
-          [defs_1.TESTLE]: defs_1.TESTGE,
-          [defs_1.TESTGE]: defs_1.TESTLE
-        };
-        const name = op.printname;
-        return list_1.makeList(symbol_1.symbol(sign.positive ? name : flipped[name]), x, root);
+        return list_1.makeList(sign.positive ? op : flipped(op), x, root);
       }
+      function signNeeded(p) {
+        const factors = defs_1.ismultiply(p) ? p.tail().filter((f) => !defs_1.isNumericAtom(f)) : [p];
+        return run_1.stop(`solve: the solution depends on the sign of ${multiply_1.multiply_all(factors)}, see assume`);
+      }
+      function flipped(op) {
+        const pairs = [[defs_1.TESTLT, defs_1.TESTGT], [defs_1.TESTGT, defs_1.TESTLT], [defs_1.TESTLE, defs_1.TESTGE], [defs_1.TESTGE, defs_1.TESTLE]];
+        return symbol_1.symbol(pairs.find(([from]) => op === symbol_1.symbol(from))[1]);
+      }
+      function quadraticWithParameters(op, E, x) {
+        if (!is_1.ispolyexpandedform(E, x) || coeff_1.coeff(E, x).length !== 3) {
+          return void 0;
+        }
+        let [C, B, A] = coeff_1.coeff(E, x);
+        if (![A, B, C].some(assume_1.hasSymbol)) {
+          return void 0;
+        }
+        const lead = assume_1.facts(A);
+        if (!lead.positive && !lead.negative) {
+          signNeeded(A);
+        }
+        if (lead.negative) {
+          op = flipped(op);
+          [A, B, C] = [A, B, C].map(multiply_1.negate);
+        }
+        const outside = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTGE);
+        const strict = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTLT);
+        const D = simplify_1.simplify(add_1.subtract(multiply_1.multiply(B, B), multiply_1.multiply(bignum_1.integer(4), multiply_1.multiply(A, C))));
+        const sign = is_1.isZeroAtomOrTensor(D) ? { zero: true } : assume_1.facts(D);
+        if (sign.negative) {
+          return outside ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        if (sign.negative === void 0 && !sign.zero) {
+          signNeeded(D);
+        }
+        const content = defs_1.ismultiply(D) && defs_1.isNumericAtom(defs_1.cadr(D)) ? abs_1.absval(defs_1.cadr(D)) : defs_1.Constants.one;
+        const root = multiply_1.multiply(power_1.power(content, bignum_1.rational(1, 2)), power_1.power(multiply_1.divide(D, content), bignum_1.rational(1, 2)));
+        const [r1, r2] = [multiply_1.negate(root), root].map((r) => simplify_1.simplify(multiply_1.divide(add_1.subtract(r, B), multiply_1.multiply(bignum_1.integer(2), A))));
+        if (sign.zero && !(outside && strict)) {
+          return outside ? defs_1.Constants.one : strict ? defs_1.Constants.zero : list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), x, r1);
+        }
+        const [less, greater] = strict ? [defs_1.TESTLT, defs_1.TESTGT] : [defs_1.TESTLE, defs_1.TESTGE];
+        return outside ? list_1.makeList(symbol_1.symbol(defs_1.OR), list_1.makeList(symbol_1.symbol(less), x, r1), list_1.makeList(symbol_1.symbol(greater), x, r2)) : list_1.makeList(symbol_1.symbol(defs_1.AND), list_1.makeList(symbol_1.symbol(greater), x, r1), list_1.makeList(symbol_1.symbol(less), x, r2));
+      }
+      function solveStep(E, x) {
+        const ks = solve_transcendental_1.kernels(E, x);
+        const k = ks[0];
+        const u = symbol_1.usr_symbol("solve_u");
+        const half = bignum_1.rational(1, 2);
+        const bounds = {
+          [defs_1.FLOOR]: (c) => [c, defs_1.TESTGE, add_1.add(c, defs_1.Constants.one), defs_1.TESTLT],
+          [defs_1.CEILING]: (c) => [add_1.subtract(c, defs_1.Constants.one), defs_1.TESTGT, c, defs_1.TESTLE],
+          [defs_1.ROUND]: (c) => [add_1.subtract(c, half), defs_1.TESTGE, add_1.add(c, half), defs_1.TESTLT]
+        };
+        const isSgn = ks.length === 1 && defs_1.car(k) === symbol_1.symbol(defs_1.SGN);
+        const name = Object.keys(bounds).find((f) => ks.length === 1 && defs_1.car(k) === symbol_1.symbol(f));
+        if (!isSgn && name === void 0) {
+          return void 0;
+        }
+        const Eu = subst_1.subst(E, k, u);
+        if (find_1.Find(Eu, x) || !is_1.ispolyexpandedform(Eu, u) || assume_1.hasSymbol(eval_1.Eval(subst_1.subst(Eu, u, half)))) {
+          return void 0;
+        }
+        const g = defs_1.cadr(k);
+        const pieces = solve_transcendental_1.exactRoots(Eu, u).filter(is_1.isinteger).map((c) => {
+          if (isSgn) {
+            const op = is_1.isZeroAtomOrTensor(c) ? defs_1.TESTEQ : toNumber(c) > 0 ? defs_1.TESTGT : defs_1.TESTLT;
+            return Math.abs(toNumber(c)) > 1 ? defs_1.Constants.zero : op === defs_1.TESTEQ ? solveInequalities([list_1.makeList(symbol_1.symbol(defs_1.TESTLE), g, c), list_1.makeList(symbol_1.symbol(defs_1.TESTGE), g, c)], x) : solveInequality(list_1.makeList(symbol_1.symbol(op), g, defs_1.Constants.zero), x);
+          }
+          const [lo, above, hi, below] = bounds[name](c);
+          return solveInequalities([list_1.makeList(symbol_1.symbol(above), g, lo), list_1.makeList(symbol_1.symbol(below), g, hi)], x);
+        }).filter((p) => p !== defs_1.Constants.zero);
+        if (pieces.length === 0) {
+          run_1.stop("solve: no solution");
+        }
+        return pieces.length === 1 ? pieces[0] : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.OR), ...pieces));
+      }
+      exports.solveStep = solveStep;
       function piece(x, pts, a, b) {
         const conds = [];
         if (a % 2 === 1) {
@@ -10469,6 +10694,9 @@
       function isTrig(p) {
         return [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f));
       }
+      function withoutTrig(p) {
+        return isTrig(p) ? defs_1.Constants.one : defs_1.iscons(p) ? list_1.makeList(...[...p].map(withoutTrig)) : p;
+      }
       function hasTrig(p, x) {
         return defs_1.iscons(p) && (isTrig(p) && find_1.Find(defs_1.cadr(p), x) || p.tail().some((el) => hasTrig(el, x)));
       }
@@ -10478,6 +10706,13 @@
         }
         if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && find_1.Find(defs_1.cadr(p), x)) {
           acc.push(defs_1.cadr(p));
+        }
+        const [arg, one] = [defs_1.cadr(p), defs_1.Constants.one];
+        if (find_1.Find(arg, x) && [defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTANH].some((f) => defs_1.car(p) === symbol_1.symbol(f))) {
+          acc.push(add_1.subtract(arg, one), add_1.add(arg, one));
+        }
+        if (find_1.Find(arg, x) && defs_1.car(p) === symbol_1.symbol(defs_1.ARCCOSH)) {
+          acc.push(add_1.subtract(arg, one));
         }
         const e = defs_1.caddr(p);
         if (defs_1.ispower(p) && find_1.Find(defs_1.cadr(p), x) && defs_1.isrational(e) && !is_1.isinteger(e) && e.b.isEven()) {
@@ -23654,6 +23889,10 @@ FACTOR=${p8}`);
         if (is_1.ispolyexpandedform(POLY1, X1)) {
           return roots_1.keepAssumedRoots(roots_1.roots(POLY1, X1), X1, "solve");
         }
+        const step = solve_inequality_1.solveStep(POLY1, X1);
+        if (step) {
+          return step;
+        }
         const family = integerOfFamily(p1, POLY1);
         const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);
         if (sols.length === 0) {
@@ -23737,12 +23976,7 @@ FACTOR=${p8}`);
         run_1.stop(`solve: system has no solution${hasParameters ? " for general parameters" : ""}`);
       }
       function solvePolySystemMatrix(eqs, vars) {
-        eqs.forEach((e) => vars.forEach((v) => {
-          if (find_1.Find(e, v) && !is_1.ispolyexpandedform(e, v)) {
-            run_1.stop("solve: system is not polynomial in the given variables");
-          }
-        }));
-        const rows = solvePolySystem(eqs, vars).sort(cmpRows).filter((r, i, all) => i === 0 || cmpRows(r, all[i - 1]) !== 0);
+        const rows = (isPolySystem(eqs, vars) ? solvePolySystem : solveMixedSystem)(eqs, vars).sort(cmpRows).filter((r, i, all) => i === 0 || cmpRows(r, all[i - 1]) !== 0);
         if (rows.length === 0) {
           stopUnsolvable(freeSymbols(scan_1.build_tensor(eqs)).some((s) => !vars.includes(s)));
         }
@@ -23751,6 +23985,68 @@ FACTOR=${p8}`);
           run_1.stop("solve: no solution satisfies the assumptions about " + vars.join(","));
         }
         return rref_1.matrix(kept);
+      }
+      function isPolySystem(eqs, vars) {
+        return eqs.every((e) => vars.every((v) => !find_1.Find(e, v) || is_1.ispolyexpandedform(e, v)));
+      }
+      function solveMixedSystem(system, vars) {
+        const eqs = system.filter((e) => vars.some((v) => find_1.Find(e, v)) || !vanishes(e));
+        if (eqs.some((e) => !vars.some((v) => find_1.Find(e, v)))) {
+          return [];
+        }
+        if (eqs.length === 0) {
+          if (vars.length > 0) {
+            run_1.stop("solve: system has infinitely many solutions");
+          }
+          return [[]];
+        }
+        if (isPolySystem(eqs, vars)) {
+          return solvePolySystem(eqs, vars);
+        }
+        const replace = (eq, v, value) => {
+          const others = eqs.filter((e) => e !== eq).map((e) => eval_1.Eval(subst_1.subst(e, v, value)));
+          const rest = vars.filter((w) => w !== v);
+          return solveMixedSystem(others, rest).map((row) => {
+            const full = [...row];
+            const own = rest.reduce((acc, w, i) => subst_1.subst(acc, w, row[i]), value);
+            full.splice(vars.indexOf(v), 0, simplify_1.simplify(eval_1.Eval(own)));
+            return full;
+          });
+        };
+        const attempts = [];
+        const solved = (eq, v) => () => solve_transcendental_1.solveEquation(eq, v).reduce((acc, s) => acc.concat(replace(eq, v, s)), []);
+        const inVars = (p) => vars.filter((v) => find_1.Find(p, v));
+        eqs.filter((e) => inVars(e).length === 1).forEach((e) => attempts.push(solved(e, inVars(e)[0])));
+        const linear = [];
+        eqs.forEach((e) => inVars(e).forEach((v) => {
+          const c = derivative_1.derivative(e, v);
+          if (find_1.Find(c, v)) {
+            return;
+          }
+          const rest = eval_1.Eval(subst_1.subst(e, v, defs_1.Constants.zero));
+          const value = () => replace(e, v, multiply_1.negate(multiply_1.divide(rest, c)));
+          if (inVars(c).length === 0) {
+            attempts.push(value);
+          } else {
+            linear.push(() => value().concat(solveMixedSystem([c, rest, ...eqs.filter((q) => q !== e)], vars)));
+          }
+        }));
+        attempts.push(...linear);
+        eqs.forEach((e) => inVars(e).forEach((v) => attempts.push(solved(e, v))));
+        for (const attempt of attempts) {
+          let rows;
+          try {
+            rows = attempt();
+          } catch (e) {
+            run_1.check_esc_flag();
+            continue;
+          }
+          return rows.filter((row) => eqs.every((e) => {
+            const at = vars.reduce((acc, w, i) => subst_1.subst(acc, w, row[i]), e);
+            return solve_transcendental_1.holds(at, vars[0], row[0]);
+          }));
+        }
+        return run_1.stop(eqs.length < vars.length ? "solve: system has infinitely many solutions" : "solve: cannot solve the system");
       }
       function cmpRows(a, b) {
         for (let i = 0; i < a.length; i++) {

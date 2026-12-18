@@ -20,7 +20,7 @@ import {
   U
 } from '../runtime/defs';
 import { alloc_tensor } from '../runtime/alloc';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { collectUserSymbols, is_usr_symbol, symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
@@ -49,8 +49,8 @@ import {
 import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
-import { solveInequalities, solveInequality } from './solve_inequality';
-import { solveWithFamily, tidySolutions } from './solve_transcendental';
+import { solveInequalities, solveInequality, solveStep } from './solve_inequality';
+import { holds, solveEquation, solveWithFamily, tidySolutions } from './solve_transcendental';
 import { subst } from './subst';
 import { guess } from './guess';
 import { check_tensor_dimensions } from './tensor';
@@ -112,6 +112,11 @@ function solve(p1: U): U {
   }
   if (ispolyexpandedform(POLY1, X1)) {
     return keepAssumedRoots(roots(POLY1, X1), X1, 'solve');
+  }
+  // floor(x) = 2 holds on an interval
+  const step = solveStep(POLY1, X1);
+  if (step) {
+    return step;
   }
   const family = integerOfFamily(p1, POLY1);
   const sols = tidySolutions(solveWithFamily(POLY1, X1, family), family);
@@ -235,14 +240,7 @@ function stopUnsolvable(hasParameters: boolean): never {
 
 // Solutions as a matrix, one row per solution, even for a single one.
 function solvePolySystemMatrix(eqs: U[], vars: U[]): U {
-  eqs.forEach((e) =>
-    vars.forEach((v) => {
-      if (Find(e, v) && !ispolyexpandedform(e, v)) {
-        stop('solve: system is not polynomial in the given variables');
-      }
-    })
-  );
-  const rows = solvePolySystem(eqs, vars)
+  const rows = (isPolySystem(eqs, vars) ? solvePolySystem : solveMixedSystem)(eqs, vars)
     .sort(cmpRows)
     .filter((r, i, all) => i === 0 || cmpRows(r, all[i - 1]) !== 0);
   if (rows.length === 0) {
@@ -255,6 +253,90 @@ function solvePolySystemMatrix(eqs: U[], vars: U[]): U {
     stop('solve: no solution satisfies the assumptions about ' + vars.join(','));
   }
   return matrix(kept);
+}
+
+function isPolySystem(eqs: U[], vars: U[]): boolean {
+  return eqs.every((e) => vars.every((v) => !Find(e, v) || ispolyexpandedform(e, v)));
+}
+
+// Equations with exp(x), sin(x), ...: one equation is solved for one variable,
+// the result is put into the others, until a polynomial system is left. First
+// equations in a single variable, then those linear in one, then any.
+// shortcut: sin, cos, tan give their principal solutions only, solve with the
+// family integer n here when all solutions of a period are needed.
+function solveMixedSystem(system: U[], vars: U[]): U[][] {
+  const eqs = system.filter((e) => vars.some((v) => Find(e, v)) || !vanishes(e));
+  if (eqs.some((e) => !vars.some((v) => Find(e, v)))) {
+    return [];
+  }
+  if (eqs.length === 0) {
+    if (vars.length > 0) {
+      stop('solve: system has infinitely many solutions');
+    }
+    return [[]];
+  }
+  if (isPolySystem(eqs, vars)) {
+    return solvePolySystem(eqs, vars);
+  }
+
+  // the rows of the system without eq, with value in place of v
+  const replace = (eq: U, v: U, value: U): U[][] => {
+    const others = eqs.filter((e) => e !== eq).map((e) => Eval(subst(e, v, value)));
+    const rest = vars.filter((w) => w !== v);
+    return solveMixedSystem(others, rest).map((row) => {
+      const full = [...row];
+      const own = rest.reduce((acc, w, i) => subst(acc, w, row[i]), value);
+      full.splice(vars.indexOf(v), 0, simplify(Eval(own)));
+      return full;
+    });
+  };
+  const attempts: (() => U[][])[] = [];
+  const solved = (eq: U, v: U) => () =>
+    solveEquation(eq, v).reduce<U[][]>((acc, s) => acc.concat(replace(eq, v, s)), []);
+  const inVars = (p: U) => vars.filter((v) => Find(p, v));
+  eqs.filter((e) => inVars(e).length === 1).forEach((e) => attempts.push(solved(e, inVars(e)[0])));
+  const linear: (() => U[][])[] = [];
+  eqs.forEach((e) =>
+    inVars(e).forEach((v) => {
+      const c = derivative(e, v);
+      if (Find(c, v)) {
+        return;
+      }
+      const rest = Eval(subst(e, v, Constants.zero));
+      const value = () => replace(e, v, negate(divide(rest, c)));
+      if (inVars(c).length === 0) {
+        attempts.push(value);
+      } else {
+        // c*v + rest = 0 also holds for c = rest = 0
+        linear.push(() =>
+          value().concat(solveMixedSystem([c, rest, ...eqs.filter((q) => q !== e)], vars))
+        );
+      }
+    })
+  );
+  attempts.push(...linear);
+  eqs.forEach((e) => inVars(e).forEach((v) => attempts.push(solved(e, v))));
+
+  for (const attempt of attempts) {
+    let rows: U[][];
+    try {
+      rows = attempt();
+    } catch (e) {
+      check_esc_flag(); // the time limit is no reason to try the next one
+      continue;
+    }
+    return rows.filter((row) =>
+      eqs.every((e) => {
+        const at = vars.reduce((acc, w, i) => subst(acc, w, row[i]), e);
+        return holds(at, vars[0], row[0]);
+      })
+    );
+  }
+  return stop(
+    eqs.length < vars.length
+      ? 'solve: system has infinitely many solutions'
+      : 'solve: cannot solve the system'
+  );
 }
 
 function cmpRows(a: U[], b: U[]): number {

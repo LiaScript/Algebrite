@@ -75,7 +75,7 @@ run_test([
 
   // three terms have no closed form
   'solve(2^x+3^x=5,x)',
-  'Stop: solve: cannot solve the equation for x',
+  'Stop: solve: cannot solve the equation for x, try nsolve',
 
   // u = exp(x): u^2-3*u+2 = (u-1)*(u-2)
   'solve(exp(2*x)-3*exp(x)+2,x)',
@@ -94,7 +94,7 @@ run_test([
   'lambertw(1)',
 
   'solve(exp(x)=x,x)',
-  'Stop: solve: cannot solve the equation for x',
+  'Stop: solve: cannot solve the equation for x, try nsolve',
 
   // logarithms
   // exp(1) prints as e
@@ -205,7 +205,7 @@ run_test([
   '[-1/2*pi,0,1/2*pi]',
 
   'solve(sin(x)+x=1,x)',
-  'Stop: solve: cannot solve the equation for x',
+  'Stop: solve: cannot solve the equation for x, try nsolve',
 
   // inverse trig
   'solve(arcsin(x)=pi/6,x)',
@@ -508,5 +508,129 @@ run_test([
 
   // t = tan(x): t^3-t^2-1 = 0 has no nice root
   'solve(sin(x)^3=cos(x),x)',
-  'Stop: solve: cannot solve the equation for x',
+  'Stop: solve: cannot solve the equation for x, try nsolve',
+]);
+
+// hyperbolic functions
+run_test([
+  'solve(sinh(x)=2,x)',
+  'arcsinh(2)',
+
+  'solve(sinh(x)^2=4,x)',
+  '[-arcsinh(2),arcsinh(2)]',
+
+  'solve(cosh(x)=2,x)',
+  '[-arccosh(2),arccosh(2)]',
+
+  'solve(cosh(x)=1,x)',
+  '0',
+
+  // cosh(x) >= 1 and abs(tanh(x)) < 1
+  'solve(cosh(x)=1/2,x)',
+  'Stop: solve: no solution',
+
+  'solve(tanh(x)=2,x)',
+  'Stop: solve: no solution',
+
+  'solve(tanh(x)=a,x)',
+  'arctanh(a)',
+
+  'solve(sinh(2*x+1)=3,x)',
+  '-1/2+1/2*arcsinh(3)',
+
+  'solve(arccosh(x)=2,x)',
+  'cosh(2)',
+
+  // several of them go through exp(x): sinh+cosh = exp
+  'solve(sinh(x)+cosh(x)=3,x)',
+  'log(3)',
+
+  // exp(2*x) = (1+1/3)/(1-1/3) = 2
+  'solve(sinh(x)/cosh(x)=1/3,x)',
+  '1/2*log(2)',
+
+  // exp(-x) = 0
+  'solve(sinh(x)=cosh(x),x)',
+  'Stop: solve: no solution',
+
+  'solve(sinh(2*x)=sinh(x),x)',
+  '0',
+
+  // e/u+u = 4 for u = exp(x)
+  'solve(exp(1-x)+exp(x)=4,x)',
+  '[log(2-1/2*(16-4*e)^(1/2)),log(2+1/2*(16-4*e)^(1/2))]',
+]);
+
+// every factor has its own solutions, x = 1 was lost
+run_test([
+  'solve((x-1)*exp(x)=0,x)',
+  '1',
+
+  'solve(x*exp(x)-exp(x)=0,x)',
+  '1',
+
+  'solve((x-1)*sin(x)=0,x)',
+  '[0,1,pi]',
+
+  'solve(x^3*exp(x)-4*x*exp(x)=0,x)',
+  '[-2,0,2]',
+
+  'solve(exp(x)*sin(x)=sin(x),x)',
+  '[0,pi]',
+
+  // log(x) has no value at 0
+  'solve(x*log(x)=x,x)',
+  'e',
+]);
+
+// a*sin(x)+b*cos(x) = c with parameters
+run_test([
+  // 2^(1/2)*cos(x-pi/4) = c
+  'solve(sin(x)+cos(x)=c,x)',
+  '[1/4*pi+arccos(c/(2^(1/2))),1/4*pi-arccos(c/(2^(1/2)))]',
+
+  // t = tan(x/2): (b+c)*t^2-2*a*t+c-b = 0
+  'solve(a*sin(x)+b*cos(x)=c,x)',
+  '[2*arctan(a/(b+c)+(a^2+b^2-c^2)^(1/2)/(b+c)),2*arctan(a/(b+c)-(a^2+b^2-c^2)^(1/2)/(b+c))]',
+
+  'solve(3*sin(x)+4*cos(x)=c,x,n)',
+  '[arccos(1/5*c)+arctan(3/4)+2*n*pi,-arccos(1/5*c)+arctan(3/4)+2*n*pi]',
+]);
+
+// floor, ceiling, round, sgn: intervals; mod: residues
+run_test([
+  'solve(floor(x)=2,x)',
+  'and(x>=2,x<3)',
+
+  'solve(ceiling(x/2)=-1,x)',
+  'and(x>-4,x<=-2)',
+
+  'solve(round(x)=2,x)',
+  'and(x>=3/2,x<5/2)',
+
+  'solve(floor(x)^2=4,x)',
+  'or(and(x>=-2,x<-1),and(x>=2,x<3))',
+
+  'solve(floor(x)=5/2,x)',
+  'Stop: solve: no solution',
+
+  'solve(sgn(x-1)=-1,x)',
+  'x<1',
+
+  'solve(mod(x,3)=1,x)',
+  '1',
+
+  'solve(mod(x,3)=1,x,n)',
+  '1+3*n',
+
+  // 2*2 = 4 = 1 mod 3
+  'solve(mod(2*x,3)=1,x)',
+  '2',
+
+  // 9 = 16 = 2 mod 7
+  'solve(mod(x^2,7)=2,x,n)',
+  '[3+7*n,4+7*n]',
+
+  'solve(mod(x,3)=5,x)',
+  'Stop: solve: no solution',
 ]);
