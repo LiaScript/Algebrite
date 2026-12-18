@@ -48,6 +48,35 @@ run_test([
   'solve(3^(x+1)=9,x)',
   '1',
 
+  // bases that are no powers of one another: logarithms of both sides.
+  // x*log(2) = log(5) + x*log(3)
+  'solve(2^x=3^x*5,x)',
+  'log(5)/(log(2)-log(3))',
+
+  // x*log(2) = (x-1)*log(3), x = log(3)/(log(3)-log(2)) = 2.7095...
+  'solve(2^x=3^(x-1),x)',
+  '-log(3)/(log(2)-log(3))',
+
+  // x = log(3) + x*log(2)
+  'solve(exp(x)=3*2^x,x)',
+  '-log(3)/(-1+log(2))',
+
+  // x^2*log(2) = x*log(3)
+  'solve(2^(x^2)=3^x,x)',
+  '[0,log(3)/log(2)]',
+
+  // x*log(a) = (x+1)*log(b)
+  'solve(a^x=b^(x+1),x)',
+  'log(b)/(log(a)-log(b))',
+
+  // principal solution, as for 2^x = -3: x*(log(2)-log(3)) = i*pi
+  'solve(2^x=-3^x,x)',
+  'i*pi/(log(2)-log(3))',
+
+  // three terms have no closed form
+  'solve(2^x+3^x=5,x)',
+  'Stop: solve: cannot solve the equation for x',
+
   // u = exp(x): u^2-3*u+2 = (u-1)*(u-2)
   'solve(exp(2*x)-3*exp(x)+2,x)',
   '[0,log(2)]',

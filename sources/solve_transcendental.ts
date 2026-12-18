@@ -29,7 +29,7 @@ import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { absval } from './abs';
 import { withSign } from './assume';
-import { add, subtract } from './add';
+import { add, add_all, subtract } from './add';
 import { integer, rational } from './bignum';
 import { denominator } from './denominator';
 import { imag } from './imag';
@@ -46,7 +46,7 @@ import {
 } from './is';
 import { makeList } from './list';
 import { equal, exponential, yyexpand } from './misc';
-import { divide, multiply, negate } from './multiply';
+import { divide, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
 import { power } from './power';
 import { divpoly } from './quotient';
@@ -181,8 +181,18 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
   const u = usr_symbol('solve_u');
 
   if (kinds.every((k) => k === 'exp')) {
-    const [kernel, Eu] = commonExponential(E, ks, x, u);
-    return viaKernel(Eu, u, kernel, x, depth);
+    let common: [U, U];
+    try {
+      common = commonExponential(E, ks, x, u);
+    } catch (e) {
+      // bases that are no powers of one another: 2^x = 5*3^x
+      const L = logsOfBothSides(E, x);
+      if (L === undefined) {
+        throw e;
+      }
+      return solveEquation(L, x, depth + 1);
+    }
+    return viaKernel(common[1], u, common[0], x, depth);
   }
   if (ks.length === 1) {
     return viaKernel(subst(E, ks[0], u), u, ks[0], x, depth);
@@ -528,6 +538,31 @@ function commonExponential(E: U, ks: U[], x: U, u: U): [U, U] {
     Eu = subst(Eu, k, power(u, integer(ki)));
   });
   return [power(base, h), Eu];
+}
+
+// c1*P1 + c2*P2 with P1, P2 products of powers b^g(x): P1/P2 = -c2/c1, and
+// as b^g = exp(g*log(b)) the logarithm of it, sum g*log(b) - log(-c2/c1),
+// which has the principal solution as 2^x = -3 has. undefined for any
+// other shape.
+function logsOfBothSides(E: U, x: U): U | undefined {
+  if (!isadd(E) || E.tail().length !== 2) {
+    return undefined;
+  }
+  const parts = E.tail().map((t) => {
+    const fs = ismultiply(t) ? t.tail() : [t];
+    const powers = fs.filter((f) => Find(f, x));
+    if (!powers.every((f) => ispower(f) && !Find(cadr(f), x))) {
+      return undefined;
+    }
+    const constant = multiply_all(fs.filter((f) => !Find(f, x)));
+    const log = add_all(powers.map((f) => multiply(caddr(f), call(LOG, cadr(f)))));
+    return [constant, log];
+  });
+  if (parts.some((p) => p === undefined)) {
+    return undefined;
+  }
+  const [[c1, log1], [c2, log2]] = parts as U[][];
+  return subtract(subtract(log1, log2), call(LOG, divide(negate(c2), c1)));
 }
 
 function lcm(a: number, b: number): number {

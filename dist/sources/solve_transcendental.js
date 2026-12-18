@@ -123,8 +123,19 @@ function solveInKernel(E, x, depth) {
     }
     const u = symbol_1.usr_symbol('solve_u');
     if (kinds.every((k) => k === 'exp')) {
-        const [kernel, Eu] = commonExponential(E, ks, x, u);
-        return viaKernel(Eu, u, kernel, x, depth);
+        let common;
+        try {
+            common = commonExponential(E, ks, x, u);
+        }
+        catch (e) {
+            // bases that are no powers of one another: 2^x = 5*3^x
+            const L = logsOfBothSides(E, x);
+            if (L === undefined) {
+                throw e;
+            }
+            return solveEquation(L, x, depth + 1);
+        }
+        return viaKernel(common[1], u, common[0], x, depth);
     }
     if (ks.length === 1) {
         return viaKernel(subst_1.subst(E, ks[0], u), u, ks[0], x, depth);
@@ -444,6 +455,30 @@ function commonExponential(E, ks, x, u) {
         Eu = subst_1.subst(Eu, k, power_1.power(u, bignum_1.integer(ki)));
     });
     return [power_1.power(base, h), Eu];
+}
+// c1*P1 + c2*P2 with P1, P2 products of powers b^g(x): P1/P2 = -c2/c1, and
+// as b^g = exp(g*log(b)) the logarithm of it, sum g*log(b) - log(-c2/c1),
+// which has the principal solution as 2^x = -3 has. undefined for any
+// other shape.
+function logsOfBothSides(E, x) {
+    if (!defs_1.isadd(E) || E.tail().length !== 2) {
+        return undefined;
+    }
+    const parts = E.tail().map((t) => {
+        const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+        const powers = fs.filter((f) => find_1.Find(f, x));
+        if (!powers.every((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), x))) {
+            return undefined;
+        }
+        const constant = multiply_1.multiply_all(fs.filter((f) => !find_1.Find(f, x)));
+        const log = add_1.add_all(powers.map((f) => multiply_1.multiply(defs_1.caddr(f), call(defs_1.LOG, defs_1.cadr(f)))));
+        return [constant, log];
+    });
+    if (parts.some((p) => p === undefined)) {
+        return undefined;
+    }
+    const [[c1, log1], [c2, log2]] = parts;
+    return add_1.subtract(add_1.subtract(log1, log2), call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c2), c1)));
 }
 function lcm(a, b) {
     const gcd = (p, q) => (q === 0 ? p : gcd(q, p % q));

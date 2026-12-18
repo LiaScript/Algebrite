@@ -14777,8 +14777,17 @@ FACTOR=${p8}`);
         }
         const u = symbol_1.usr_symbol("solve_u");
         if (kinds.every((k) => k === "exp")) {
-          const [kernel, Eu] = commonExponential(E, ks, x, u);
-          return viaKernel(Eu, u, kernel, x, depth);
+          let common;
+          try {
+            common = commonExponential(E, ks, x, u);
+          } catch (e) {
+            const L = logsOfBothSides(E, x);
+            if (L === void 0) {
+              throw e;
+            }
+            return solveEquation(L, x, depth + 1);
+          }
+          return viaKernel(common[1], u, common[0], x, depth);
         }
         if (ks.length === 1) {
           return viaKernel(subst_1.subst(E, ks[0], u), u, ks[0], x, depth);
@@ -15049,6 +15058,26 @@ FACTOR=${p8}`);
           Eu = subst_1.subst(Eu, k, power_1.power(u, bignum_1.integer(ki)));
         });
         return [power_1.power(base, h), Eu];
+      }
+      function logsOfBothSides(E, x) {
+        if (!defs_1.isadd(E) || E.tail().length !== 2) {
+          return void 0;
+        }
+        const parts = E.tail().map((t) => {
+          const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+          const powers = fs.filter((f) => find_1.Find(f, x));
+          if (!powers.every((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), x))) {
+            return void 0;
+          }
+          const constant = multiply_1.multiply_all(fs.filter((f) => !find_1.Find(f, x)));
+          const log = add_1.add_all(powers.map((f) => multiply_1.multiply(defs_1.caddr(f), call(defs_1.LOG, defs_1.cadr(f)))));
+          return [constant, log];
+        });
+        if (parts.some((p) => p === void 0)) {
+          return void 0;
+        }
+        const [[c1, log1], [c2, log2]] = parts;
+        return add_1.subtract(add_1.subtract(log1, log2), call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c2), c1)));
       }
       function lcm(a, b) {
         const gcd = (p, q) => q === 0 ? p : gcd(q, p % q);
