@@ -322,18 +322,22 @@ function powerFacts(base, exponent) {
     return (_b = close(f)) !== null && _b !== void 0 ? _b : {};
 }
 function functionFacts(p) {
-    var _a, _b;
+    var _a, _b, _c;
     const f = defs_1.car(p);
     const arg = facts(defs_1.cadr(p));
     if (f === symbol_1.symbol(defs_1.ABS)) {
         return (_a = close({ real: true, negative: false, zero: arg.zero })) !== null && _a !== void 0 ? _a : {};
+    }
+    if (f === symbol_1.symbol(defs_1.SGN) && arg.real) {
+        const { positive, negative, zero } = arg;
+        return (_b = close({ real: true, integer: true, positive, negative, zero })) !== null && _b !== void 0 ? _b : {};
     }
     if (isRoundingFunction(f) && arg.real) {
         return { real: true, integer: true };
     }
     if (arg.real) {
         if (f === symbol_1.symbol(defs_1.COSH))
-            return (_b = close({ positive: true })) !== null && _b !== void 0 ? _b : {};
+            return (_c = close({ positive: true })) !== null && _c !== void 0 ? _c : {};
         // tan: real wherever it is defined, like 1/x
         if ([defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.SINH, defs_1.TANH, defs_1.ARCTAN, defs_1.ARCSINH].some((n) => f === symbol_1.symbol(n))) {
             return { real: true };

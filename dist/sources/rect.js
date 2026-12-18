@@ -68,13 +68,21 @@ function rect(p1) {
     if (defs_1.ismultiply(p1) &&
         is_1.isimaginaryunit(defs_1.cadr(p1)) &&
         assume_1.allSymbolsReal(p1)) {
-        return p1; // sum
+        return multiply_1.multiply(defs_1.cadr(p1), rect(multiply_1.multiply_all(p1.tail().slice(1)))); // i*exp(i*b)
     }
     if (defs_1.isadd(p1)) {
         if (DEBUG_RECT) {
             console.log(` rect - ${input} is a sum `);
         }
         return p1.tail().reduce((a, b) => add_1.add(a, rect(b)), defs_1.Constants.zero);
+    }
+    if (defs_1.ismultiply(p1)) {
+        // sgn(a)*exp(i*b): the argument of sgn(a) would stay in the result
+        const factors = p1.tail();
+        const [reals, rest] = [true, false].map((r) => factors.filter((q) => (assume_1.isReal(q) === true) === r));
+        if (reals.length && rest.length) {
+            return multiply_1.multiply(multiply_1.multiply_all(reals), rect(multiply_1.multiply_all(rest)));
+        }
     }
     // try to get to the rectangular form by doing
     // abs(p1) * (cos (theta) + i * sin(theta))

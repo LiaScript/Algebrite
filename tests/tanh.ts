@@ -28,4 +28,7 @@ run_test([
 
   'd(tanh(x),x)',
   '1/(cosh(x)^2)',
+
+  'tanh(-x)',
+  '-tanh(x)',
 ]);

@@ -30,4 +30,7 @@ run_test([
 
   'circexp(sinh(x))',
   '1/2*exp(x)-1/2*exp(-x)',
+
+  'sinh(-x)',
+  '-sinh(x)',
 ]);

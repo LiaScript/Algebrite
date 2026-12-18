@@ -43,6 +43,12 @@ run_test([
   'real((1+i)^2)',
   '0',
 
+  'real(i*exp(i*b))',
+  '-sin(b)',
+
+  'real(sgn(a)*exp(i*b))',
+  'cos(b)*sgn(a)',
+
   'real(sqrt(-4))',
   '0',
 

@@ -14,11 +14,13 @@ const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const fourier_1 = require("./fourier");
 const is_1 = require("./is");
+const limit_1 = require("./limit");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const power_1 = require("./power");
+const real_1 = require("./real");
 const simplify_1 = require("./simplify");
 const sin_1 = require("./sin");
 const subst_1 = require("./subst");
@@ -111,41 +113,100 @@ function powerOverBinomial(F, X, A, B) {
     return simplify_1.simplify(multiply_1.multiply(bignum_1.integer(range), sum));
 }
 exports.powerOverBinomial = powerOverBinomial;
-// integral_{-inf}^{inf} R(X)*cos(g) dX or with sin(g), g = k*X+c, R rational
-// with a denominator of higher degree, through the transform
-// F(w) = integral R(X)*exp(-i*w*X) dX; from 0 half of it when the integrand
-// is even
+// integral_{-inf}^{inf} F dX for an F with sin or cos: the value at w = 0 of
+// its transform, where that is continuous and every term of F is O(1/X).
+// From 0 half of it when F is even.
 function defintAtInfinity(F, X, A, B) {
     const range = rangeOf(A, B);
-    const trig = factorsOf(F).filter((f) => isFn(f, defs_1.SIN) || isFn(f, defs_1.COS));
-    if (!range || trig.length !== 1 || (range === 1 && !isEven(F, X))) {
+    if (!range ||
+        !termsOf(F).some((t) => factorsOf(t).some((f) => isOscillating(f, X))) ||
+        !termsOf(F).every((t) => isSmallAtInfinity(t, X)) ||
+        (range === 1 && !isEven(F, X))) {
         return undefined;
     }
-    const g = defs_1.cadr(trig[0]);
-    const k = derivative_1.derivative(g, X);
-    const c = eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero));
-    const R = multiply_1.multiply_all(factorsOf(F).filter((f) => f !== trig[0]));
-    const [N, D] = [numerator_1.numerator(R), denominator_1.denominator(R)];
-    const degree = (p) => !find_1.Find(p, X) ? 0 : is_1.ispolyexpandedform(p, X) ? coeff_1.coeff(p, X).length - 1 : NaN;
-    if (find_1.Find(k, X) ||
-        (assume_1.isPositive(k) !== true && assume_1.isNegative(k) !== true) ||
-        !(degree(N) < degree(D)) ||
-        assume_1.isReal(R) === false ||
-        // sin(x)/x at 0, where the search for poles inside does not look
-        (is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(D, X, defs_1.Constants.zero))) && defint_1.isRemovable(F, X, 0) !== true)) {
+    // sin(x)/x at 0, where the search for poles inside does not look
+    const hasZero = (D) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(D, X, defs_1.Constants.zero)));
+    if (termsOf(F).some((t) => hasZero(denominator_1.denominator(t))) && !isFiniteAt0(F, X)) {
+        return undefined;
+    }
+    // the rules of fourier differentiate with respect to w
+    const w = symbol_1.usr_symbol('integral_w');
+    const T = fourier_1.fourier(F, X, w);
+    if (['fourier', 'dirac'].some((name) => find_1.Find(T, symbol_1.usr_symbol(name)))) {
+        return undefined;
+    }
+    const [left, right] = [-1, 1].map((side) => besideZero(T, w, side));
+    if (!left || !right || !is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(left, right)))) {
         return undefined;
     }
     const i = defs_1.Constants.imaginaryunit;
-    const e = (p) => power_1.power(symbol_1.symbol(defs_1.E), multiply_1.multiply(i, p));
-    // the rules of fourier differentiate with respect to w
-    const w = symbol_1.usr_symbol('integral_w');
-    const transform = fourier_1.fourier(R, X, w);
-    const [minus, plus] = [multiply_1.negate(k), k].map((q) => eval_1.Eval(subst_1.subst(transform, w, q)));
-    const [u, v] = [multiply_1.multiply(e(c), minus), multiply_1.multiply(e(multiply_1.negate(c)), plus)];
-    const value = simplify_1.simplify(isFn(trig[0], defs_1.COS)
-        ? multiply_1.divide(add_1.add(u, v), bignum_1.integer(2))
-        : multiply_1.divide(add_1.subtract(u, v), multiply_1.multiply(bignum_1.integer(2), i)));
-    const open = ['fourier', 'dirac'].some((name) => find_1.Find(value, symbol_1.usr_symbol(name)));
-    return open || find_1.Find(value, i) ? undefined : multiply_1.divide(value, bignum_1.integer(3 - range));
+    let value = simplify_1.simplify(right);
+    if (find_1.Find(value, i)) {
+        value = simplify_1.simplify(real_1.real(right));
+    }
+    return find_1.Find(value, i) ? undefined : multiply_1.divide(value, bignum_1.integer(3 - range));
 }
 exports.defintAtInfinity = defintAtInfinity;
+function isFiniteAt0(F, X) {
+    const removable = defint_1.isRemovable(F, X, 0);
+    // sin(a*x)/x has no number beside 0
+    return removable === undefined ? limitAt0(F, X) !== undefined : removable;
+}
+function limitAt0(p, X) {
+    try {
+        const value = limit_1.limit(p, X, defs_1.Constants.zero);
+        return [defs_1.INF, defs_1.LIMIT].some((name) => find_1.Find(value, symbol_1.symbol(name))) ? undefined : value;
+    }
+    catch (error) {
+        return undefined;
+    }
+}
+// sin(g)^n or cos(g)^n with a linear g
+function isOscillating(f, X) {
+    const g = defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f)) ? defs_1.cadr(f) : f;
+    return ((isFn(g, defs_1.SIN) || isFn(g, defs_1.COS)) && find_1.Find(g, X) && !find_1.Find(derivative_1.derivative(defs_1.cadr(g), X), X));
+}
+// bounded factors times a rational function of negative degree, or times a
+// rational function and 1/cosh, 1/sinh or exp(-a*X^2)
+function isSmallAtInfinity(t, X) {
+    const others = factorsOf(t).filter((f) => !isOscillating(f, X));
+    const decays = (f) => {
+        if (!defs_1.ispower(f)) {
+            return false;
+        }
+        if (defs_1.cadr(f) === symbol_1.symbol(defs_1.E)) {
+            const c = is_1.ispolyexpandedform(defs_1.caddr(f), X) ? coeff_1.coeff(defs_1.caddr(f), X) : [];
+            return c.length === 3 && assume_1.isNegative(c[2]) === true;
+        }
+        const g = defs_1.cadr(f);
+        return ((isFn(g, defs_1.COSH) || isFn(g, defs_1.SINH)) &&
+            is_1.isposint(multiply_1.negate(defs_1.caddr(f))) &&
+            find_1.Find(g, X) &&
+            !find_1.Find(derivative_1.derivative(defs_1.cadr(g), X), X));
+    };
+    const R = multiply_1.multiply_all(others.filter((f) => !decays(f)));
+    const degree = (p) => !find_1.Find(p, X) ? 0 : is_1.ispolyexpandedform(p, X) ? coeff_1.coeff(p, X).length - 1 : NaN;
+    const d = degree(numerator_1.numerator(R)) - degree(denominator_1.denominator(R));
+    return others.some(decays) ? !isNaN(d) : d < 0;
+}
+// the limit of T for w -> 0 from one side, when only sgn(u) jumps there
+function besideZero(T, w, side) {
+    const at0 = (p) => eval_1.Eval(subst_1.subst(p, w, defs_1.Constants.zero));
+    let p = T;
+    for (const u of fourier_1.kinks(T, w)) {
+        if (is_1.isZeroAtomOrTensor(at0(u))) {
+            const slope = at0(derivative_1.derivative(u, w));
+            const s = assume_1.isPositive(slope) ? side : assume_1.isNegative(slope) ? -side : 0;
+            if (!s) {
+                return undefined;
+            }
+            p = subst_1.subst(p, list_1.makeList(symbol_1.symbol(defs_1.SGN), u), bignum_1.integer(s));
+        }
+    }
+    try {
+        return at0(p);
+    }
+    catch (error) {
+        return limitAt0(p, w); // w/sinh(w), or a pole
+    }
+}

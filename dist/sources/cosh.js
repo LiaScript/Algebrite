@@ -57,6 +57,6 @@ function ycosh(p1) {
     if (is_1.isZeroAtomOrTensor(p1)) {
         return defs_1.Constants.one;
     }
-    return list_1.makeList(symbol_1.symbol(defs_1.COSH), p1);
+    return list_1.makeList(symbol_1.symbol(defs_1.COSH), is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1)) ? multiply_1.negate(p1) : p1);
 }
 exports.ycosh = ycosh;

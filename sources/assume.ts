@@ -25,6 +25,7 @@ import {
   Num,
   PI,
   ROUND,
+  SGN,
   SIN,
   SINH,
   Str,
@@ -383,6 +384,10 @@ function functionFacts(p: U): Facts {
   const arg = facts(cadr(p));
   if (f === symbol(ABS)) {
     return close({ real: true, negative: false, zero: arg.zero }) ?? {};
+  }
+  if (f === symbol(SGN) && arg.real) {
+    const { positive, negative, zero } = arg;
+    return close({ real: true, integer: true, positive, negative, zero }) ?? {};
   }
   if (isRoundingFunction(f) && arg.real) {
     return { real: true, integer: true };

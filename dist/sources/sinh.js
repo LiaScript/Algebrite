@@ -35,6 +35,9 @@ function ysinh(p1) {
     if (is_1.isZeroAtomOrTensor(p1)) {
         return defs_1.Constants.zero;
     }
+    if (is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1))) {
+        return multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.SINH), multiply_1.negate(p1)));
+    }
     return list_1.makeList(symbol_1.symbol(defs_1.SINH), p1);
 }
 exports.ysinh = ysinh;

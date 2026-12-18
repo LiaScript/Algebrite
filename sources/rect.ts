@@ -25,7 +25,7 @@ import { cosine } from './cos';
 import { Eval } from './eval';
 import { isimaginaryunit, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
-import { multiply } from './multiply';
+import { multiply, multiply_all } from './multiply';
 import { sine } from './sin';
 
 /*
@@ -96,7 +96,7 @@ export function rect(p1: U): U {
     isimaginaryunit(cadr(p1)) &&
     allSymbolsReal(p1)
   ) {
-    return p1; // sum
+    return multiply(cadr(p1), rect(multiply_all(p1.tail().slice(1)))); // i*exp(i*b)
   }
 
   if (isadd(p1)) {
@@ -104,6 +104,15 @@ export function rect(p1: U): U {
       console.log(` rect - ${input} is a sum `);
     }
     return p1.tail().reduce((a: U, b: U) => add(a, rect(b)), Constants.zero);
+  }
+
+  if (ismultiply(p1)) {
+    // sgn(a)*exp(i*b): the argument of sgn(a) would stay in the result
+    const factors = p1.tail();
+    const [reals, rest] = [true, false].map((r) => factors.filter((q) => (isReal(q) === true) === r));
+    if (reals.length && rest.length) {
+      return multiply(multiply_all(reals), rect(multiply_all(rest)));
+    }
   }
 
   // try to get to the rectangular form by doing

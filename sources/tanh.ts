@@ -13,9 +13,9 @@ import { symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
 import { double, integer, rational } from './bignum';
 import { Eval } from './eval';
-import { isZeroAtomOrTensor } from './is';
+import { isnegative, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
-import { divide } from './multiply';
+import { divide, negate } from './multiply';
 import { power } from './power';
 import { requireDimensionless } from './quantity';
 
@@ -41,6 +41,9 @@ function tanh(p1: U): U {
   }
   if (isZeroAtomOrTensor(p1)) {
     return Constants.zero;
+  }
+  if (isnegative(p1) && !isnegative(negate(p1))) {
+    return negate(makeList(symbol(TANH), negate(p1)));
   }
   return makeList(symbol(TANH), p1);
 }

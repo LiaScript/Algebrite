@@ -28,4 +28,7 @@ run_test([
 
   'integral(cosh(x),x)',
   'sinh(x)',
+
+  'cosh(-x)',
+  'cosh(x)',
 ]);

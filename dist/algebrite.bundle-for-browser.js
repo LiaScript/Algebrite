@@ -5073,13 +5073,20 @@
           return p1;
         }
         if (defs_1.ismultiply(p1) && is_1.isimaginaryunit(defs_1.cadr(p1)) && assume_1.allSymbolsReal(p1)) {
-          return p1;
+          return multiply_1.multiply(defs_1.cadr(p1), rect(multiply_1.multiply_all(p1.tail().slice(1))));
         }
         if (defs_1.isadd(p1)) {
           if (DEBUG_RECT) {
             console.log(` rect - ${input} is a sum `);
           }
           return p1.tail().reduce((a, b) => add_1.add(a, rect(b)), defs_1.Constants.zero);
+        }
+        if (defs_1.ismultiply(p1)) {
+          const factors = p1.tail();
+          const [reals, rest] = [true, false].map((r) => factors.filter((q) => assume_1.isReal(q) === true === r));
+          if (reals.length && rest.length) {
+            return multiply_1.multiply(multiply_1.multiply_all(reals), rect(multiply_1.multiply_all(rest)));
+          }
         }
         const result = multiply_1.multiply(abs_1.abs(p1), add_1.add(cos_1.cosine(arg_1.arg(p1, true)), multiply_1.multiply(defs_1.Constants.imaginaryunit, sin_1.sine(arg_1.arg(p1, true)))));
         if (DEBUG_RECT) {
@@ -8733,7 +8740,7 @@
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.one;
         }
-        return list_1.makeList(symbol_1.symbol(defs_1.COSH), p1);
+        return list_1.makeList(symbol_1.symbol(defs_1.COSH), is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1)) ? multiply_1.negate(p1) : p1);
       }
       exports.ycosh = ycosh;
     }
@@ -17876,6 +17883,9 @@
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.zero;
         }
+        if (is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1))) {
+          return multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.SINH), multiply_1.negate(p1)));
+        }
         return list_1.makeList(symbol_1.symbol(defs_1.SINH), p1);
       }
       exports.ysinh = ysinh;
@@ -21826,18 +21836,22 @@ FACTOR=${p8}`);
         return (_b = close(f)) !== null && _b !== void 0 ? _b : {};
       }
       function functionFacts(p) {
-        var _a, _b;
+        var _a, _b, _c;
         const f = defs_1.car(p);
         const arg = facts(defs_1.cadr(p));
         if (f === symbol_1.symbol(defs_1.ABS)) {
           return (_a = close({ real: true, negative: false, zero: arg.zero })) !== null && _a !== void 0 ? _a : {};
+        }
+        if (f === symbol_1.symbol(defs_1.SGN) && arg.real) {
+          const { positive, negative, zero } = arg;
+          return (_b = close({ real: true, integer: true, positive, negative, zero })) !== null && _b !== void 0 ? _b : {};
         }
         if (isRoundingFunction(f) && arg.real) {
           return { real: true, integer: true };
         }
         if (arg.real) {
           if (f === symbol_1.symbol(defs_1.COSH))
-            return (_b = close({ positive: true })) !== null && _b !== void 0 ? _b : {};
+            return (_c = close({ positive: true })) !== null && _c !== void 0 ? _c : {};
           if ([defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.SINH, defs_1.TANH, defs_1.ARCTAN, defs_1.ARCSINH].some((n) => f === symbol_1.symbol(n))) {
             return { real: true };
           }
@@ -24764,11 +24778,13 @@ FACTOR=${p8}`);
       var eval_1 = require_eval();
       var fourier_1 = require_fourier();
       var is_1 = require_is();
+      var limit_1 = require_limit();
       var list_1 = require_list();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var power_1 = require_power();
+      var real_1 = require_real();
       var simplify_1 = require_simplify();
       var sin_1 = require_sin();
       var subst_1 = require_subst();
@@ -24843,30 +24859,83 @@ FACTOR=${p8}`);
       exports.powerOverBinomial = powerOverBinomial;
       function defintAtInfinity(F, X, A, B) {
         const range = rangeOf(A, B);
-        const trig = factorsOf(F).filter((f) => isFn(f, defs_1.SIN) || isFn(f, defs_1.COS));
-        if (!range || trig.length !== 1 || range === 1 && !isEven(F, X)) {
+        if (!range || !termsOf(F).some((t) => factorsOf(t).some((f) => isOscillating(f, X))) || !termsOf(F).every((t) => isSmallAtInfinity(t, X)) || range === 1 && !isEven(F, X)) {
           return void 0;
         }
-        const g = defs_1.cadr(trig[0]);
-        const k = derivative_1.derivative(g, X);
-        const c = eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero));
-        const R = multiply_1.multiply_all(factorsOf(F).filter((f) => f !== trig[0]));
-        const [N, D] = [numerator_1.numerator(R), denominator_1.denominator(R)];
-        const degree = (p) => !find_1.Find(p, X) ? 0 : is_1.ispolyexpandedform(p, X) ? coeff_1.coeff(p, X).length - 1 : NaN;
-        if (find_1.Find(k, X) || assume_1.isPositive(k) !== true && assume_1.isNegative(k) !== true || !(degree(N) < degree(D)) || assume_1.isReal(R) === false || is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(D, X, defs_1.Constants.zero))) && defint_1.isRemovable(F, X, 0) !== true) {
+        const hasZero = (D) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(D, X, defs_1.Constants.zero)));
+        if (termsOf(F).some((t) => hasZero(denominator_1.denominator(t))) && !isFiniteAt0(F, X)) {
+          return void 0;
+        }
+        const w = symbol_1.usr_symbol("integral_w");
+        const T = fourier_1.fourier(F, X, w);
+        if (["fourier", "dirac"].some((name) => find_1.Find(T, symbol_1.usr_symbol(name)))) {
+          return void 0;
+        }
+        const [left, right] = [-1, 1].map((side) => besideZero(T, w, side));
+        if (!left || !right || !is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(left, right)))) {
           return void 0;
         }
         const i = defs_1.Constants.imaginaryunit;
-        const e = (p) => power_1.power(symbol_1.symbol(defs_1.E), multiply_1.multiply(i, p));
-        const w = symbol_1.usr_symbol("integral_w");
-        const transform = fourier_1.fourier(R, X, w);
-        const [minus, plus] = [multiply_1.negate(k), k].map((q) => eval_1.Eval(subst_1.subst(transform, w, q)));
-        const [u, v] = [multiply_1.multiply(e(c), minus), multiply_1.multiply(e(multiply_1.negate(c)), plus)];
-        const value = simplify_1.simplify(isFn(trig[0], defs_1.COS) ? multiply_1.divide(add_1.add(u, v), bignum_1.integer(2)) : multiply_1.divide(add_1.subtract(u, v), multiply_1.multiply(bignum_1.integer(2), i)));
-        const open = ["fourier", "dirac"].some((name) => find_1.Find(value, symbol_1.usr_symbol(name)));
-        return open || find_1.Find(value, i) ? void 0 : multiply_1.divide(value, bignum_1.integer(3 - range));
+        let value = simplify_1.simplify(right);
+        if (find_1.Find(value, i)) {
+          value = simplify_1.simplify(real_1.real(right));
+        }
+        return find_1.Find(value, i) ? void 0 : multiply_1.divide(value, bignum_1.integer(3 - range));
       }
       exports.defintAtInfinity = defintAtInfinity;
+      function isFiniteAt0(F, X) {
+        const removable = defint_1.isRemovable(F, X, 0);
+        return removable === void 0 ? limitAt0(F, X) !== void 0 : removable;
+      }
+      function limitAt0(p, X) {
+        try {
+          const value = limit_1.limit(p, X, defs_1.Constants.zero);
+          return [defs_1.INF, defs_1.LIMIT].some((name) => find_1.Find(value, symbol_1.symbol(name))) ? void 0 : value;
+        } catch (error) {
+          return void 0;
+        }
+      }
+      function isOscillating(f, X) {
+        const g = defs_1.ispower(f) && is_1.isposint(defs_1.caddr(f)) ? defs_1.cadr(f) : f;
+        return (isFn(g, defs_1.SIN) || isFn(g, defs_1.COS)) && find_1.Find(g, X) && !find_1.Find(derivative_1.derivative(defs_1.cadr(g), X), X);
+      }
+      function isSmallAtInfinity(t, X) {
+        const others = factorsOf(t).filter((f) => !isOscillating(f, X));
+        const decays = (f) => {
+          if (!defs_1.ispower(f)) {
+            return false;
+          }
+          if (defs_1.cadr(f) === symbol_1.symbol(defs_1.E)) {
+            const c = is_1.ispolyexpandedform(defs_1.caddr(f), X) ? coeff_1.coeff(defs_1.caddr(f), X) : [];
+            return c.length === 3 && assume_1.isNegative(c[2]) === true;
+          }
+          const g = defs_1.cadr(f);
+          return (isFn(g, defs_1.COSH) || isFn(g, defs_1.SINH)) && is_1.isposint(multiply_1.negate(defs_1.caddr(f))) && find_1.Find(g, X) && !find_1.Find(derivative_1.derivative(defs_1.cadr(g), X), X);
+        };
+        const R = multiply_1.multiply_all(others.filter((f) => !decays(f)));
+        const degree = (p) => !find_1.Find(p, X) ? 0 : is_1.ispolyexpandedform(p, X) ? coeff_1.coeff(p, X).length - 1 : NaN;
+        const d = degree(numerator_1.numerator(R)) - degree(denominator_1.denominator(R));
+        return others.some(decays) ? !isNaN(d) : d < 0;
+      }
+      function besideZero(T, w, side) {
+        const at0 = (p2) => eval_1.Eval(subst_1.subst(p2, w, defs_1.Constants.zero));
+        let p = T;
+        for (const u of fourier_1.kinks(T, w)) {
+          if (is_1.isZeroAtomOrTensor(at0(u))) {
+            const slope = at0(derivative_1.derivative(u, w));
+            const s = assume_1.isPositive(slope) ? side : assume_1.isNegative(slope) ? -side : 0;
+            if (!s) {
+              return void 0;
+            }
+            p = subst_1.subst(p, list_1.makeList(symbol_1.symbol(defs_1.SGN), u), bignum_1.integer(s));
+          }
+        }
+        try {
+          return at0(p);
+        } catch (error) {
+          return limitAt0(p, w);
+        }
+      }
     }
   });
 
@@ -30316,6 +30385,9 @@ FACTOR=${p8}`);
         }
         if (is_1.isZeroAtomOrTensor(p1)) {
           return defs_1.Constants.zero;
+        }
+        if (is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1))) {
+          return multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.TANH), multiply_1.negate(p1)));
         }
         return list_1.makeList(symbol_1.symbol(defs_1.TANH), p1);
       }
