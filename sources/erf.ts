@@ -1,11 +1,12 @@
-import { cadr, Constants, ERF, isdouble, U } from '../runtime/defs';
+import { cadr, Constants, defs, ERF, isdouble, U } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { double } from './bignum';
 import { erfc } from './erfc';
 import { Eval } from './eval';
-import { isnegativeterm, isZeroAtomOrTensor } from './is';
+import { zzfloat } from './float';
+import { isfloating, isnegativeterm, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
-import { negate } from './multiply';
+import { divide, multiply, negate } from './multiply';
 import { checkArgCount } from './misc';
 
 /* erf =====================================================================
@@ -46,5 +47,24 @@ function yerf(p1: U): U {
     return negate(makeList(symbol(ERF), negate(p1)));
   }
 
+  // erf(i*y) = i*erfi(y)
+  if (defs.evaluatingAsFloats || isfloating(p1)) {
+    const y = zzfloat(divide(p1, Constants.imaginaryunit));
+    if (isdouble(y)) {
+      return multiply(double(erfi(y.d)), Constants.imaginaryunit);
+    }
+  }
+
   return makeList(symbol(ERF), p1);
+}
+
+// 2/sqrt(pi) * sum y^(2k+1)/(k!*(2k+1)), all terms of one sign
+function erfi(y: number): number {
+  let term = y;
+  let sum = y;
+  for (let k = 1; isFinite(sum) && Math.abs(term) > 1e-17 * Math.abs(sum); k++) {
+    term *= (y * y) / k;
+    sum += term / (2 * k + 1);
+  }
+  return (2 / Math.sqrt(Math.PI)) * sum;
 }

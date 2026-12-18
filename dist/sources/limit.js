@@ -6,7 +6,9 @@ const find_1 = require("../runtime/find");
 const assume_1 = require("./assume");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
+const abs_1 = require("./abs");
 const bignum_1 = require("./bignum");
+const coeff_1 = require("./coeff");
 const condense_1 = require("./condense");
 const cos_1 = require("./cos");
 const sin_1 = require("./sin");
@@ -207,7 +209,8 @@ function limitGuarded(F, X, A, sides) {
     catch (e) {
         // the evaluator expands (x-1)*sin(1/(x-1)); the factors are needed
         const C = defs_1.isadd(F) ? condense_1.Condense(F) : F;
-        const r = squeeze(F, X, A, sides) ||
+        const r = polynomialLogs(F, X, A, sides) ||
+            squeeze(F, X, A, sides) ||
             (defs_1.ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
             termwise(F, X, A, sides) ||
             combineLogs(F, X, A, sides) ||
@@ -412,6 +415,36 @@ function combineLogs(F, X, A, sides) {
     catch (e) {
         return undefined;
     }
+}
+// Logs of polynomials at +-inf: log(abs(l*X^n+...)) is log(abs(l))+n*log(abs(X))
+// there. When the logs of X cancel, also with coefficients such as cos(pi/5),
+// the constants and the limit of the other terms are left.
+function polynomialLogs(F, X, A, sides) {
+    if (!defs_1.isadd(F) || !isInfinite(A)) {
+        return undefined;
+    }
+    let degrees = defs_1.Constants.zero;
+    let logs = defs_1.Constants.zero;
+    let rest = defs_1.Constants.zero;
+    let count = 0;
+    for (const t of F.tail()) {
+        const factors = defs_1.ismultiply(t) ? t.tail() : [t];
+        const withX = factors.filter((f) => find_1.Find(f, X));
+        const u = withX.length === 1 && defs_1.car(withX[0]) === symbol_1.symbol(defs_1.LOG) ? defs_1.cadr(withX[0]) : undefined;
+        const p = u && defs_1.car(u) === symbol_1.symbol(defs_1.ABS) ? defs_1.cadr(u) : u;
+        if (!p || !is_1.ispolyexpandedform(p, X)) {
+            rest = add_1.add(rest, t);
+            continue;
+        }
+        const c = multiply_1.multiply_all(factors.filter((f) => f !== withX[0]));
+        const k = coeff_1.coeff(p, X);
+        degrees = add_1.add(degrees, multiply_1.multiply(c, bignum_1.integer(k.length - 1)));
+        logs = add_1.add(logs, multiply_1.multiply(c, log_1.logarithm(abs_1.abs(k[k.length - 1]))));
+        count++;
+    }
+    return count > 1 && (is_1.isZeroAtomOrTensor(degrees) || assume_1.constantSign(degrees) === 0)
+        ? add_1.add(logs, limit(rest, X, A, sides))
+        : undefined;
 }
 // bounded terms plus a rest that goes to +-inf: sin(x)+x
 function boundedPlusInfinite(F, X, A, sides) {

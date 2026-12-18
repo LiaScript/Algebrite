@@ -49,6 +49,16 @@ import { Eval } from './eval';
 import { zzfloat } from './float';
 import { gcd } from './gcd';
 import { integral } from './integral';
+import {
+  eulerSubstitution,
+  hyperbolicPower,
+  overRootOfQuadratic,
+  quadraticPower,
+  rationalizedRoots,
+  rootOfOnePlusCos,
+  rootOfQuotient,
+  twoLinearRoots
+} from './integral_algebraic';
 import { equal } from './misc';
 import { constantSign, isNegative, isPositive, isReal } from './assume';
 import { factor } from './factor';
@@ -93,7 +103,7 @@ const MAX_DEPTH = 5;
 // root makes them six times longer (cubicDenominator).
 const finalForms = new WeakSet<U>();
 
-function finished(p: U): U {
+export function finished(p: U): U {
   finalForms.add(p);
   return p;
 }
@@ -120,10 +130,18 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
     sqrtTan(G, X) ||
     biquadraticDenominator(G, X, depth) ||
     cubicDenominator(G, X) ||
+    quadraticPower(G, X, depth) ||
+    rootOfOnePlusCos(G, X) ||
+    hyperbolicPower(G, X, depth) ||
     hyperbolicToExp(G, X, depth) ||
     tanSquared(G, X, depth) ||
     bySubstitution(G, X, depth) ||
     rootSubstitution(G, X, depth) ||
+    rootOfQuotient(G, X, depth) ||
+    overRootOfQuadratic(G, X, depth) ||
+    rationalizedRoots(G, X, depth) ||
+    twoLinearRoots(G, X, depth) ||
+    eulerSubstitution(G, X, depth) ||
     expSubstitution(G, X, depth) ||
     tanWithSinCos(G, X, depth) ||
     tanSubstitution(G, X, depth) ||
@@ -136,7 +154,7 @@ export function heuristicIntegral(F: U, X: U, depth: number): U | undefined {
   return isFinalForm(r) ? finished(noexpand(multiply, c, r)) : multiply(c, r);
 }
 
-function tryIntegral(F: U, X: U, depth: number): U | undefined {
+export function tryIntegral(F: U, X: U, depth: number): U | undefined {
   try {
     return integral(F, X, depth + 1);
   } catch (e) {
@@ -144,16 +162,16 @@ function tryIntegral(F: U, X: U, depth: number): U | undefined {
   }
 }
 
-function factorsOf(F: U): U[] {
+export function factorsOf(F: U): U[] {
   return ismultiply(F) ? F.tail() : [F];
 }
 
-function isFn(p: U, name: string): boolean {
+export function isFn(p: U, name: string): boolean {
   return iscons(p) && car(p) === symbol(name);
 }
 
 // the slope of an expression linear in X, undefined otherwise
-function slope(p: U, X: U): U | undefined {
+export function slope(p: U, X: U): U | undefined {
   const a = derivative(p, X);
   return Find(a, X) || isZeroAtomOrTensor(a) ? undefined : a;
 }
@@ -522,11 +540,15 @@ function rootSubstitution(F: U, X: U, depth: number): U | undefined {
     multiply(Eval(subst(roots(F), X, x)), divide(multiply(integer(n), power(u, integer(n - 1))), a))
   );
   return isRationalIn(G, u)
-    ? mapDefined(tryIntegral(G, u, depth), (I) => Eval(subst(I, u, power(g, rational(1, n)))))
+    ? mapDefined(tryIntegral(G, u, depth), (I) =>
+        Eval(
+          subst(Find(I, symbol(ARCTANH)) ? realTerms(I, u) : I, u, power(g, rational(1, n)))
+        )
+      )
     : undefined;
 }
 
-function isRationalIn(p: U, u: U): boolean {
+export function isRationalIn(p: U, u: U): boolean {
   const isPoly = (q: U) => !Find(q, u) || ispolyexpandedform(doexpand(Eval, q), u);
   return isPoly(numerator(p)) && isPoly(denominator(p));
 }
@@ -836,6 +858,10 @@ export function realTrigReciprocal(F: U, X: U, depth: number): U | undefined {
 // 4*c0*c2-c1^2 and takes an undecidable sign as met, so it is asked here;
 // the entries for the roots ask for the sign of c2 themselves.
 function completeSquare(F: U, X: U, depth: number): U | undefined {
+  const u = usr_symbol('integral_v');
+  if (X === u) {
+    return undefined; // two quadratics would be shifted to and fro
+  }
   let k: U[] = [];
   const q = findWhere(F, (p) => {
     if (!ispower(p) || !isNumericAtom(caddr(p)) || isposint(caddr(p))) {
@@ -855,7 +881,6 @@ function completeSquare(F: U, X: U, depth: number): U | undefined {
   if (isinteger(caddr(q)) && isPositive(D) !== true && isNegative(D) !== true) {
     return undefined;
   }
-  const u = usr_symbol('integral_v');
   const h = divide(c1, multiply(integer(2), c2));
   const shifted = add(
     multiply(c2, power(u, integer(2))),
@@ -953,7 +978,7 @@ function substTrig(F: U, q: U, sin: U, cos: U, tan: U): U {
 
 // rationalize() leaves the fractions inside a denominator: bottom-up, and
 // unexpanded, or Eval distributes each numerator over its denominator again
-function together(p: U): U {
+export function together(p: U): U {
   return iscons(p)
     ? rationalize(noexpand(Eval, makeList(car(p), ...p.tail().map(together))))
     : p;
@@ -1047,9 +1072,15 @@ function weierstrass(F: U, X: U, depth: number): U | undefined {
 // u = tan(angle) again: arctan(u) is the angle itself (up to a constant on
 // each interval between the poles), and every log gets a readable argument
 function backSubstitute(I: U, u: U, tan: U, angle: U): U {
+  return Eval(subst(subst(realTerms(I, u), makeList(symbol(ARCTAN), u), angle), u, tan));
+}
+
+// every log and arctanh in the sum I as logs of absolute values
+export function realTerms(I: U, u: U): U {
   const terms = isadd(I) ? I.tail() : [I];
-  const split = terms.reduce((acc: U, term: U) => add(acc, splitLog(term, u)), Constants.zero);
-  return Eval(subst(subst(split, makeList(symbol(ARCTAN), u), angle), u, tan));
+  return terms
+    .filter((term) => Find(term, u))
+    .reduce((acc: U, term: U) => add(acc, splitLog(term, u)), Constants.zero);
 }
 
 // c*log(N/D) = c*log|N| - c*log|D| up to a constant, where N and D lose
@@ -1101,7 +1132,7 @@ function tanSquared(F: U, X: U, depth: number): U | undefined {
   return tryIntegral(G, X, depth);
 }
 
-function findWhere(p: U, pred: (q: U) => boolean): U | undefined {
+export function findWhere(p: U, pred: (q: U) => boolean): U | undefined {
   if (!iscons(p)) {
     return undefined;
   }
@@ -1137,6 +1168,10 @@ function bySubstitution(F: U, X: U, depth: number): U | undefined {
     if (ispower(g) && cadr(g) === symbol(E)) {
       // 1/exp(p) is kept as exp(-p)
       h = subst(h, power(symbol(E), negate(caddr(g))), power(u, Constants.negOne));
+    }
+    if (Find(h, X) && isadd(ratio)) {
+      // expanded, arctan(x)/(x^2+1) over 1/(x^2+1) does not cancel
+      h = subst(noexpand(divide, F, dg), g, u);
     }
     if (Find(h, X) && isFn(g, SIN)) {
       h = evenPowers(h, makeList(symbol(COS), X), oneMinusSquare(u));
@@ -1240,7 +1275,7 @@ function byParts(F: U, X: U, depth: number): U | undefined {
   return undefined;
 }
 
-function product(fs: U[]): U {
+export function product(fs: U[]): U {
   return fs.reduce(multiply, Constants.one);
 }
 

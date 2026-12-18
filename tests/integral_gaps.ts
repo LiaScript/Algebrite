@@ -669,9 +669,9 @@ run_test([
   'integral(1/sqrt(x^2+2*x+1),x)',
   'Stop: integral: sorry, could not find a solution',
 
-  // no table form after the shift
+  // through the value 5 of the quadratic at the pole
   'integral(1/(x*sqrt(x^2+2*x+5)),x)',
-  'Stop: integral: sorry, could not find a solution',
+  'log(abs(x))/(5^(1/2))-log(abs(10+2*x+2*5^(1/2)*(x^2+2*x+5)^(1/2)))/(5^(1/2))',
 
   'integral(exp(x)/sqrt(x^2+2*x+5),x)',
   'Stop: integral: sorry, could not find a solution',

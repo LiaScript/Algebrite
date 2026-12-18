@@ -100,6 +100,8 @@ function expand(F: U, X: U, factored = false): U {
   if (isone(A) || !ispoly(A, X) || !ispoly(B, X)) {
     return F;
   }
+  // divpoly and coeff read (x^2+1)^3 wrongly, simplify leaves such factors
+  [A, B] = [A, B].map((p) => doexpand(Eval, p));
 
   // Q = quotient
   const Q = divpoly(B, A, X);

@@ -1075,6 +1075,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_integral_algebraic",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/integral_algebraic.ts",
+)
+
+nodejs_test(
     name = "test_decimals",
     data = [
         ":tsc",

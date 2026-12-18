@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_defint = void 0;
+exports.isRemovable = exports.Eval_defint = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -19,6 +19,8 @@ const limit_1 = require("./limit");
 const bignum_1 = require("./bignum");
 const list_1 = require("./list");
 const log_1 = require("./log");
+const defint_infinite_1 = require("./defint_infinite");
+const integral_algebraic_1 = require("./integral_algebraic");
 const fourier_1 = require("./fourier");
 const piecewise_1 = require("./piecewise");
 const misc_1 = require("./misc");
@@ -112,6 +114,10 @@ function definite(F, X, A, B) {
     // integral; the antiderivative evaluated at the bounds would be wrong
     // (-2 for 1/x^2 from -1 to 1, which diverges)
     checkNoInteriorPole(F, X, A, B);
+    const closed = defint_infinite_1.powerOverBinomial(F, X, A, B) || defint_infinite_1.defintAtInfinity(F, X, A, B);
+    if (closed) {
+        return closed;
+    }
     // obtain the primitive of F against the
     // specified variable X
     // note that the primitive changes over
@@ -137,8 +143,26 @@ function definite(F, X, A, B) {
     }
     const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
     const sides = (side) => (dir ? [side * dir] : [-1, 1]);
-    const arg1 = limit_1.limit(F, X, B, sides(-1));
-    const arg2 = limit_1.limit(F, X, A, sides(1));
+    const atBounds = (G) => [limit_1.limit(G, X, B, sides(-1)), limit_1.limit(G, X, A, sides(1))];
+    let arg1, arg2;
+    try {
+        [arg1, arg2] = atBounds(F);
+    }
+    catch (e) {
+        // log(tan(x/2)) where tan is negative: the real antiderivative
+        run_1.check_esc_flag();
+        F = integral_1.realLogs(F, X);
+        try {
+            [arg1, arg2] = atBounds(F);
+        }
+        catch (e2) {
+            run_1.check_esc_flag();
+            if (/could not resolve/.test(`${e2}`)) {
+                return unevaluated; // float() may still find the value
+            }
+            throw e2;
+        }
+    }
     // integral between B and A is the
     // subtraction. Note that this could
     // be a number but also a function.
@@ -234,7 +258,11 @@ function zeroPowerAt(F, X, P) {
 // or undefined when there are none or they cannot be found.
 function splitAtKinks(F, X, A, B) {
     const [a, b] = [toNumber(A), toNumber(B)];
-    if (isNaN(a) || isNaN(b) || a === b || fourier_1.kinks(F, X).length === 0) {
+    if (isNaN(a) || isNaN(b) || a === b) {
+        return undefined;
+    }
+    F = integral_algebraic_1.rootsAsAbs(F, X); // sqrt(1+cos(x)) = sqrt(2)*abs(cos(x/2))
+    if (fourier_1.kinks(F, X).length + fourier_1.steps(F, X).length === 0) {
         return undefined;
     }
     const ps = a < b ? fourier_1.pieces(F, X, A, B) : fourier_1.pieces(F, X, B, A);
@@ -474,6 +502,7 @@ function isRemovable(f, X, r) {
     // about 1e-24
     return values.every(([far, near]) => Number.isFinite(far) && Number.isFinite(near) && near <= 2 * far);
 }
+exports.isRemovable = isRemovable;
 function poleIn(p, X, inside) {
     if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
         return undefined;

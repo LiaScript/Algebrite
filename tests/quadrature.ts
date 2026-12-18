@@ -88,8 +88,8 @@ run_test([
   'defint(exp(sin(x))/(x+1),x,0,inf)',
 
   // converges, but too slowly
-  'float(defint(cos(x)/(1+x^2),x,-inf,inf))',
-  'defint(cos(x)/(x^2+1),x,-inf,inf)',
+  'float(defint(cos(x)/(1+x^4),x,-inf,inf))',
+  'defint(cos(x)/(x^4+1),x,-inf,inf)',
 
   // not real
   'float(defint(sqrt(x)*exp(sin(x)),x,-1,1))',

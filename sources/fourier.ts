@@ -1,4 +1,7 @@
 import {
+  ROUND,
+  CEILING,
+  FLOOR,
   ABS,
   caddr,
   cadddr,
@@ -112,6 +115,73 @@ export function kinks(p: U, x: U, found: U[] = []): U[] {
   return found;
 }
 
+// the calls floor(u), ceiling(u), round(u) that depend on x
+export function steps(p: U, x: U, found: U[] = []): U[] {
+  if (iscons(p)) {
+    if (
+      [FLOOR, CEILING, ROUND].some((f) => isfn(p, f)) &&
+      Find(cadr(p), x) &&
+      !found.some((u) => equal(u, p))
+    ) {
+      found.push(p);
+    }
+    p.tail().forEach((q) => steps(q, x, found));
+  }
+  return found;
+}
+
+const MAX_STEPS = 200;
+
+// The points of [a,b] where floor(u), ceiling(u) or round(u) jumps: u is an
+// integer, plus 1/2 for round. The range of u comes from samples; valueOnPiece
+// notices what they miss.
+function jumpPoints(step: U, x: U, a: U, b: U): U[] | null {
+  const [lo, hi] = [zzfloat(a), zzfloat(b)];
+  if (!isdouble(lo) || !isdouble(hi) || !isFinite(hi.d - lo.d)) {
+    return null;
+  }
+  const u = cadr(step);
+  const us: number[] = [];
+  for (let k = 0; k <= 64; k++) {
+    const v = zzfloat(subst(u, x, double(lo.d + ((hi.d - lo.d) * k) / 64)));
+    if (!isdouble(v) || !isFinite(v.d)) {
+      return null;
+    }
+    us.push(v.d);
+  }
+  const shift = isfn(step, ROUND) ? 0.5 : 0;
+  const [from, to] = [Math.ceil(Math.min(...us) - shift), Math.floor(Math.max(...us) - shift)];
+  if (to - from > MAX_STEPS) {
+    return null;
+  }
+  const points: U[] = [];
+  for (let n = from; n <= to; n++) {
+    const zs = zeros(Eval(subtract(u, add(integer(n), shift ? rational(1, 2) : Constants.zero))), x, a, b);
+    if (zs === null) {
+      return null;
+    }
+    points.push(...zs);
+  }
+  return points;
+}
+
+// the one value of step at the samples inside a finite piece, or null
+function valueOnPiece(step: U, x: U, lo: U, hi: U): U | null {
+  const [l, h] = [zzfloat(lo), zzfloat(hi)];
+  if (!isdouble(l) || !isdouble(h)) {
+    return null;
+  }
+  let value: U | null = null;
+  for (let k = 1; k < 16; k++) {
+    const v = zzfloat(subst(step, x, double(l.d + ((h.d - l.d) * k) / 16)));
+    if (!isdouble(v) || (value && !equal(value, integer(v.d)))) {
+      return null;
+    }
+    value = integer(v.d);
+  }
+  return value;
+}
+
 // The zeros of u between a and b: of a linear u, of sin/cos of a linear
 // argument when everything is numeric, or the real solutions of u = 0 when u
 // has no trig function (polynomials, exp, log, sqrt). null: unknown.
@@ -186,14 +256,15 @@ interface Piece {
   f: U;
 }
 
-// f on [a,b] split at the kinks, with abs(u) and sgn(u) replaced by the
-// sign of u on each piece. null when a position or a sign is unknown.
+// f on [a,b] split at the kinks and jumps, with abs(u) and sgn(u) replaced by
+// the sign of u and floor(u), ... by their value on each piece. null when a position or a sign is unknown.
 export function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
   const us = kinks(f, x);
+  const ss = steps(f, x);
   const less = (p: U, q: U) => (isMinusInf(p) || isInf(q) ? 1 : sign3(subtract(q, p)));
   let points: U[] = [];
-  for (const u of us) {
-    const zs = zeros(u, x, a, b);
+  for (const u of [...us, ...ss]) {
+    const zs = ss.includes(u) ? jumpPoints(u, x, a, b) : zeros(u, x, a, b);
     if (zs === null) {
       return null;
     }
@@ -237,6 +308,13 @@ export function pieces(f: U, x: U, a: U, b: U): Piece[] | null {
       }
       g = subst(g, makeList(symbol(ABS), u), multiply(integer(s), u));
       g = subst(g, makeList(symbol(SGN), u), integer(s));
+    }
+    for (const step of ss) {
+      const value = valueOnPiece(step, x, lo, hi);
+      if (value === null) {
+        return null;
+      }
+      g = subst(g, step, value);
     }
     result.push({ lo, hi, f: Eval(g) });
   }

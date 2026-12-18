@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.biquadraticDenominator = exports.heuristicIntegral = exports.isFinalForm = void 0;
+exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const abs_1 = require("./abs");
@@ -14,6 +14,7 @@ const eval_1 = require("./eval");
 const float_1 = require("./float");
 const gcd_1 = require("./gcd");
 const integral_1 = require("./integral");
+const integral_algebraic_1 = require("./integral_algebraic");
 const misc_1 = require("./misc");
 const assume_1 = require("./assume");
 const factor_1 = require("./factor");
@@ -49,6 +50,7 @@ function finished(p) {
     finalForms.add(p);
     return p;
 }
+exports.finished = finished;
 function isFinalForm(p) {
     return finalForms.has(p);
 }
@@ -70,10 +72,18 @@ function heuristicIntegral(F, X, depth) {
         sqrtTan(G, X) ||
         biquadraticDenominator(G, X, depth) ||
         cubicDenominator(G, X) ||
+        integral_algebraic_1.quadraticPower(G, X, depth) ||
+        integral_algebraic_1.rootOfOnePlusCos(G, X) ||
+        integral_algebraic_1.hyperbolicPower(G, X, depth) ||
         hyperbolicToExp(G, X, depth) ||
         tanSquared(G, X, depth) ||
         bySubstitution(G, X, depth) ||
         rootSubstitution(G, X, depth) ||
+        integral_algebraic_1.rootOfQuotient(G, X, depth) ||
+        integral_algebraic_1.overRootOfQuadratic(G, X, depth) ||
+        integral_algebraic_1.rationalizedRoots(G, X, depth) ||
+        integral_algebraic_1.twoLinearRoots(G, X, depth) ||
+        integral_algebraic_1.eulerSubstitution(G, X, depth) ||
         expSubstitution(G, X, depth) ||
         tanWithSinCos(G, X, depth) ||
         tanSubstitution(G, X, depth) ||
@@ -94,17 +104,21 @@ function tryIntegral(F, X, depth) {
         return undefined;
     }
 }
+exports.tryIntegral = tryIntegral;
 function factorsOf(F) {
     return defs_1.ismultiply(F) ? F.tail() : [F];
 }
+exports.factorsOf = factorsOf;
 function isFn(p, name) {
     return defs_1.iscons(p) && defs_1.car(p) === symbol_1.symbol(name);
 }
+exports.isFn = isFn;
 // the slope of an expression linear in X, undefined otherwise
 function slope(p, X) {
     const a = derivative_1.derivative(p, X);
     return find_1.Find(a, X) || is_1.isZeroAtomOrTensor(a) ? undefined : a;
 }
+exports.slope = slope;
 // exp(p)*sin(q) = exp(p)*(a*sin(q)-b*cos(q))/(a^2+b^2), p' = a, q' = b,
 // and exp(p)*cos(q) = exp(p)*(a*cos(q)+b*sin(q))/(a^2+b^2); for another
 // base m^p = exp(p*log(m)) the slope a has the factor log(m)
@@ -421,13 +435,14 @@ function rootSubstitution(F, X, depth) {
     const x = multiply_1.divide(add_1.subtract(power_1.power(u, bignum_1.integer(n)), eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero))), a);
     const G = simplify_1.simplify(multiply_1.multiply(eval_1.Eval(subst_1.subst(roots(F), X, x)), multiply_1.divide(multiply_1.multiply(bignum_1.integer(n), power_1.power(u, bignum_1.integer(n - 1))), a)));
     return isRationalIn(G, u)
-        ? mapDefined(tryIntegral(G, u, depth), (I) => eval_1.Eval(subst_1.subst(I, u, power_1.power(g, bignum_1.rational(1, n)))))
+        ? mapDefined(tryIntegral(G, u, depth), (I) => eval_1.Eval(subst_1.subst(find_1.Find(I, symbol_1.symbol(defs_1.ARCTANH)) ? realTerms(I, u) : I, u, power_1.power(g, bignum_1.rational(1, n)))))
         : undefined;
 }
 function isRationalIn(p, u) {
     const isPoly = (q) => !find_1.Find(q, u) || is_1.ispolyexpandedform(defs_1.doexpand(eval_1.Eval, q), u);
     return isPoly(numerator_1.numerator(p)) && isPoly(denominator_1.denominator(p));
 }
+exports.isRationalIn = isRationalIn;
 // A rational function of exp(s1*X), exp(s2*X), ... and hyperbolic functions
 // of linear arguments, the slopes being rational multiples of one another:
 // u = exp(s*X) with all slopes integer multiples of s
@@ -674,6 +689,10 @@ exports.realTrigReciprocal = realTrigReciprocal;
 // 4*c0*c2-c1^2 and takes an undecidable sign as met, so it is asked here;
 // the entries for the roots ask for the sign of c2 themselves.
 function completeSquare(F, X, depth) {
+    const u = symbol_1.usr_symbol('integral_v');
+    if (X === u) {
+        return undefined; // two quadratics would be shifted to and fro
+    }
     let k = [];
     const q = findWhere(F, (p) => {
         if (!defs_1.ispower(p) || !defs_1.isNumericAtom(defs_1.caddr(p)) || is_1.isposint(defs_1.caddr(p))) {
@@ -693,7 +712,6 @@ function completeSquare(F, X, depth) {
     if (is_1.isinteger(defs_1.caddr(q)) && assume_1.isPositive(D) !== true && assume_1.isNegative(D) !== true) {
         return undefined;
     }
-    const u = symbol_1.usr_symbol('integral_v');
     const h = multiply_1.divide(c1, multiply_1.multiply(bignum_1.integer(2), c2));
     const shifted = add_1.add(multiply_1.multiply(c2, power_1.power(u, bignum_1.integer(2))), add_1.subtract(c0, multiply_1.divide(power_1.power(c1, bignum_1.integer(2)), multiply_1.multiply(bignum_1.integer(4), c2))));
     const G = subst_1.subst(subst_1.subst(F, defs_1.cadr(q), shifted), X, add_1.subtract(u, h));
@@ -782,6 +800,7 @@ function together(p) {
         ? rationalize_1.rationalize(defs_1.noexpand(eval_1.Eval, list_1.makeList(defs_1.car(p), ...p.tail().map(together))))
         : p;
 }
+exports.together = together;
 const MAX_DEGREE = 8;
 // N/D in lowest terms, undefined unless both are polynomials in u of a
 // degree the partial fractions can take
@@ -859,10 +878,16 @@ function weierstrass(F, X, depth) {
 // u = tan(angle) again: arctan(u) is the angle itself (up to a constant on
 // each interval between the poles), and every log gets a readable argument
 function backSubstitute(I, u, tan, angle) {
-    const terms = defs_1.isadd(I) ? I.tail() : [I];
-    const split = terms.reduce((acc, term) => add_1.add(acc, splitLog(term, u)), defs_1.Constants.zero);
-    return eval_1.Eval(subst_1.subst(subst_1.subst(split, list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), u), angle), u, tan));
+    return eval_1.Eval(subst_1.subst(subst_1.subst(realTerms(I, u), list_1.makeList(symbol_1.symbol(defs_1.ARCTAN), u), angle), u, tan));
 }
+// every log and arctanh in the sum I as logs of absolute values
+function realTerms(I, u) {
+    const terms = defs_1.isadd(I) ? I.tail() : [I];
+    return terms
+        .filter((term) => find_1.Find(term, u))
+        .reduce((acc, term) => add_1.add(acc, splitLog(term, u)), defs_1.Constants.zero);
+}
+exports.realTerms = realTerms;
 // c*log(N/D) = c*log|N| - c*log|D| up to a constant, where N and D lose
 // their numeric content; c*arctanh(w) = c/2*log((1+w)/(1-w)) is only real
 // for |w| < 1, the logs of the absolute values everywhere
@@ -924,6 +949,7 @@ function findWhere(p, pred) {
     }
     return undefined;
 }
+exports.findWhere = findWhere;
 // F = h(g(X))*g'(X): integral of h(u) at u = g. g runs over the
 // subexpressions of F containing X, plus sin(X) and cos(X) for odd trig
 // powers, where the even powers of the other function become 1-u^2.
@@ -944,6 +970,10 @@ function bySubstitution(F, X, depth) {
         if (defs_1.ispower(g) && defs_1.cadr(g) === symbol_1.symbol(defs_1.E)) {
             // 1/exp(p) is kept as exp(-p)
             h = subst_1.subst(h, power_1.power(symbol_1.symbol(defs_1.E), multiply_1.negate(defs_1.caddr(g))), power_1.power(u, defs_1.Constants.negOne));
+        }
+        if (find_1.Find(h, X) && defs_1.isadd(ratio)) {
+            // expanded, arctan(x)/(x^2+1) over 1/(x^2+1) does not cancel
+            h = subst_1.subst(defs_1.noexpand(multiply_1.divide, F, dg), g, u);
         }
         if (find_1.Find(h, X) && isFn(g, defs_1.SIN)) {
             h = evenPowers(h, list_1.makeList(symbol_1.symbol(defs_1.COS), X), oneMinusSquare(u));
@@ -1039,6 +1069,7 @@ function byParts(F, X, depth) {
 function product(fs) {
     return fs.reduce(multiply_1.multiply, defs_1.Constants.one);
 }
+exports.product = product;
 // u*v - integral(v*u')
 function parts(u, dv, X, depth) {
     const v = tryIntegral(dv, X, depth);

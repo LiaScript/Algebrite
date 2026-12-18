@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.make_hashed_itab = exports.hasUnknownFunction = exports.integral = exports.Eval_integral = void 0;
+exports.make_hashed_itab = exports.hasUnknownFunction = exports.integral = exports.realLogs = exports.Eval_integral = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -19,6 +19,7 @@ const float_1 = require("./float");
 const guess_1 = require("./guess");
 const denominator_1 = require("./denominator");
 const expand_1 = require("./expand");
+const integral_algebraic_1 = require("./integral_algebraic");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const piecewise_1 = require("./piecewise");
@@ -457,7 +458,7 @@ function evalIntegral(p1) {
                     temp = I; // real logs already, rewriting would expand it
                     continue;
                 }
-                const G = withoutConstant(I);
+                const G = withoutConstant(I, X);
                 temp = find_1.Find(temp, symbol_1.symbol(defs_1.LOG)) ? G : integral_heuristic_1.realRootLogs(realLogs(G, X), X);
             }
         }
@@ -502,11 +503,13 @@ function evalIntegral(p1) {
     }
     return F;
 }
-// simplify can leave a number behind (1/(2*cos(x)^2)-1/2 for tan(x)^2/2):
-// it is a constant of integration
-function withoutConstant(F) {
+// simplify can leave a number behind (1/(2*cos(x)^2)-1/2 for tan(x)^2/2), the
+// logs a log(2)/7^(1/2): constants of integration
+function withoutConstant(F, X) {
     return defs_1.isadd(F)
-        ? F.tail().filter((t) => !defs_1.isNumericAtom(t)).reduce(add_1.add, defs_1.Constants.zero)
+        ? F.tail()
+            .filter((t) => find_1.Find(t, X) || !defs_1.isdouble(float_1.zzfloat(t)))
+            .reduce(add_1.add, defs_1.Constants.zero)
         : F;
 }
 // A term c*log(u) with c free of X and u real (not known positive) becomes
@@ -517,6 +520,7 @@ function realLogs(F, X) {
     const terms = defs_1.isadd(F) ? F.tail() : [F];
     return terms.reduce((acc, t) => add_1.add(acc, realLogTerm(t, X)), defs_1.Constants.zero);
 }
+exports.realLogs = realLogs;
 function realLogTerm(t, X) {
     const factors = defs_1.ismultiply(t) ? t.tail() : [t];
     const withX = factors.filter((f) => find_1.Find(f, X));
@@ -556,6 +560,9 @@ function integral(F, X, depth = 0) {
     if (defs_1.isadd(F)) {
         try {
             integ = integral_of_sum(F, X, depth);
+            if (integral_heuristic_1.isFinalForm(integ)) {
+                return integ; // simplify would need seconds for long sums of roots
+            }
         }
         catch (e) {
             const P = productRule(F, X, depth);
@@ -579,6 +586,10 @@ function integral(F, X, depth = 0) {
         // a rational function the table does not cover: integrate its partial
         // fractions term by term
         if (isrationalfunction(F, X)) {
+            const B = integral_algebraic_1.binomialDenominator(F, X);
+            if (B !== undefined) {
+                return B;
+            }
             const G = expand_1.apart(F, X);
             if (!misc_1.equal(G, F)) {
                 return integral(G, X, depth);
@@ -653,12 +664,12 @@ function isrationalfunction(F, X) {
     return ispoly(numerator_1.numerator(F)) && ispoly(denominator_1.denominator(F));
 }
 function integral_of_sum(F, X, depth) {
-    F = defs_1.cdr(F);
-    let result = integral(defs_1.car(F), X, depth);
-    if (defs_1.iscons(F)) {
-        result = F.tail().reduce((acc, b) => add_1.add(acc, integral(b, X, depth)), result);
-    }
-    return result;
+    const parts = F.tail().map((t) => integral(t, X, depth));
+    const isFinal = depth === 0 && parts.some(integral_heuristic_1.isFinalForm);
+    const sum = parts
+        .map((p) => (isFinal && !integral_heuristic_1.isFinalForm(p) ? realLogs(p, X) : p))
+        .reduce(add_1.add, defs_1.Constants.zero);
+    return isFinal ? integral_heuristic_1.finished(sum) : sum;
 }
 function integral_of_product(F, X) {
     const [constantExpr, variableExpr] = partition_1.partition(F, X);

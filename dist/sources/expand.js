@@ -80,6 +80,8 @@ function expand(F, X, factored = false) {
     if (is_1.isone(A) || !ispoly(A, X) || !ispoly(B, X)) {
         return F;
     }
+    // divpoly and coeff read (x^2+1)^3 wrongly, simplify leaves such factors
+    [A, B] = [A, B].map((p) => defs_1.doexpand(eval_1.Eval, p));
     // Q = quotient
     const Q = quotient_1.divpoly(B, A, X);
     // remainder B = B - A * Q

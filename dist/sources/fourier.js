@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.kinks = void 0;
+exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.steps = exports.kinks = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -77,6 +77,68 @@ function kinks(p, x, found = []) {
     return found;
 }
 exports.kinks = kinks;
+// the calls floor(u), ceiling(u), round(u) that depend on x
+function steps(p, x, found = []) {
+    if (defs_1.iscons(p)) {
+        if ([defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => isfn(p, f)) &&
+            find_1.Find(defs_1.cadr(p), x) &&
+            !found.some((u) => misc_1.equal(u, p))) {
+            found.push(p);
+        }
+        p.tail().forEach((q) => steps(q, x, found));
+    }
+    return found;
+}
+exports.steps = steps;
+const MAX_STEPS = 200;
+// The points of [a,b] where floor(u), ceiling(u) or round(u) jumps: u is an
+// integer, plus 1/2 for round. The range of u comes from samples; valueOnPiece
+// notices what they miss.
+function jumpPoints(step, x, a, b) {
+    const [lo, hi] = [float_1.zzfloat(a), float_1.zzfloat(b)];
+    if (!defs_1.isdouble(lo) || !defs_1.isdouble(hi) || !isFinite(hi.d - lo.d)) {
+        return null;
+    }
+    const u = defs_1.cadr(step);
+    const us = [];
+    for (let k = 0; k <= 64; k++) {
+        const v = float_1.zzfloat(subst_1.subst(u, x, bignum_1.double(lo.d + ((hi.d - lo.d) * k) / 64)));
+        if (!defs_1.isdouble(v) || !isFinite(v.d)) {
+            return null;
+        }
+        us.push(v.d);
+    }
+    const shift = isfn(step, defs_1.ROUND) ? 0.5 : 0;
+    const [from, to] = [Math.ceil(Math.min(...us) - shift), Math.floor(Math.max(...us) - shift)];
+    if (to - from > MAX_STEPS) {
+        return null;
+    }
+    const points = [];
+    for (let n = from; n <= to; n++) {
+        const zs = zeros(eval_1.Eval(add_1.subtract(u, add_1.add(bignum_1.integer(n), shift ? bignum_1.rational(1, 2) : defs_1.Constants.zero))), x, a, b);
+        if (zs === null) {
+            return null;
+        }
+        points.push(...zs);
+    }
+    return points;
+}
+// the one value of step at the samples inside a finite piece, or null
+function valueOnPiece(step, x, lo, hi) {
+    const [l, h] = [float_1.zzfloat(lo), float_1.zzfloat(hi)];
+    if (!defs_1.isdouble(l) || !defs_1.isdouble(h)) {
+        return null;
+    }
+    let value = null;
+    for (let k = 1; k < 16; k++) {
+        const v = float_1.zzfloat(subst_1.subst(step, x, bignum_1.double(l.d + ((h.d - l.d) * k) / 16)));
+        if (!defs_1.isdouble(v) || (value && !misc_1.equal(value, bignum_1.integer(v.d)))) {
+            return null;
+        }
+        value = bignum_1.integer(v.d);
+    }
+    return value;
+}
 // The zeros of u between a and b: of a linear u, of sin/cos of a linear
 // argument when everything is numeric, or the real solutions of u = 0 when u
 // has no trig function (polynomials, exp, log, sqrt). null: unknown.
@@ -143,14 +205,15 @@ function hasTrig(p, x) {
     }
     return p.tail().some((q) => hasTrig(q, x));
 }
-// f on [a,b] split at the kinks, with abs(u) and sgn(u) replaced by the
-// sign of u on each piece. null when a position or a sign is unknown.
+// f on [a,b] split at the kinks and jumps, with abs(u) and sgn(u) replaced by
+// the sign of u and floor(u), ... by their value on each piece. null when a position or a sign is unknown.
 function pieces(f, x, a, b) {
     const us = kinks(f, x);
+    const ss = steps(f, x);
     const less = (p, q) => (isMinusInf(p) || isInf(q) ? 1 : sign3(add_1.subtract(q, p)));
     let points = [];
-    for (const u of us) {
-        const zs = zeros(u, x, a, b);
+    for (const u of [...us, ...ss]) {
+        const zs = ss.includes(u) ? jumpPoints(u, x, a, b) : zeros(u, x, a, b);
         if (zs === null) {
             return null;
         }
@@ -194,6 +257,13 @@ function pieces(f, x, a, b) {
             }
             g = subst_1.subst(g, list_1.makeList(symbol_1.symbol(defs_1.ABS), u), multiply_1.multiply(bignum_1.integer(s), u));
             g = subst_1.subst(g, list_1.makeList(symbol_1.symbol(defs_1.SGN), u), bignum_1.integer(s));
+        }
+        for (const step of ss) {
+            const value = valueOnPiece(step, x, lo, hi);
+            if (value === null) {
+                return null;
+            }
+            g = subst_1.subst(g, step, value);
         }
         result.push({ lo, hi, f: eval_1.Eval(g) });
     }

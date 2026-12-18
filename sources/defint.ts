@@ -35,13 +35,15 @@ import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
-import { hasUnknownFunction, integral } from './integral';
+import { hasUnknownFunction, integral, realLogs } from './integral';
 import { isplusone, ispolyfactoredorexpandedform, isZeroAtomOrTensor } from './is';
 import { limit, zeroPowerExponent } from './limit';
 import { double, rational } from './bignum';
 import { makeList } from './list';
 import { logarithm } from './log';
-import { kinks, pieces } from './fourier';
+import { defintAtInfinity, powerOverBinomial } from './defint_infinite';
+import { rootsAsAbs } from './integral_algebraic';
+import { kinks, pieces, steps } from './fourier';
 import { hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
@@ -148,6 +150,11 @@ function definite(F: U, X: U, A: U, B: U): U {
   // (-2 for 1/x^2 from -1 to 1, which diverges)
   checkNoInteriorPole(F, X, A, B);
 
+  const closed = powerOverBinomial(F, X, A, B) || defintAtInfinity(F, X, A, B);
+  if (closed) {
+    return closed;
+  }
+
   // obtain the primitive of F against the
   // specified variable X
   // note that the primitive changes over
@@ -173,8 +180,24 @@ function definite(F: U, X: U, A: U, B: U): U {
   }
   const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
   const sides = (side: number) => (dir ? [side * dir] : [-1, 1]);
-  const arg1 = limit(F, X, B, sides(-1));
-  const arg2 = limit(F, X, A, sides(1));
+  const atBounds = (G: U) => [limit(G, X, B, sides(-1)), limit(G, X, A, sides(1))];
+  let arg1: U, arg2: U;
+  try {
+    [arg1, arg2] = atBounds(F);
+  } catch (e) {
+    // log(tan(x/2)) where tan is negative: the real antiderivative
+    check_esc_flag();
+    F = realLogs(F, X);
+    try {
+      [arg1, arg2] = atBounds(F);
+    } catch (e2) {
+      check_esc_flag();
+      if (/could not resolve/.test(`${e2}`)) {
+        return unevaluated; // float() may still find the value
+      }
+      throw e2;
+    }
+  }
 
   // integral between B and A is the
   // subtraction. Note that this could
@@ -274,7 +297,11 @@ function zeroPowerAt(F: U, X: U, P: U): boolean {
 // or undefined when there are none or they cannot be found.
 function splitAtKinks(F: U, X: U, A: U, B: U): U[] | undefined {
   const [a, b] = [toNumber(A), toNumber(B)];
-  if (isNaN(a) || isNaN(b) || a === b || kinks(F, X).length === 0) {
+  if (isNaN(a) || isNaN(b) || a === b) {
+    return undefined;
+  }
+  F = rootsAsAbs(F, X); // sqrt(1+cos(x)) = sqrt(2)*abs(cos(x/2))
+  if (kinks(F, X).length + steps(F, X).length === 0) {
     return undefined;
   }
   const ps = a < b ? pieces(F, X, A, B) : pieces(F, X, B, A);
@@ -519,7 +546,7 @@ function checkNoInteriorPole(f: U, X: U, a: U, b: U) {
 // abs(f) grows about tenfold when the distance shrinks tenfold, at a
 // removable singularity it does not.
 // undefined when f has no numeric values there (other symbols).
-function isRemovable(f: U, X: U, r: number): boolean | undefined {
+export function isRemovable(f: U, X: U, r: number): boolean | undefined {
   const absf = makeList(symbol(ABS), f); // f may be complex beside r
   const eps = 1e-4 * Math.max(1, Math.abs(r));
   const values = [-1, 1].map((side) => [eps, eps / 100].map((d) => numericAt(absf, X, r + side * d)));

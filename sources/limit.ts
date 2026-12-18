@@ -55,7 +55,9 @@ import {
 } from './assume';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
+import { abs } from './abs';
 import { double, integer, nativeInt, rational } from './bignum';
+import { coeff } from './coeff';
 import { Condense } from './condense';
 import { cosine } from './cos';
 import { sine } from './sin';
@@ -285,6 +287,7 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
     // the evaluator expands (x-1)*sin(1/(x-1)); the factors are needed
     const C = isadd(F) ? Condense(F) : F;
     const r =
+      polynomialLogs(F, X, A, sides) ||
       squeeze(F, X, A, sides) ||
       (ismultiply(C) ? squeeze(C, X, A, sides) : undefined) ||
       termwise(F, X, A, sides) ||
@@ -492,6 +495,37 @@ function combineLogs(F: U, X: U, A: U, sides: number[]): U | undefined {
   } catch (e) {
     return undefined;
   }
+}
+
+// Logs of polynomials at +-inf: log(abs(l*X^n+...)) is log(abs(l))+n*log(abs(X))
+// there. When the logs of X cancel, also with coefficients such as cos(pi/5),
+// the constants and the limit of the other terms are left.
+function polynomialLogs(F: U, X: U, A: U, sides: number[]): U | undefined {
+  if (!isadd(F) || !isInfinite(A)) {
+    return undefined;
+  }
+  let degrees: U = Constants.zero;
+  let logs: U = Constants.zero;
+  let rest: U = Constants.zero;
+  let count = 0;
+  for (const t of F.tail()) {
+    const factors = ismultiply(t) ? t.tail() : [t];
+    const withX = factors.filter((f) => Find(f, X));
+    const u = withX.length === 1 && car(withX[0]) === symbol(LOG) ? cadr(withX[0]) : undefined;
+    const p = u && car(u) === symbol(ABS) ? cadr(u) : u;
+    if (!p || !ispolyexpandedform(p, X)) {
+      rest = add(rest, t);
+      continue;
+    }
+    const c = multiply_all(factors.filter((f) => f !== withX[0]));
+    const k = coeff(p, X);
+    degrees = add(degrees, multiply(c, integer(k.length - 1)));
+    logs = add(logs, multiply(c, logarithm(abs(k[k.length - 1]))));
+    count++;
+  }
+  return count > 1 && (isZeroAtomOrTensor(degrees) || constantSign(degrees) === 0)
+    ? add(logs, limit(rest, X, A, sides))
+    : undefined;
 }
 
 // bounded terms plus a rest that goes to +-inf: sin(x)+x

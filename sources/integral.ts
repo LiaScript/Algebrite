@@ -12,6 +12,7 @@ import {
   INTEGRAL,
   isadd,
   iscons,
+  isdouble,
   ismultiply,
   isNumericAtom,
   LOG,
@@ -38,10 +39,11 @@ import { double, nativeInt } from './bignum';
 import { derivative } from './derivative';
 import { hasDouble } from './decimals';
 import { Eval } from './eval';
-import { evalExactly } from './float';
+import { evalExactly, zzfloat } from './float';
 import { guess } from './guess';
 import { denominator } from './denominator';
 import { apart } from './expand';
+import { binomialDenominator } from './integral_algebraic';
 import {
   equalq,
   isminusone,
@@ -63,6 +65,7 @@ import { mapQuantity } from './quantity';
 import {
   biquadraticDenominator,
   cubicDenominator,
+  finished,
   heuristicIntegral,
   isFinalForm,
   realRootLogs,
@@ -505,7 +508,7 @@ function evalIntegral(p1: U) {
           temp = I; // real logs already, rewriting would expand it
           continue;
         }
-        const G = withoutConstant(I);
+        const G = withoutConstant(I, X);
         temp = Find(temp, symbol(LOG)) ? G : realRootLogs(realLogs(G, X), X);
       }
     } else {
@@ -553,11 +556,13 @@ function evalIntegral(p1: U) {
   return F;
 }
 
-// simplify can leave a number behind (1/(2*cos(x)^2)-1/2 for tan(x)^2/2):
-// it is a constant of integration
-function withoutConstant(F: U): U {
+// simplify can leave a number behind (1/(2*cos(x)^2)-1/2 for tan(x)^2/2), the
+// logs a log(2)/7^(1/2): constants of integration
+function withoutConstant(F: U, X: U): U {
   return isadd(F)
-    ? F.tail().filter((t) => !isNumericAtom(t)).reduce(add, Constants.zero)
+    ? F.tail()
+        .filter((t) => Find(t, X) || !isdouble(zzfloat(t)))
+        .reduce(add, Constants.zero)
     : F;
 }
 
@@ -565,7 +570,7 @@ function withoutConstant(F: U): U {
 // c*log(abs(u)): d/dX log|u| = u'/u as well, so it is still an
 // antiderivative, and the real one where u < 0. Only such terms: in
 // x*log(x) the log can't change.
-function realLogs(F: U, X: U): U {
+export function realLogs(F: U, X: U): U {
   const terms = isadd(F) ? F.tail() : [F];
   return terms.reduce((acc: U, t: U) => add(acc, realLogTerm(t, X)), Constants.zero);
 }
@@ -615,6 +620,9 @@ export function integral(F: U, X: U, depth = 0): U {
   if (isadd(F)) {
     try {
       integ = integral_of_sum(F, X, depth);
+      if (isFinalForm(integ)) {
+        return integ; // simplify would need seconds for long sums of roots
+      }
     } catch (e) {
       const P = productRule(F, X, depth);
       if (P === undefined) {
@@ -635,6 +643,10 @@ export function integral(F: U, X: U, depth = 0): U {
     // a rational function the table does not cover: integrate its partial
     // fractions term by term
     if (isrationalfunction(F, X)) {
+      const B = binomialDenominator(F, X);
+      if (B !== undefined) {
+        return B;
+      }
       const G = apart(F, X);
       if (!equal(G, F)) {
         return integral(G, X, depth);
@@ -713,15 +725,12 @@ function isrationalfunction(F: U, X: U): boolean {
 }
 
 function integral_of_sum(F: U, X: U, depth: number): U {
-  F = cdr(F);
-  let result = integral(car(F), X, depth);
-  if (iscons(F)) {
-    result = F.tail().reduce(
-      (acc: U, b: U) => add(acc, integral(b, X, depth)),
-      result
-    );
-  }
-  return result;
+  const parts = (F as Cons).tail().map((t) => integral(t, X, depth));
+  const isFinal = depth === 0 && parts.some(isFinalForm);
+  const sum = parts
+    .map((p) => (isFinal && !isFinalForm(p) ? realLogs(p, X) : p))
+    .reduce(add, Constants.zero);
+  return isFinal ? finished(sum) : sum;
 }
 
 function integral_of_product(F: U, X: U): U {
