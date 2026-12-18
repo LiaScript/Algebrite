@@ -9341,7 +9341,7 @@
           return void 0;
         }
         const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
+        const r = expTrig(G, X) || (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : void 0) || trigOfLog(G, X, depth) || halfPower(G, X, depth) || absLinear(G, X) || quadraticLog(G, X) || completeSquare(G, X, depth) || specialIntegral(G, X) || sqrtTan(G, X) || quarticReciprocal(G, X) || cubicDenominator(G, X) || hyperbolicToExp(G, X, depth) || tanSquared(G, X, depth) || bySubstitution(G, X, depth) || tanWithSinCos(G, X, depth) || tanSubstitution(G, X, depth) || weierstrass(G, X, depth) || byParts(G, X, depth) || linearizeTrig(G, X, depth);
         if (r === void 0) {
           return void 0;
         }
@@ -9449,6 +9449,33 @@
         const G = eval_1.Eval(subst_1.subst(subst_1.subst(F, log, u), X, multiply_1.divide(add_1.subtract(expu, b), a)));
         const I = tryIntegral(multiply_1.divide(multiply_1.multiply(G, expu), a), u, depth);
         return I && eval_1.Eval(subst_1.subst(I, u, log));
+      }
+      function halfPower(F, X, depth) {
+        const fs = factorsOf(F);
+        const half = fs.find((f2) => defs_1.ispower(f2) && defs_1.cadr(f2) === X && is_1.equalq(fraction(defs_1.caddr(f2)), 1, 2));
+        if (!half || fs.length !== 2) {
+          return void 0;
+        }
+        const other = fs.find((f2) => f2 !== half);
+        const trig = (isFn(other, defs_1.SIN) || isFn(other, defs_1.COS)) && slope(defs_1.cadr(other), X);
+        if (!trig && !isExpLinear(other, X)) {
+          return void 0;
+        }
+        const p1 = add_1.add(defs_1.caddr(half), defs_1.Constants.one);
+        if (is_1.isnegativenumber(p1)) {
+          const next = power_1.power(X, p1);
+          const rest = tryIntegral(multiply_1.multiply(next, derivative_1.derivative(other, X)), X, depth);
+          return rest && multiply_1.divide(add_1.subtract(multiply_1.multiply(next, other), rest), p1);
+        }
+        const c = trig ? defs_1.Constants.one : eval_1.Eval(subst_1.subst(other, X, defs_1.Constants.zero));
+        const f = trig ? other : power_1.power(defs_1.cadr(other), multiply_1.multiply(slope(defs_1.caddr(other), X), X));
+        const u = symbol_1.usr_symbol("integral_u");
+        const G = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), power_1.power(u, add_1.subtract(multiply_1.multiply(bignum_1.integer(2), p1), defs_1.Constants.one))), eval_1.Eval(subst_1.subst(f, X, power_1.power(u, bignum_1.integer(2)))));
+        const I = tryIntegral(G, u, depth);
+        return I && multiply_1.multiply(c, eval_1.Eval(subst_1.subst(I, u, power_1.power(X, bignum_1.rational(1, 2)))));
+      }
+      function fraction(p) {
+        return defs_1.isrational(p) ? new defs_1.Num(p.a.mod(p.b).add(p.b).mod(p.b), p.b) : defs_1.Constants.zero;
       }
       function absLinear(F, X) {
         if (!isFn(F, defs_1.ABS)) {
@@ -21419,10 +21446,12 @@ FACTOR=${p8}`);
       var limit_1 = require_limit();
       var bignum_1 = require_bignum();
       var list_1 = require_list();
+      var log_1 = require_log();
       var fourier_1 = require_fourier();
       var piecewise_1 = require_piecewise();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var real_1 = require_real();
       var simplify_1 = require_simplify();
       var subst_1 = require_subst();
@@ -21475,6 +21504,10 @@ FACTOR=${p8}`);
         if (split) {
           return split.some((q) => defs_1.car(q) === symbol_1.symbol(defs_1.DEFINT)) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
         }
+        const gamma = gammaIntegral(F, X, A, B);
+        if (gamma) {
+          return gamma;
+        }
         checkNoInteriorPole(F, X, A, B);
         const integrand = F;
         F = antiderivative || integral_1.integral(F, X);
@@ -21490,6 +21523,56 @@ FACTOR=${p8}`);
           return unevaluated;
         }
         return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+      }
+      function gammaIntegral(F, X, A, B) {
+        if (A === symbol_1.symbol(defs_1.INF) && is_1.isZeroAtomOrTensor(B)) {
+          const reversed = gammaIntegral(F, X, B, A);
+          return reversed && multiply_1.negate(reversed);
+        }
+        if (!is_1.isZeroAtomOrTensor(A) || B !== symbol_1.symbol(defs_1.INF)) {
+          return void 0;
+        }
+        const termsOf = (p) => defs_1.isadd(p) ? p.tail() : [p];
+        const terms = termsOf(F);
+        const isPowerOfX = (f) => f === X || defs_1.ispower(f) && defs_1.cadr(f) === X && !find_1.Find(defs_1.caddr(f), X);
+        const monomial = (t) => {
+          const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+          const dependent = fs.filter((f) => find_1.Find(f, X));
+          if (dependent.length > 1 || !dependent.every(isPowerOfX)) {
+            return void 0;
+          }
+          const [x] = dependent;
+          const exponent = !x ? defs_1.Constants.zero : x === X ? defs_1.Constants.one : defs_1.caddr(x);
+          return [multiply_1.multiply_all(fs.filter((f) => f !== x)), exponent];
+        };
+        let sum = defs_1.Constants.zero;
+        for (const term of terms) {
+          const fs = defs_1.ismultiply(term) ? term.tail() : [term];
+          const exps = fs.filter((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && find_1.Find(defs_1.caddr(f), X));
+          const front = monomial(multiply_1.multiply_all(fs.filter((f) => f !== exps[0])));
+          if (exps.length !== 1 || !front) {
+            return void 0;
+          }
+          const [base, g] = [defs_1.cadr(exps[0]), defs_1.caddr(exps[0])];
+          const c = add_1.add_all(termsOf(g).filter((t) => !find_1.Find(t, X)));
+          const inner = monomial(add_1.subtract(g, c));
+          if (!inner || assume_1.isPositive(inner[1]) !== true) {
+            return void 0;
+          }
+          const k = inner[1];
+          const a = multiply_1.negate(multiply_1.multiply(inner[0], log_1.logarithm(base)));
+          const s = multiply_1.divide(add_1.add(front[1], defs_1.Constants.one), k);
+          const diverges = assume_1.isNegative(a) === true || assume_1.isPositive(s) === false;
+          if (diverges && terms.length === 1 && assume_1.isPositive(front[0]) === true) {
+            return symbol_1.symbol(defs_1.INF);
+          }
+          if (diverges || assume_1.isPositive(a) !== true || assume_1.isPositive(s) !== true) {
+            return void 0;
+          }
+          const value = multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("gamma"), s)), multiply_1.multiply(k, power_1.power(a, s)));
+          sum = add_1.add(sum, multiply_1.multiply(multiply_1.multiply(front[0], power_1.power(base, c)), value));
+        }
+        return sum;
       }
       function zeroPowerAt(F, X, P) {
         try {

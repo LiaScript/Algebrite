@@ -294,3 +294,59 @@ run_test([
   'defint(x*y,x,0,1,y)',
   'Stop: defint: expected f,x,a,b[,y,c,d...], got 5 arguments',
 ]);
+
+// x^p*exp(-a*x^k) from 0 to infinity: Gamma(s)/(k*a^s), s = (p+1)/k
+run_test([
+  // Gamma(3/2)
+  'defint(sqrt(x)*exp(-x),x,0,inf)',
+  '1/2*pi^(1/2)',
+
+  // Gamma(5/2) = 3/2*1/2*sqrt(pi)
+  'defint(x^(3/2)*exp(-x),x,0,inf)',
+  '3/4*pi^(1/2)',
+
+  // Gamma(1/2)
+  'defint(exp(-x)/sqrt(x),x,0,inf)',
+  'pi^(1/2)',
+
+  // Gamma(3/2)/3^(3/2)
+  'defint(sqrt(x)*exp(-3*x),x,0,inf)',
+  'pi^(1/2)/(6*3^(1/2))',
+
+  'defint(x^(1/3)*exp(-x),x,0,inf)',
+  'Gamma(4/3)',
+
+  'defint(exp(-x^3),x,0,inf)',
+  '1/3*Gamma(1/3)',
+
+  // mpmath: quad(x^(1/4)*exp(-2*x^(3/2)), [0,inf]) = 0.4223402...
+  'float(defint(x^(1/4)*exp(-2*x^(3/2)),x,0,inf))',
+  '0.422340...',
+
+  // term by term
+  'defint((1+sqrt(x))*exp(-x),x,0,inf)',
+  '1+1/2*pi^(1/2)',
+
+  'defint(sqrt(x)*exp(-x),x,inf,0)',
+  '-1/2*pi^(1/2)',
+
+  // like x^(-3/2) at 0
+  'defint(x^(-3/2)*exp(-x),x,0,inf)',
+  'inf',
+
+  // finite bounds: erf
+  'defint(sqrt(x)*exp(-x),x,0,1)',
+  '-exp(-1)+1/2*pi^(1/2)*erf(1)',
+
+  'assume(a,positive)',
+  '',
+
+  'assume(n,positive)',
+  '',
+
+  'defint(x^(n-1)*exp(-a*x),x,0,inf)',
+  'Gamma(n)/(a^n)',
+
+  'defint(sqrt(x)*exp(-a*x),x,0,inf)',
+  'pi^(1/2)/(2*a^(3/2))',
+]);

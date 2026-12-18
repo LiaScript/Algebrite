@@ -10,9 +10,11 @@ import {
   DEFINT,
   INF,
   INTEGRAL,
+  isadd,
   iscons,
   isdouble,
   ismultiply,
+  ispower,
   istensor,
   LOG,
   NROOTS,
@@ -25,21 +27,23 @@ import {
 import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
-import { add, subtract } from './add';
-import { isNonzero, isPositive } from './assume';
+import { add, add_all, subtract } from './add';
+import { isNegative, isNonzero, isPositive } from './assume';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
 import { integral } from './integral';
-import { ispolyfactoredorexpandedform } from './is';
+import { ispolyfactoredorexpandedform, isZeroAtomOrTensor } from './is';
 import { limit, zeroPowerExponent } from './limit';
 import { double, rational } from './bignum';
 import { makeList } from './list';
+import { logarithm } from './log';
 import { kinks, pieces } from './fourier';
 import { hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
+import { power } from './power';
 import { real } from './real';
 import { simplify } from './simplify';
 import { subst } from './subst';
@@ -135,6 +139,11 @@ function definite(F: U, X: U, A: U, B: U): U {
     return split.some((q) => car(q) === symbol(DEFINT)) ? unevaluated : split.reduce((s, q) => add(s, q));
   }
 
+  const gamma = gammaIntegral(F, X, A, B);
+  if (gamma) {
+    return gamma;
+  }
+
   // an integrand with a pole inside the interval is an improper
   // integral; the antiderivative evaluated at the bounds would be wrong
   // (-2 for 1/x^2 from -1 to 1, which diverges)
@@ -173,6 +182,61 @@ function definite(F: U, X: U, A: U, B: U): U {
     return unevaluated;
   }
   return add(subtract(arg1, arg2), dir < 0 ? negate(jumps) : jumps);
+}
+
+// int_0^inf X^p*exp(c-a*X^k) dX = exp(c)*Gamma(s)/(k*a^s), s = (p+1)/k, for
+// k, a, s > 0, term by term in a sum. A single term with a < 0 or s <= 0
+// diverges. undefined: other shape, or a sign that is not known.
+function gammaIntegral(F: U, X: U, A: U, B: U): U | undefined {
+  if (A === symbol(INF) && isZeroAtomOrTensor(B)) {
+    const reversed = gammaIntegral(F, X, B, A);
+    return reversed && negate(reversed);
+  }
+  if (!isZeroAtomOrTensor(A) || B !== symbol(INF)) {
+    return undefined;
+  }
+  const termsOf = (p: U) => (isadd(p) ? p.tail() : [p]);
+  const terms = termsOf(F);
+  const isPowerOfX = (f: U) => f === X || (ispower(f) && cadr(f) === X && !Find(caddr(f), X));
+  // [constant, exponent] of a term constant*X^exponent
+  const monomial = (t: U): [U, U] | undefined => {
+    const fs = ismultiply(t) ? t.tail() : [t];
+    const dependent = fs.filter((f) => Find(f, X));
+    if (dependent.length > 1 || !dependent.every(isPowerOfX)) {
+      return undefined;
+    }
+    const [x] = dependent;
+    const exponent = !x ? Constants.zero : x === X ? Constants.one : caddr(x);
+    return [multiply_all(fs.filter((f) => f !== x)), exponent];
+  };
+  let sum: U = Constants.zero;
+  for (const term of terms) {
+    const fs = ismultiply(term) ? term.tail() : [term];
+    const exps = fs.filter((f) => ispower(f) && !Find(cadr(f), X) && Find(caddr(f), X));
+    const front = monomial(multiply_all(fs.filter((f) => f !== exps[0])));
+    if (exps.length !== 1 || !front) {
+      return undefined;
+    }
+    const [base, g] = [cadr(exps[0]), caddr(exps[0])];
+    const c = add_all(termsOf(g).filter((t) => !Find(t, X)));
+    const inner = monomial(subtract(g, c));
+    if (!inner || isPositive(inner[1]) !== true) {
+      return undefined;
+    }
+    const k = inner[1];
+    const a = negate(multiply(inner[0], logarithm(base)));
+    const s = divide(add(front[1], Constants.one), k);
+    const diverges = isNegative(a) === true || isPositive(s) === false;
+    if (diverges && terms.length === 1 && isPositive(front[0]) === true) {
+      return symbol(INF);
+    }
+    if (diverges || isPositive(a) !== true || isPositive(s) !== true) {
+      return undefined;
+    }
+    const value = divide(Eval(makeList(usr_symbol('gamma'), s)), multiply(k, power(a, s)));
+    sum = add(sum, multiply(multiply(front[0], power(base, c)), value));
+  }
+  return sum;
 }
 
 function zeroPowerAt(F: U, X: U, P: U): boolean {

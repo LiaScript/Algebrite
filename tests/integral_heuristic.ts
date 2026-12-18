@@ -317,4 +317,21 @@ run_test([
   // the same at exp(pi): exp(pi)/2
   'defint(sin(log(x)),x,1,exp(pi))',
   '1/2+1/2*exp(pi)',
+
+  // half-integer powers: u = sqrt(x) gives 2*u^2*exp(-u^2)
+  'integral(sqrt(x)*exp(-x))',
+  '1/2*pi^(1/2)*erf(x^(1/2))-x^(1/2)*exp(-x)',
+
+  'integral(exp(-x)/sqrt(x))',
+  'pi^(1/2)*erf(x^(1/2))',
+
+  'chk(x^(5/2)*exp(-2*x))',
+  '1',
+
+  // by parts first
+  'chk(x^(-5/2)*exp(-2*x))',
+  '1',
+
+  'chk(sqrt(x)*exp(1-x/2))',
+  '1',
 ]);

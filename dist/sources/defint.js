@@ -16,10 +16,12 @@ const is_1 = require("./is");
 const limit_1 = require("./limit");
 const bignum_1 = require("./bignum");
 const list_1 = require("./list");
+const log_1 = require("./log");
 const fourier_1 = require("./fourier");
 const piecewise_1 = require("./piecewise");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
+const power_1 = require("./power");
 const real_1 = require("./real");
 const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
@@ -105,6 +107,10 @@ function definite(F, X, A, B) {
     if (split) {
         return split.some((q) => defs_1.car(q) === symbol_1.symbol(defs_1.DEFINT)) ? unevaluated : split.reduce((s, q) => add_1.add(s, q));
     }
+    const gamma = gammaIntegral(F, X, A, B);
+    if (gamma) {
+        return gamma;
+    }
     // an integrand with a pole inside the interval is an improper
     // integral; the antiderivative evaluated at the bounds would be wrong
     // (-2 for 1/x^2 from -1 to 1, which diverges)
@@ -140,6 +146,60 @@ function definite(F, X, A, B) {
         return unevaluated;
     }
     return add_1.add(add_1.subtract(arg1, arg2), dir < 0 ? multiply_1.negate(jumps) : jumps);
+}
+// int_0^inf X^p*exp(c-a*X^k) dX = exp(c)*Gamma(s)/(k*a^s), s = (p+1)/k, for
+// k, a, s > 0, term by term in a sum. A single term with a < 0 or s <= 0
+// diverges. undefined: other shape, or a sign that is not known.
+function gammaIntegral(F, X, A, B) {
+    if (A === symbol_1.symbol(defs_1.INF) && is_1.isZeroAtomOrTensor(B)) {
+        const reversed = gammaIntegral(F, X, B, A);
+        return reversed && multiply_1.negate(reversed);
+    }
+    if (!is_1.isZeroAtomOrTensor(A) || B !== symbol_1.symbol(defs_1.INF)) {
+        return undefined;
+    }
+    const termsOf = (p) => (defs_1.isadd(p) ? p.tail() : [p]);
+    const terms = termsOf(F);
+    const isPowerOfX = (f) => f === X || (defs_1.ispower(f) && defs_1.cadr(f) === X && !find_1.Find(defs_1.caddr(f), X));
+    // [constant, exponent] of a term constant*X^exponent
+    const monomial = (t) => {
+        const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+        const dependent = fs.filter((f) => find_1.Find(f, X));
+        if (dependent.length > 1 || !dependent.every(isPowerOfX)) {
+            return undefined;
+        }
+        const [x] = dependent;
+        const exponent = !x ? defs_1.Constants.zero : x === X ? defs_1.Constants.one : defs_1.caddr(x);
+        return [multiply_1.multiply_all(fs.filter((f) => f !== x)), exponent];
+    };
+    let sum = defs_1.Constants.zero;
+    for (const term of terms) {
+        const fs = defs_1.ismultiply(term) ? term.tail() : [term];
+        const exps = fs.filter((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), X) && find_1.Find(defs_1.caddr(f), X));
+        const front = monomial(multiply_1.multiply_all(fs.filter((f) => f !== exps[0])));
+        if (exps.length !== 1 || !front) {
+            return undefined;
+        }
+        const [base, g] = [defs_1.cadr(exps[0]), defs_1.caddr(exps[0])];
+        const c = add_1.add_all(termsOf(g).filter((t) => !find_1.Find(t, X)));
+        const inner = monomial(add_1.subtract(g, c));
+        if (!inner || assume_1.isPositive(inner[1]) !== true) {
+            return undefined;
+        }
+        const k = inner[1];
+        const a = multiply_1.negate(multiply_1.multiply(inner[0], log_1.logarithm(base)));
+        const s = multiply_1.divide(add_1.add(front[1], defs_1.Constants.one), k);
+        const diverges = assume_1.isNegative(a) === true || assume_1.isPositive(s) === false;
+        if (diverges && terms.length === 1 && assume_1.isPositive(front[0]) === true) {
+            return symbol_1.symbol(defs_1.INF);
+        }
+        if (diverges || assume_1.isPositive(a) !== true || assume_1.isPositive(s) !== true) {
+            return undefined;
+        }
+        const value = multiply_1.divide(eval_1.Eval(list_1.makeList(symbol_1.usr_symbol('gamma'), s)), multiply_1.multiply(k, power_1.power(a, s)));
+        sum = add_1.add(sum, multiply_1.multiply(multiply_1.multiply(front[0], power_1.power(base, c)), value));
+    }
+    return sum;
 }
 function zeroPowerAt(F, X, P) {
     try {

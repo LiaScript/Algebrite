@@ -60,6 +60,7 @@ function heuristicIntegral(F, X, depth) {
     const r = expTrig(G, X) ||
         (isExpLinear(G, X) ? linearizeTrig(G, X, depth) : undefined) ||
         trigOfLog(G, X, depth) ||
+        halfPower(G, X, depth) ||
         absLinear(G, X) ||
         quadraticLog(G, X) ||
         completeSquare(G, X, depth) ||
@@ -205,6 +206,40 @@ function trigOfLog(F, X, depth) {
     const G = eval_1.Eval(subst_1.subst(subst_1.subst(F, log, u), X, multiply_1.divide(add_1.subtract(expu, b), a)));
     const I = tryIntegral(multiply_1.divide(multiply_1.multiply(G, expu), a), u, depth);
     return I && eval_1.Eval(subst_1.subst(I, u, log));
+}
+// X^(m/2), m odd, times exp, sin or cos of a linear argument: u = sqrt(X)
+// gives 2*u^(m+1)*exp(a*u^2), an erf (or a Fresnel integral). Below -1/2 one
+// integration by parts raises the power first.
+function halfPower(F, X, depth) {
+    const fs = factorsOf(F);
+    const half = fs.find((f) => defs_1.ispower(f) && defs_1.cadr(f) === X && is_1.equalq(fraction(defs_1.caddr(f)), 1, 2));
+    if (!half || fs.length !== 2) {
+        return undefined;
+    }
+    const other = fs.find((f) => f !== half);
+    const trig = (isFn(other, defs_1.SIN) || isFn(other, defs_1.COS)) && slope(defs_1.cadr(other), X);
+    if (!trig && !isExpLinear(other, X)) {
+        return undefined;
+    }
+    const p1 = add_1.add(defs_1.caddr(half), defs_1.Constants.one);
+    if (is_1.isnegativenumber(p1)) {
+        const next = power_1.power(X, p1);
+        const rest = tryIntegral(multiply_1.multiply(next, derivative_1.derivative(other, X)), X, depth);
+        return rest && multiply_1.divide(add_1.subtract(multiply_1.multiply(next, other), rest), p1);
+    }
+    // exp(a*x+c) = exp(c)*exp(a*x), the table has no exp(a*u^2+c)
+    const c = trig ? defs_1.Constants.one : eval_1.Eval(subst_1.subst(other, X, defs_1.Constants.zero));
+    const f = trig
+        ? other
+        : power_1.power(defs_1.cadr(other), multiply_1.multiply(slope(defs_1.caddr(other), X), X));
+    const u = symbol_1.usr_symbol('integral_u');
+    const G = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), power_1.power(u, add_1.subtract(multiply_1.multiply(bignum_1.integer(2), p1), defs_1.Constants.one))), eval_1.Eval(subst_1.subst(f, X, power_1.power(u, bignum_1.integer(2)))));
+    const I = tryIntegral(G, u, depth);
+    return I && multiply_1.multiply(c, eval_1.Eval(subst_1.subst(I, u, power_1.power(X, bignum_1.rational(1, 2)))));
+}
+// p mod 1 for a rational p
+function fraction(p) {
+    return defs_1.isrational(p) ? new defs_1.Num(p.a.mod(p.b).add(p.b).mod(p.b), p.b) : defs_1.Constants.zero;
 }
 // abs(g) with g = a*X+b: g*abs(g)/(2*a)
 function absLinear(F, X) {
