@@ -1000,4 +1000,24 @@ run_test([
 
   'limit(piecewise(1,x>-10^10,2),x,-inf)',
   '2',
+
+  // sin(x) > 0 holds and fails again for arbitrarily large x: the values
+  // 1 and 2 both occur, no limit
+  'limit(piecewise(1,sin(x)>0,2),x,inf)',
+  'Stop: limit: the limit does not exist: piecewise keeps switching between branches with different limits',
+
+  // both branches tend to 0, so the switching does not matter
+  'limit(piecewise(exp(-x),sin(x)>0,1/x),x,inf)',
+  '0',
+
+  // and(sin(x)>0, x<5) fails for x > 5
+  'limit(piecewise(1,and(sin(x)>0,x<5),2),x,inf)',
+  '2',
+
+  // 1/x -> 0, but from above for x -> inf and from below for x -> -inf
+  'limit(piecewise(1,1/x>0,2),x,inf)',
+  '1',
+
+  'limit(piecewise(1,1/x>0,2),x,-inf)',
+  '2',
 ]);

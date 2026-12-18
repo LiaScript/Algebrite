@@ -85,7 +85,7 @@ import {
   hasPiecewise,
   isPiecewise,
   resolvePiecewise,
-  resolvePiecewiseWith,
+  resolvePiecewiseAll,
 } from './piecewise';
 import { power } from './power';
 import { makeList } from './list';
@@ -232,12 +232,29 @@ export function limit(F: U, X: U, A: U, sides: number[] = [-1, 1]): U {
 
 function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
   if (isInfinite(A) && hasPiecewise(F)) {
-    // the branch whose condition holds for all large x; when the limits
-    // cannot decide (l-r -> 0), the branch at +-1e9
-    const G =
-      resolvePiecewiseWith(F, (c) => eventually(c, X, A)) ??
-      resolvePiecewise(F, X, double(A === symbol(INF) ? 1e9 : -1e9));
-    F = G === undefined ? F : Eval(G);
+    // the branch whose condition holds for all large x; a condition that is
+    // not decided leaves several, which must all have the same limit
+    let oscillates = false;
+    const Fs = resolvePiecewiseAll(F, (c) =>
+      eventually(c, X, A, () => (oscillates = true))
+    );
+    if (Fs === undefined) {
+      // ponytail: too many undecided conditions, the branch at +-1e9
+      const G = resolvePiecewise(F, X, double(A === symbol(INF) ? 1e9 : -1e9));
+      F = G === undefined ? F : Eval(G);
+    } else if (Fs.length === 1) {
+      F = Eval(Fs[0]);
+    } else if (Fs.length > 1) {
+      const Ls = Fs.map((G) => limit(Eval(G), X, A, sides));
+      if (Ls.every((L) => equal(L, Ls[0]))) {
+        return Ls[0];
+      }
+      stop(
+        oscillates
+          ? 'limit: the limit does not exist: piecewise keeps switching between branches with different limits'
+          : 'limit: could not decide which branch of piecewise holds for large values'
+      );
+    }
   }
   F = unboundFloors(F, X, A, sides);
   const viaExp = powerLimit(F, X, A, sides);
@@ -1002,33 +1019,54 @@ function finiteOrInfinite(f: () => U): U | undefined {
 }
 
 // whether condition c holds for all x near A = +-inf: comparisons by the
-// sign of limit(l-r), undefined when that is 0 or unknown
-function eventually(c: U, X: U, A: U): boolean | undefined {
+// sign of limit(l-r), when that is 0 by the lowest order of l-r in t = 1/x;
+// undefined when it is not known, then oscillating() is called when l-r
+// has no limit (sin(x) > 0 holds and fails again and again)
+function eventually(
+  c: U,
+  X: U,
+  A: U,
+  oscillating: () => void = () => {}
+): boolean | undefined {
   if (!iscons(c)) {
     return undefined;
   }
   const head = car(c);
   if (head === symbol(AND) || head === symbol(OR)) {
-    const v = c.tail().map((q) => eventually(q, X, A));
+    const v = c.tail().map((q) => eventually(q, X, A, oscillating));
     const [win, lose] = head === symbol(AND) ? [false, true] : [true, false];
     return v.includes(win) ? win : v.every((b) => b === lose) ? lose : undefined;
   }
   if (head === symbol(NOT)) {
-    const v = eventually(cadr(c), X, A);
+    const v = eventually(cadr(c), X, A, oscillating);
     return v === undefined ? undefined : !v;
   }
   if (![TESTLT, TESTLE, TESTGT, TESTGE, TESTEQ].some((r) => head === symbol(r))) {
     return undefined;
   }
+  const g = subtract(cadr(c), caddr(c));
   let L: U;
   try {
-    L = limit(subtract(cadr(c), caddr(c)), X, A, [1]);
+    L = limit(g, X, A, [1]);
   } catch (e) {
+    if (String(e).includes('does not exist')) {
+      oscillating();
+    }
     return undefined;
   }
   const d = zzfloat(L);
-  const sign =
+  let sign =
     L === symbol(INF) ? 1 : isInfinite(L) ? -1 : isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+  if (!sign && isZeroAtomOrTensor(L)) {
+    // 1/x > 0: l-r tends to 0 from one side
+    const T = usr_symbol('$t');
+    try {
+      const gt = Eval(subst(g, X, divide(A === symbol(INF) ? Constants.one : Constants.negOne, T)));
+      sign = (lowestOrderSign(numerator(gt), T) || 0) * (lowestOrderSign(denominator(gt), T) || 0);
+    } catch (e) {
+      sign = 0;
+    }
+  }
   if (!sign) {
     return undefined;
   }

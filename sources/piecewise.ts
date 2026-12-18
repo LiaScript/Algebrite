@@ -181,29 +181,44 @@ export function resolvePiecewise(p: U, X: U, at: U): U | undefined {
 }
 
 // p with every piecewise replaced by the branch whose condition decide()
-// calls true first; undefined when decide cannot tell
-export function resolvePiecewiseWith(
+// calls true first, for each condition it cannot tell (undefined) both
+// ways: the list of candidates, undefined when there are more than 16
+export function resolvePiecewiseAll(
   p: U,
   decide: (condition: U) => boolean | undefined
-): U | undefined {
+): U[] | undefined {
+  const MAX = 16;
   if (!iscons(p)) {
-    return p;
+    return [p];
   }
   if (isPiecewise(p)) {
     const { pairs, otherwise } = branches(p);
+    const out: U[] = [];
     for (const [value, condition] of pairs) {
       const c = decide(condition);
-      if (c === undefined) {
+      if (c === false) {
+        continue;
+      }
+      const vs = resolvePiecewiseAll(value, decide);
+      if (vs === undefined || out.push(...vs) > MAX) {
         return undefined;
       }
       if (c) {
-        return resolvePiecewiseWith(value, decide);
+        return out;
       }
     }
-    return otherwise === undefined ? undefined : resolvePiecewiseWith(otherwise, decide);
+    const vs = otherwise === undefined ? [] : resolvePiecewiseAll(otherwise, decide);
+    return vs === undefined || out.push(...vs) > MAX ? undefined : out;
   }
-  const parts = p.tail().map((q) => resolvePiecewiseWith(q, decide));
-  return parts.some((q) => q === undefined) ? undefined : makeList(car(p), ...parts);
+  let out: U[][] = [[]];
+  for (const q of p.tail()) {
+    const vs = resolvePiecewiseAll(q, decide);
+    if (vs === undefined || out.length * vs.length > MAX) {
+      return undefined;
+    }
+    out = ([] as U[][]).concat(...out.map((args) => vs.map((v) => [...args, v])));
+  }
+  return out.map((args) => makeList(car(p), ...args));
 }
 
 type Cut = { u: U; d: number };

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseWith = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -145,28 +145,43 @@ function resolvePiecewise(p, X, at) {
 }
 exports.resolvePiecewise = resolvePiecewise;
 // p with every piecewise replaced by the branch whose condition decide()
-// calls true first; undefined when decide cannot tell
-function resolvePiecewiseWith(p, decide) {
+// calls true first, for each condition it cannot tell (undefined) both
+// ways: the list of candidates, undefined when there are more than 16
+function resolvePiecewiseAll(p, decide) {
+    const MAX = 16;
     if (!defs_1.iscons(p)) {
-        return p;
+        return [p];
     }
     if (isPiecewise(p)) {
         const { pairs, otherwise } = branches(p);
+        const out = [];
         for (const [value, condition] of pairs) {
             const c = decide(condition);
-            if (c === undefined) {
+            if (c === false) {
+                continue;
+            }
+            const vs = resolvePiecewiseAll(value, decide);
+            if (vs === undefined || out.push(...vs) > MAX) {
                 return undefined;
             }
             if (c) {
-                return resolvePiecewiseWith(value, decide);
+                return out;
             }
         }
-        return otherwise === undefined ? undefined : resolvePiecewiseWith(otherwise, decide);
+        const vs = otherwise === undefined ? [] : resolvePiecewiseAll(otherwise, decide);
+        return vs === undefined || out.push(...vs) > MAX ? undefined : out;
     }
-    const parts = p.tail().map((q) => resolvePiecewiseWith(q, decide));
-    return parts.some((q) => q === undefined) ? undefined : list_1.makeList(defs_1.car(p), ...parts);
+    let out = [[]];
+    for (const q of p.tail()) {
+        const vs = resolvePiecewiseAll(q, decide);
+        if (vs === undefined || out.length * vs.length > MAX) {
+            return undefined;
+        }
+        out = [].concat(...out.map((args) => vs.map((v) => [...args, v])));
+    }
+    return out.map((args) => list_1.makeList(defs_1.car(p), ...args));
 }
-exports.resolvePiecewiseWith = resolvePiecewiseWith;
+exports.resolvePiecewiseAll = resolvePiecewiseAll;
 // The break points of the piecewise functions in p: the zeros of l-r for
 // every comparison of their conditions, sorted. undefined when one cannot
 // be found.

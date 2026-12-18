@@ -154,12 +154,28 @@ function limit(F, X, A, sides = [-1, 1]) {
 }
 exports.limit = limit;
 function limitGuarded(F, X, A, sides) {
-    var _a;
     if (isInfinite(A) && piecewise_1.hasPiecewise(F)) {
-        // the branch whose condition holds for all large x; when the limits
-        // cannot decide (l-r -> 0), the branch at +-1e9
-        const G = (_a = piecewise_1.resolvePiecewiseWith(F, (c) => eventually(c, X, A))) !== null && _a !== void 0 ? _a : piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
-        F = G === undefined ? F : eval_1.Eval(G);
+        // the branch whose condition holds for all large x; a condition that is
+        // not decided leaves several, which must all have the same limit
+        let oscillates = false;
+        const Fs = piecewise_1.resolvePiecewiseAll(F, (c) => eventually(c, X, A, () => (oscillates = true)));
+        if (Fs === undefined) {
+            // ponytail: too many undecided conditions, the branch at +-1e9
+            const G = piecewise_1.resolvePiecewise(F, X, bignum_1.double(A === symbol_1.symbol(defs_1.INF) ? 1e9 : -1e9));
+            F = G === undefined ? F : eval_1.Eval(G);
+        }
+        else if (Fs.length === 1) {
+            F = eval_1.Eval(Fs[0]);
+        }
+        else if (Fs.length > 1) {
+            const Ls = Fs.map((G) => limit(eval_1.Eval(G), X, A, sides));
+            if (Ls.every((L) => misc_1.equal(L, Ls[0]))) {
+                return Ls[0];
+            }
+            run_1.stop(oscillates
+                ? 'limit: the limit does not exist: piecewise keeps switching between branches with different limits'
+                : 'limit: could not decide which branch of piecewise holds for large values');
+        }
     }
     F = unboundFloors(F, X, A, sides);
     const viaExp = powerLimit(F, X, A, sides);
@@ -890,33 +906,50 @@ function finiteOrInfinite(f) {
     }
 }
 // whether condition c holds for all x near A = +-inf: comparisons by the
-// sign of limit(l-r), undefined when that is 0 or unknown
-function eventually(c, X, A) {
+// sign of limit(l-r), when that is 0 by the lowest order of l-r in t = 1/x;
+// undefined when it is not known, then oscillating() is called when l-r
+// has no limit (sin(x) > 0 holds and fails again and again)
+function eventually(c, X, A, oscillating = () => { }) {
     if (!defs_1.iscons(c)) {
         return undefined;
     }
     const head = defs_1.car(c);
     if (head === symbol_1.symbol(defs_1.AND) || head === symbol_1.symbol(defs_1.OR)) {
-        const v = c.tail().map((q) => eventually(q, X, A));
+        const v = c.tail().map((q) => eventually(q, X, A, oscillating));
         const [win, lose] = head === symbol_1.symbol(defs_1.AND) ? [false, true] : [true, false];
         return v.includes(win) ? win : v.every((b) => b === lose) ? lose : undefined;
     }
     if (head === symbol_1.symbol(defs_1.NOT)) {
-        const v = eventually(defs_1.cadr(c), X, A);
+        const v = eventually(defs_1.cadr(c), X, A, oscillating);
         return v === undefined ? undefined : !v;
     }
     if (![defs_1.TESTLT, defs_1.TESTLE, defs_1.TESTGT, defs_1.TESTGE, defs_1.TESTEQ].some((r) => head === symbol_1.symbol(r))) {
         return undefined;
     }
+    const g = add_1.subtract(defs_1.cadr(c), defs_1.caddr(c));
     let L;
     try {
-        L = limit(add_1.subtract(defs_1.cadr(c), defs_1.caddr(c)), X, A, [1]);
+        L = limit(g, X, A, [1]);
     }
     catch (e) {
+        if (String(e).includes('does not exist')) {
+            oscillating();
+        }
         return undefined;
     }
     const d = float_1.zzfloat(L);
-    const sign = L === symbol_1.symbol(defs_1.INF) ? 1 : isInfinite(L) ? -1 : defs_1.isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+    let sign = L === symbol_1.symbol(defs_1.INF) ? 1 : isInfinite(L) ? -1 : defs_1.isdouble(d) && d.d !== 0 ? Math.sign(d.d) : 0;
+    if (!sign && is_1.isZeroAtomOrTensor(L)) {
+        // 1/x > 0: l-r tends to 0 from one side
+        const T = symbol_1.usr_symbol('$t');
+        try {
+            const gt = eval_1.Eval(subst_1.subst(g, X, multiply_1.divide(A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne, T)));
+            sign = (lowestOrderSign(numerator_1.numerator(gt), T) || 0) * (lowestOrderSign(denominator_1.denominator(gt), T) || 0);
+        }
+        catch (e) {
+            sign = 0;
+        }
+    }
     if (!sign) {
         return undefined;
     }
