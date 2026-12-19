@@ -51,7 +51,7 @@ import { trigProductToSum } from './integral_heuristic';
 import { hasEasyFactors } from './integral_algebraic';
 import { isinteger, isplusone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { repeated } from './invlaplace_periodic';
-import { byRules, higherDegree } from './invlaplace_rules';
+import { byRules, higherDegree, overQuarticPower } from './invlaplace_rules';
 import { limit } from './limit';
 import { makeList } from './list';
 import { logarithm } from './log';
@@ -566,7 +566,7 @@ function partialFraction(G: U, s: U, t: U): U | null {
   const d2 = derivative(d1, s);
   const lin = linear(N, s);
   if (Find(d2, s)) {
-    return n === 1 ? higherDegree(N, base, s, t) : null;
+    return n === 1 ? higherDegree(N, base, s, t) : overQuarticPower(N, base, n, s, t);
   }
   if (lin === null) {
     return null;

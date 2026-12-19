@@ -28,6 +28,7 @@ import {
   isNumericAtom,
   istensor,
   LAPLACE,
+  LIMIT,
   NIL,
   PI,
   POWER,
@@ -41,7 +42,7 @@ import {
   U,
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { collectUserSymbols, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { boundToValue, evalTransform } from './at';
@@ -57,8 +58,10 @@ import { evalExactly, zzfloat } from './float';
 import { gamma } from './gamma';
 import { imag } from './imag';
 import { trigProductToSum } from './integral_heuristic';
-import { isZeroAtomOrTensor } from './is';
+import { integral } from './integral';
+import { ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { laplace, linear } from './laplace';
+import { limit } from './limit';
 import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { modAsFloor } from './mod';
@@ -66,6 +69,7 @@ import { divide, multiply, negate } from './multiply';
 import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
 import { numerator } from './numerator';
+import { quarticPower } from './quartic_power';
 import { rationalize } from './rationalize';
 import { real } from './real';
 import { rootsList } from './roots';
@@ -74,6 +78,7 @@ import { simplify } from './simplify';
 import { zerosBetween } from './solve_inequality';
 import { solveEquation } from './solve_transcendental';
 import { subst } from './subst';
+import { taylor } from './taylor';
 
 // Fourier series and Fourier transform.
 //
@@ -654,6 +659,13 @@ export function fourier(f: U, x: U, w: U): U {
     return failed(F) ? makeList(usr_symbol(FOURIER), f, x, w) : F;
   }
   f = sum(terms(f).map((t) => singleTrig(t, x)));
+  // heaviside(1-abs(x))/x has no integral at the pole for its pieces
+  if (kinks(f, x).length && terms(f).every((t) => factors(t).some((g) => isInverse(g, x)))) {
+    const F = overX(multiply(f, x), x, w);
+    if (F) {
+      return F;
+    }
+  }
   // abs, sgn and heaviside: piece by piece, the terms of
   // heaviside(x)*exp(-x) = exp(-x)/2 + sgn(x)*exp(-x)/2 have no transform
   // of their own
@@ -761,11 +773,54 @@ function term(t: U, x: U, w: U): U {
   if (F === null || failed(F)) {
     F = overLinearFactors(dep, x, w) || F;
   }
+  if (F === null || failed(F)) {
+    F = gaussStep(dep, x, w) || F;
+  }
   if ((F === null || failed(F)) && kinks(g, x).length) {
     F = piecewise(g, x, w) || F;
   }
   return multiply(c, F || makeList(usr_symbol(FOURIER), g, x, w));
 }
+
+// exp(-A x^2 + B x + C) sgn(a x + c): with h = (B - i w)/(2 A) the bell curve is
+// sqrt(pi/A) exp(C + A h^2), the step at x0 = -c/a makes it erf(sqrt(A) (h - x0))
+// times that
+function gaussStep(dep: U[], x: U, w: U): U | null {
+  const step = dep.find((g) => isfn(g, SGN));
+  const e = dep.find((g) => isexp(g));
+  const lin = step && linear(cadr(step), x);
+  const bell = dep.length === 2 && lin && e && single(e, x, w);
+  const s = bell && sign3(lin[0]);
+  if (!s) {
+    return null;
+  }
+  const d1 = derivative(caddr(e), x);
+  const A = divide(derivative(d1, x), integer(-2));
+  const h = divide(subtract(Eval(subst(d1, x, Constants.zero)), multiply(i(), w)), multiply(integer(2), A));
+  const x0 = negate(divide(lin[1], lin[0]));
+  return multiply(multiply(integer(s), bell), call(ERF, multiply(power(A, rational(1, 2)), subtract(h, x0))));
+}
+
+// f = g/x as a principal value: F' = -i G, and F has opposite limits at +-inf
+function overX(g: U, x: U, w: U): U | null {
+  const G = fourier(g, x, w);
+  if (failed(G) || Find(G, symbol(DIRAC))) {
+    return null;
+  }
+  try {
+    const H = integral(G, w);
+    const [L1, L2] = [symbol(INF), minusInf()].map((at) => limit(H, w, at));
+    const middle = divide(add(L1, L2), integer(2));
+    return [L1, L2].some((L) => Find(L, symbol(INF)) || Find(L, symbol(LIMIT)))
+      ? null
+      : multiply(negate(i()), subtract(H, middle));
+  } catch (e) {
+    check_esc_flag();
+    return null; // no antiderivative, or no limit: exp(-x)*heaviside(x)/x
+  }
+}
+
+const isInverse = (g: U, x: U) => car(g) === symbol(POWER) && cadr(g) === x && nativeInt(caddr(g)) === -1;
 
 // c/((x-r1)^m (x-r2)^n ...), the r may be complex
 function overLinearFactors(dep: U[], x: U, w: U): U | null {
@@ -885,31 +940,74 @@ function productRule(dep: U[], x: U, w: U): U | null {
   if (p >= 0) {
     const n = xPower(dep[p], x);
     let G = fourier(others(p), x, w);
-    // exp(-abs(w))/w = 1/w-sgn(w)+...: the impulse in its derivative is lost
-    if (kinkAtPole(G, w)) {
-      return null;
-    }
     for (let k = 0; k < n; k++) {
-      G = multiply(i(), settleImpulses(derivative(G, w), w));
+      const D = derivativeOfTransform(G, w);
+      if (D === null) {
+        return null;
+      }
+      G = multiply(i(), D);
     }
     return G;
   }
-  return null;
+  const q = dep.findIndex((g) => isInverse(g, x));
+  return q >= 0 && dep.length > 1 ? overX(others(q), x, w) : null;
 }
 
-// a term with abs(u) or sgn(u) beside a factor 1/v^n that is infinite at u = 0
-function kinkAtPole(G: U, w: U): boolean {
-  return terms(G).some((t) => {
+// G' with its impulses. exp(-abs(w))/w = 1/w-sgn(w)+... has a kink at its pole,
+// where the rules of derivative see no impulse: it comes from the jump of the
+// part without the pole, whose own terms must agree on both sides.
+function derivativeOfTransform(G: U, w: U): U | null {
+  const ats = kinksAtPoles(G, w);
+  if (ats.length === 0) {
+    return settleImpulses(derivative(G, w), w);
+  }
+  const [smooth, impulses] = [false, true].map((b) => sum(terms(G).filter((t) => !!Find(t, symbol(DIRAC)) === b)));
+  const isAt = (g: U) =>
+    isfn(g, DIRAC) && ats.some((at) => isZeroAtomOrTensor(simplify(Eval(subst(cadr(g), w, at)))));
+  let D = settleImpulses(
+    add(sum(terms(derivative(smooth, w)).filter((t) => !factors(t).some(isAt))), derivative(impulses, w)),
+    w
+  );
+  for (const at of ats) {
+    const series = [1, -1].map((side) => {
+      const us = kinks(smooth, w).filter((u) => isZeroAtomOrTensor(simplify(Eval(subst(u, w, at)))));
+      const oneSide = us.reduce((F, u) => {
+        const lin = linear(u, w);
+        const s = integer(side * ((lin && sign3(lin[0])) || NaN));
+        return subst(subst(F, makeList(symbol(ABS), u), multiply(s, u)), makeList(symbol(SGN), u), s);
+      }, smooth);
+      return taylor(Eval(oneSide), w, Constants.zero, at);
+    });
+    const jump = simplify(subtract(series[0], series[1]));
+    if (Find(jump, w)) {
+      return null;
+    }
+    D = add(D, multiply(jump, call(DIRAC, subtract(w, at))));
+  }
+  return D;
+}
+
+// where a term has abs(u) or sgn(u), u = 0, beside a factor 1/v^n that is
+// infinite there
+function kinksAtPoles(G: U, w: U): U[] {
+  const found: U[] = [];
+  terms(G).forEach((t) => {
     const poles = factors(t).filter(
       (g) => car(g) === symbol(POWER) && nativeInt(caddr(g)) < 0 && Find(g, w) && linear(cadr(g), w)
     );
     const rest = poles.reduce(divide, t);
-    return poles.some((g) => {
+    poles.forEach((g) => {
       const [a, b] = linear(cadr(g), w);
       const at = negate(divide(b, a));
-      return kinks(rest, w).some((u) => isZeroAtomOrTensor(simplify(subst(u, w, at))));
+      if (
+        kinks(rest, w).some((u) => isZeroAtomOrTensor(simplify(Eval(subst(u, w, at))))) &&
+        !found.some((p) => isZeroAtomOrTensor(simplify(subtract(p, at))))
+      ) {
+        found.push(at);
+      }
     });
   });
+  return found;
 }
 
 // h(w)*dirac(a*w+b) = h(-b/a)*dirac(a*w+b)
@@ -1019,7 +1117,7 @@ function reciprocal(base: U, n: number, x: U, w: U): U | null {
   const d1 = derivative(base, x);
   const d2 = derivative(d1, x);
   if (Find(d2, x)) {
-    return n === 1 ? biquadratic(base, x, w) : null;
+    return n === 1 ? biquadratic(base, x, w) : biquadraticPower(base, n, x, w);
   }
   if (isZeroAtomOrTensor(d2)) {
     // 1/(x - x0) -> -i pi sgn(w) exp(-i w x0) for a real x0 (principal
@@ -1082,6 +1180,28 @@ function reciprocal(base: U, n: number, x: U, w: U): U | null {
   }
   const [F1, F2] = [pole(add(h, q), 1), pole(subtract(h, q), 1)];
   return F1 && F2 && divide(subtract(F1, F2), multiply(multiply(integer(2), q), b2));
+}
+
+// 1/(c (x^4 + p x^2 + q2))^n, n > 1, real and even
+function biquadraticPower(base: U, n: number, x: U, w: U): U | null {
+  const [c0, c1, c2, c3, c] = ispolyexpandedform(base, x) ? coeff(base, x) : [];
+  if (!c || coeff(base, x).length !== 5 || ![c1, c3].every(isZeroAtomOrTensor)) {
+    return null;
+  }
+  const v = call(ABS, w);
+  const damped = (r: U) => exponential(negate(multiply(r, v)));
+  const over = (u: U, value: U) => {
+    const r = power(u, rational(1, 2));
+    return isPositive(value) === true ? divide(multiply(pi(), damped(r)), r) : null;
+  };
+  // the zeros +-m/2 +- i r
+  const joined = (q: U, m: U, r: U) => {
+    const arg = divide(multiply(m, v), integer(2));
+    const wave = add(divide(call(COS, arg), multiply(integer(2), r)), divide(call(SIN, arg), m));
+    return divide(multiply(multiply(pi(), damped(r)), wave), q);
+  };
+  const F = quarticPower(divide(c2, c), divide(c0, c), n, over, joined);
+  return F && divide(F, power(c, integer(n)));
 }
 
 // 1/(c (x^4 + p x^2 + q2)): with d^2 = p^2 - 4 q2 > 0 as

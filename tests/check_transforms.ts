@@ -28,8 +28,7 @@ const valuesFor = (input: string, positive: boolean) =>
 const UNSOLVED = [
   'laplace(abs(t-floor(t)-1/2),t,s)', 'laplace(abs(tan(t)),t,s)', 'laplace(floor(a*t),t,s)', 'laplace(abs(sin(a*t+1)),t,s)', 'fourier(max(cos(x),0),x,w)',
   'invlaplace(1/(1-exp(-s)),s,t)', 'invlaplace(1/(s*(1+exp(-s)+exp(-2*s))),s,t)', 'invlaplace(1/(s+1-exp(-s)),s,t)',
-  'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
-  'fourier(exp(-x^2)*heaviside(x),x,w)',
+  'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)', 'invlaplace(1/sqrt(s^2-1),s,t)', 'invlaplace(1/(s^3+s+1)^2,s,t)',
   'fouriercoeff(cosh(x),x,k)',
 ];
 
@@ -258,6 +257,8 @@ setup_test(() => {
     'tanh(s)/s', '1/(s*cosh(s))', '1/(s*sinh(s))', 'tanh(s/2)/s^2', '1/(s^2*(1-exp(-2*s)))', '1/((s+1)*(1-exp(-s)))', '1/((s+1)*(1-exp(-s)/2))', '1/((s^2+1)*(1-exp(-s)))', '1/((s+1)^2*(1-exp(-s)))',
     '1/((s^2+2*s+2)*(1-exp(-s)))', 'exp(-3*s)/(s*(1-exp(-s)))', 'exp(-s/3)/(s^2*(1+exp(-s)))', '1/(s*(1-exp(-s))^2)', 'exp(-4*s)/((s^2+1)*(1-exp(-s))^3)', '(1-exp(-s))/(s*(1-exp(-4*s)))', '1/(s*(1-2*exp(-s)))', '(1-exp(-s))/((s^2+2*s+5)*s*(1+exp(-s)))',
     '1/(1-exp(-s))', '1/(s*(1+exp(-s)+exp(-2*s)))', '1/(s+1-exp(-s))',
+    '1/(s^4+1)^2', 's^5/(s^4+1)^2', '1/(s^4+1)^3', '1/(s*(s^4+1)^2)', '(s^3+1)/(s^4+3*s^2+1)^2', '1/(s^4-4*s^2+1)^2', 's^2/(s^4+s^2-3)^2', '1/(2*s^4-s^2+3)^2', 'exp(-s)/(s^4+1)^2',
+    '1/(s^2+1)^(3/2)', 's/(s^2+1)^(3/2)', '1/(s^2+2*s+5)^(5/2)', '1/(3*s^2+4)^(3/2)', '1/((s+1)*sqrt(s))', '1/(sqrt(s)*(2*s+3))', '1/sqrt(s^2-1)', '1/(s^3+s+1)^2',
     'exp(s^2/16)*erfc(s/4)', 'exp(s^2/4+s)*erfc(s/2+1)', 'exp(s^2/16)*erfc(s/4)/s',
   ].forEach((F) => invlaplace(F));
   ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)', '1/(s^4+a^4)', '1/((s^4+3*s^2+1)*(s+a))', 's/(s^4-a)', 's/(s^4+a^2*s^2+a^4)', 'log((s+a)/(s+b))', 'log(s+a)/s', 'arctan(a/s)', '1/sqrt(s^2+a^2)', 'exp(-a/s)/s', 'exp(-a*sqrt(s))/s', 'exp(-a*sqrt(s))/sqrt(s)', '1/(s*sqrt(s+a))', '1/(s*(1-exp(-a*s)))', 'a/((1-exp(-pi*s/a))*(s^2+a^2))', '1/((s+a)*(1+exp(-b*s)))'].forEach((F) => invlaplace(F, true));
@@ -279,11 +280,15 @@ setup_test(() => {
     '1/(x^2+2*x+5)^2', '1/(2*x^2+1)^3', 'x^3/(x^2+1)^3', 'cos(x)/(x^2+1)^2', '1/((x^2+1)^2*(x^2+4))', 'x/(x^4+1)', 'x^2/(x^4+1)', '1/(3*x^4+2*x^2+5)', '1/(x^4+3*x^2+1)', 'cos(x)*arctan(x)', 'cos(2*x)*tanh(x)', 'x^5/(x^2+1)^6', '1/(x^6+1)', '1/(x^3+1)', '1/(x^4+x^2+1)', '1/(x^4-1)', '(x+1)/(x^4+1)',
     'max(1-abs(x),0)', 'max(1-x^2,0)', 'max(min(x,2-x),0)', 'max(x,0)*exp(-x)', 'exp(-max(x,-2*x))', 'max(1-abs(x),0)*x', 'max(1-x^2,0)^2', 'max(1-abs(x),0)*cos(x)', 'max(cos(x),0)',
     '1/((x+i)*(x-2*i))', '1/((1+i*x)*(x^2+1))', '1/((x+i)^2*(x-i))', '1/((x-1)*(x+i))', 'x/((x+i)*(x+2*i))',
+    '1/(x^4+1)^2', 'x/(x^4+1)^2', 'x^3/(x^4+1)^2', '1/(x^4+1)^3', '1/(x^4+3*x^2+1)^2', 'x^2/(2*x^4-x^2+3)^2', 'cos(2*x)/(x^4+1)^2',
+    'exp(-x^2)*sgn(x)', 'x*exp(-x^2)*heaviside(x)', 'abs(x)*exp(-x^2)', 'exp(-x^2+x)*heaviside(x)', 'exp(-2*x^2)*heaviside(1-2*x)', 'exp(-x^2)*heaviside(1-abs(x))', 'exp(-x^2/2)*abs(x-1)',
+    'heaviside(2-abs(x))/x', 'exp(-abs(x))/x', 'exp(-x^2)/x', 'cos(x)*exp(-abs(x))/x',
     'heaviside(2-abs(x))*x^2', '(2-abs(x))*heaviside(2-abs(x))', 'heaviside(1-abs(x-1))', 'heaviside(abs(x)-1)*exp(-abs(x))',
     // had coefficients up to 10^55, or took longer than the time limit
     'exp(-abs(x-2))*x^2*sin(3*x-1)', 'exp(-3/2*abs(x))*cos(a*x)*x-exp(-abs(x-1))', 'exp(-x^2)+exp(-abs(x))+sgn(x)',
     'heaviside(x-1)*exp(-x)*(1+x)*x+2*(heaviside(x)-heaviside(x-2))',
   ].forEach((f) => fourier(f));
+  ['x*arctan(x)', '(x-1)*arctan(x)', 'x*arctan(2*x)', 'x*tanh(x)', 'x*erf(x)'].forEach((f) => fourier(f, false, 2));
   ['x*sgn(x)', 'abs(x)', 'abs(x-1)', 'x*heaviside(x)', 'x^2*heaviside(x)', 'abs(x)+x', 'abs(2*x+3)', 'abs(x)-abs(x-1)', 'abs(x+1)-2*abs(x)+abs(x-1)', 'heaviside(abs(x)-1)', 'sgn(x)*sgn(x-1)', 'abs(x)*sgn(x-1)', 'x*heaviside(x-1)+heaviside(x)', 'max(x,0)', 'max(x,1)', 'min(abs(x),1)'].forEach((f) => fourier(f, false, 3));
   ['exp(-a*x^2)', 'exp(-a*x^2+b*x)', 'x*exp(-a*x^2)', 'exp(-a*abs(x))', 'exp(-a*abs(x-b))', '1/(x^2+a^2)', 'x/(x^2+a^2)', '1/(x^2+a^2)^2', '1/(a*x^2+b)', 'heaviside(x)*exp(-a*x)', 'heaviside(x)*exp(-a*x)*cos(b*x)', 'heaviside(a-abs(x))', 'heaviside(x+a)-heaviside(x-a)', 'sgn(a*x-b)', 'dirac(a*x-b)', 'cos(a*x)*exp(-b*x^2)', 'cos(a*x)/(x^2+b^2)', 'sin(a*x)/x', 'sin(a*x)^2', '1/cosh(a*x)', 'tanh(a*x-b)', '1/(x^4+a^4)', '1/(a*x^2+b)^2', 'heaviside(b-abs(x-a))', 'heaviside(x+a)-2*heaviside(x)+heaviside(x-b)', '(a-abs(x))*(heaviside(x+a)-heaviside(x-a))', '1/(x-a)'].forEach((f) => fourier(f, true));
 

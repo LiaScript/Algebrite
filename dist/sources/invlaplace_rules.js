@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.byRules = exports.higherDegree = void 0;
+exports.byRules = exports.overQuarticPower = exports.higherDegree = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -24,6 +24,7 @@ const log_1 = require("./log");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const power_1 = require("./power");
+const quartic_power_1 = require("./quartic_power");
 const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
 // invlaplace beyond partial fractions with linear and quadratic denominators.
@@ -64,6 +65,38 @@ function overHigherDegree(N, D, s, t) {
     }
     return d.length === 5 && [d[1], d[3]].every(is_1.isZeroAtomOrTensor) ? biquadratic(n, d, t) : null;
 }
+// N/D^n for D = d4*s^4+d2*s^2+d0: 1/D^n and its first 4*n-2 derivatives are 0
+// at t = 0, so that s stands for d/dt
+function overQuarticPower(N, D, n, s, t) {
+    const d = is_1.ispolyexpandedform(D, s) ? coeff_1.coeff(D, s) : [];
+    const c = find_1.Find(N, s) ? (is_1.ispolyexpandedform(N, s) ? coeff_1.coeff(N, s) : null) : [N];
+    if (d.length !== 5 || ![d[1], d[3]].every(is_1.isZeroAtomOrTensor) || !c || c.length > 4 * n) {
+        return null;
+    }
+    const half = (u) => multiply_1.divide(u, bignum_1.integer(2));
+    // 1/(s^2+r)
+    const over = (r, value) => {
+        const sign = assume_1.isPositive(value) === true ? 1 : assume_1.isPositive(multiply_1.negate(value)) === true ? -1 : 0;
+        const w = sqrt(sign < 0 ? multiply_1.negate(r) : r);
+        return sign ? multiply_1.divide(call(sign < 0 ? defs_1.SINH : defs_1.SIN, multiply_1.multiply(w, t)), w) : null;
+    };
+    // ((s+m)/(s^2+m*s+q)-(s-m)/(s^2-m*s+q))/(2*m*q)
+    const joined = (q, m, v) => {
+        const at = (b) => multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(b, t))), add_1.add(call(defs_1.COS, multiply_1.multiply(v, t)), multiply_1.multiply(multiply_1.divide(b, v), call(defs_1.SIN, multiply_1.multiply(v, t)))));
+        return multiply_1.divide(add_1.subtract(at(half(m)), at(multiply_1.negate(half(m)))), multiply_1.multiply(bignum_1.integer(2), multiply_1.multiply(m, q)));
+    };
+    let f = quartic_power_1.quarticPower(multiply_1.divide(d[2], d[4]), multiply_1.divide(d[0], d[4]), n, over, joined);
+    if (!f) {
+        return null;
+    }
+    let total = defs_1.Constants.zero;
+    for (const ck of c) {
+        total = add_1.add(total, multiply_1.multiply(ck, f));
+        f = derivative_1.derivative(f, t);
+    }
+    return multiply_1.divide(total, power_1.power(d[4], bignum_1.integer(n)));
+}
+exports.overQuarticPower = overQuarticPower;
 // with p = d2/d4, q2 = d0/d4: for p^2 > 4*q2 over (s^2+r1)*(s^2+r2), else over
 // (s^2+m*s+q)*(s^2-m*s+q) with q^2 = q2, m^2 = 2*q-p
 function biquadratic(n, d, t) {
@@ -138,9 +171,11 @@ function table(dep, s, t) {
     if (l) {
         return dep.length === 2 ? logOverPower(defs_1.cadr(l), others(dep, l), s, t) : null;
     }
-    // 1/sqrt(b2*((s-h)^2+w2)) -> exp(h*t)*besselj(0,sqrt(w2)*t)/sqrt(b2)
+    // 1/(b2*((s-h)^2+a^2))^(n+1/2) ->
+    // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2))
     const g = dep[0];
-    if (dep.length !== 1 || !isFn(g, defs_1.POWER) || !misc_1.equal(defs_1.caddr(g), bignum_1.rational(-1, 2)) || !is_1.ispolyexpandedform(defs_1.cadr(g), s)) {
+    const n = isFn(g, defs_1.POWER) ? bignum_1.nativeInt(add_1.subtract(bignum_1.rational(-1, 2), defs_1.caddr(g))) : NaN;
+    if (dep.length !== 1 || !(n >= 0 && n <= 20) || !is_1.ispolyexpandedform(defs_1.cadr(g), s)) {
         return null;
     }
     const b = coeff_1.coeff(defs_1.cadr(g), s);
@@ -149,9 +184,13 @@ function table(dep, s, t) {
     }
     const h = multiply_1.divide(b[1], multiply_1.multiply(bignum_1.integer(-2), b[2]));
     const w2 = add_1.subtract(multiply_1.divide(b[0], b[2]), power_1.power(h, bignum_1.integer(2)));
-    return assume_1.isPositive(w2) === true
-        ? multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(h, t)), call(defs_1.BESSELJ, defs_1.Constants.zero, multiply_1.multiply(sqrt(w2), t))), sqrt(b[2]))
-        : null;
+    if (assume_1.isPositive(w2) !== true) {
+        return null;
+    }
+    const a = sqrt(w2);
+    const odd = product(Array.from({ length: n }, (_, k) => bignum_1.integer(2 * k + 1)));
+    const J = multiply_1.multiply(power_1.power(multiply_1.divide(t, a), bignum_1.integer(n)), call(defs_1.BESSELJ, bignum_1.integer(n), multiply_1.multiply(a, t)));
+    return multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(h, t)), J), multiply_1.multiply(odd, power_1.power(b[2], multiply_1.negate(defs_1.caddr(g)))));
 }
 function overExp(u, rest, s, t) {
     // exp(-a/s)/s^(n+1) -> (t/a)^(n/2)*besselj(n,2*sqrt(a*t))
@@ -232,7 +271,7 @@ function timesS(dep, s, t) {
     return openIn(g0) ? null : add_1.add(derivative_1.derivative(g, t), multiply_1.multiply(g0, call(defs_1.DIRAC, t)));
 }
 // G(s)/(b*s+c) is exp(a*t)/b times the integral of exp(-a*x)*g(x) from 0 to t,
-// a = -c/b; erf(i*sqrt(t)) has no value, so no result
+// a = -c/b
 function overLinear(dep, s, t) {
     for (const p of dep) {
         const lin = isFn(p, defs_1.POWER) && bignum_1.nativeInt(defs_1.caddr(p)) < 0 ? laplace_1.linear(defs_1.cadr(p), s) : null;
@@ -245,7 +284,7 @@ function overLinear(dep, s, t) {
         const x = symbol_1.usr_symbol('$x'); // the parser can't produce it
         const h = multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(a, x))), eval_1.Eval(subst_1.subst(g, t, x)));
         const I = assume_1.withSign(x, 'positive', () => assume_1.withSign(t, 'positive', () => defint_1.definite(h, x, defs_1.Constants.zero, t)));
-        if (!openIn(I) && !find_1.Find(I, defs_1.Constants.imaginaryunit)) {
+        if (!openIn(I)) {
             return multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(a, t)), I), lin[0]);
         }
     }

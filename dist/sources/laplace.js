@@ -485,7 +485,7 @@ function partialFraction(G, s, t) {
     const d2 = derivative_1.derivative(d1, s);
     const lin = linear(N, s);
     if (find_1.Find(d2, s)) {
-        return n === 1 ? invlaplace_rules_1.higherDegree(N, base, s, t) : null;
+        return n === 1 ? invlaplace_rules_1.higherDegree(N, base, s, t) : invlaplace_rules_1.overQuarticPower(N, base, n, s, t);
     }
     if (lin === null) {
         return null;

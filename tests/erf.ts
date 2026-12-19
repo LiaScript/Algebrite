@@ -60,4 +60,12 @@ run_test([
 
   'erf(1,2)',
   'Stop: erf: expected 1 argument, got 2',
+
+  // mpmath
+  'float(erf(1+i))',
+  '1.316151...+0.190453...*i',
+  'float(erf(-2+i))',
+  '-1.003606...-0.011259...*i',
+  'float(erf(4+4*i))',
+  '0.978549...+0.097340...*i',
 ]);

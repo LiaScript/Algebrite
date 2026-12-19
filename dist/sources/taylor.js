@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.coefficients = exports.Eval_taylor = void 0;
+exports.coefficients = exports.taylor = exports.Eval_taylor = void 0;
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const find_1 = require("../runtime/find");
@@ -86,6 +86,7 @@ function taylor(F, X, N, A) {
         throw e;
     }
 }
+exports.taylor = taylor;
 function seriesAt(F, X, k, A) {
     // the branches of a piecewise must agree at A, derivative by derivative
     const hasCases = piecewise_1.hasPiecewise(F) || (piecewise_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A))));

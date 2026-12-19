@@ -20,6 +20,7 @@ import {
   PI,
   POWER,
   SIN,
+  SINH,
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
@@ -44,6 +45,7 @@ import { logarithm } from './log';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
+import { quarticPower } from './quartic_power';
 import { simplify } from './simplify';
 import { subst } from './subst';
 
@@ -95,6 +97,42 @@ function overHigherDegree(N: U, D: U, s: U, t: U): U | null {
     return irreducibleCubic(D, s) && inverseOverCubic(n, D, s, Constants.zero, t);
   }
   return d.length === 5 && [d[1], d[3]].every(isZeroAtomOrTensor) ? biquadratic(n, d, t) : null;
+}
+
+// N/D^n for D = d4*s^4+d2*s^2+d0: 1/D^n and its first 4*n-2 derivatives are 0
+// at t = 0, so that s stands for d/dt
+export function overQuarticPower(N: U, D: U, n: number, s: U, t: U): U | null {
+  const d = ispolyexpandedform(D, s) ? coeff(D, s) : [];
+  const c = Find(N, s) ? (ispolyexpandedform(N, s) ? coeff(N, s) : null) : [N];
+  if (d.length !== 5 || ![d[1], d[3]].every(isZeroAtomOrTensor) || !c || c.length > 4 * n) {
+    return null;
+  }
+  const half = (u: U) => divide(u, integer(2));
+  // 1/(s^2+r)
+  const over = (r: U, value: U) => {
+    const sign = isPositive(value) === true ? 1 : isPositive(negate(value)) === true ? -1 : 0;
+    const w = sqrt(sign < 0 ? negate(r) : r);
+    return sign ? divide(call(sign < 0 ? SINH : SIN, multiply(w, t)), w) : null;
+  };
+  // ((s+m)/(s^2+m*s+q)-(s-m)/(s^2-m*s+q))/(2*m*q)
+  const joined = (q: U, m: U, v: U) => {
+    const at = (b: U) =>
+      multiply(
+        exponential(negate(multiply(b, t))),
+        add(call(COS, multiply(v, t)), multiply(divide(b, v), call(SIN, multiply(v, t))))
+      );
+    return divide(subtract(at(half(m)), at(negate(half(m)))), multiply(integer(2), multiply(m, q)));
+  };
+  let f = quarticPower(divide(d[2], d[4]), divide(d[0], d[4]), n, over, joined);
+  if (!f) {
+    return null;
+  }
+  let total: U = Constants.zero;
+  for (const ck of c) {
+    total = add(total, multiply(ck, f));
+    f = derivative(f, t);
+  }
+  return divide(total, power(d[4], integer(n)));
 }
 
 // with p = d2/d4, q2 = d0/d4: for p^2 > 4*q2 over (s^2+r1)*(s^2+r2), else over
@@ -177,9 +215,11 @@ function table(dep: U[], s: U, t: U): U | null {
   if (l) {
     return dep.length === 2 ? logOverPower(cadr(l), others(dep, l), s, t) : null;
   }
-  // 1/sqrt(b2*((s-h)^2+w2)) -> exp(h*t)*besselj(0,sqrt(w2)*t)/sqrt(b2)
+  // 1/(b2*((s-h)^2+a^2))^(n+1/2) ->
+  // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2))
   const g = dep[0];
-  if (dep.length !== 1 || !isFn(g, POWER) || !equal(caddr(g), rational(-1, 2)) || !ispolyexpandedform(cadr(g), s)) {
+  const n = isFn(g, POWER) ? nativeInt(subtract(rational(-1, 2), caddr(g))) : NaN;
+  if (dep.length !== 1 || !(n >= 0 && n <= 20) || !ispolyexpandedform(cadr(g), s)) {
     return null;
   }
   const b = coeff(cadr(g), s);
@@ -188,12 +228,13 @@ function table(dep: U[], s: U, t: U): U | null {
   }
   const h = divide(b[1], multiply(integer(-2), b[2]));
   const w2 = subtract(divide(b[0], b[2]), power(h, integer(2)));
-  return isPositive(w2) === true
-    ? divide(
-        multiply(exponential(multiply(h, t)), call(BESSELJ, Constants.zero, multiply(sqrt(w2), t))),
-        sqrt(b[2])
-      )
-    : null;
+  if (isPositive(w2) !== true) {
+    return null;
+  }
+  const a = sqrt(w2);
+  const odd = product(Array.from({ length: n }, (_, k) => integer(2 * k + 1)));
+  const J = multiply(power(divide(t, a), integer(n)), call(BESSELJ, integer(n), multiply(a, t)));
+  return divide(multiply(exponential(multiply(h, t)), J), multiply(odd, power(b[2], negate(caddr(g)))));
 }
 
 function overExp(u: U, rest: U, s: U, t: U): U | null {
@@ -282,7 +323,7 @@ function timesS(dep: U[], s: U, t: U): U | null {
 }
 
 // G(s)/(b*s+c) is exp(a*t)/b times the integral of exp(-a*x)*g(x) from 0 to t,
-// a = -c/b; erf(i*sqrt(t)) has no value, so no result
+// a = -c/b
 function overLinear(dep: U[], s: U, t: U): U | null {
   for (const p of dep) {
     const lin = isFn(p, POWER) && nativeInt(caddr(p)) < 0 ? linear(cadr(p), s) : null;
@@ -297,7 +338,7 @@ function overLinear(dep: U[], s: U, t: U): U | null {
     const I = withSign(x, 'positive', () =>
       withSign(t, 'positive', () => definite(h, x, Constants.zero, t))
     );
-    if (!openIn(I) && !Find(I, Constants.imaginaryunit)) {
+    if (!openIn(I)) {
       return divide(multiply(exponential(multiply(a, t)), I), lin[0]);
     }
   }

@@ -55,7 +55,7 @@ function evalTaylor(p1: U): U {
   return taylor(modAsFloor(F, X), X, N, A);
 }
 
-function taylor(F: U, X: U, N: U, A: U): U {
+export function taylor(F: U, X: U, N: U, A: U): U {
   const k = nativeInt(N);
   if (isNaN(k)) {
     return makeList(symbol(TAYLOR), F, X, N, A);

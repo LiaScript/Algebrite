@@ -1054,16 +1054,13 @@ run_test([
   'fourier(arctan(x),x,w)',
   '-i*pi*exp(-abs(w))/w',
 
-  // the impulse -2*pi*dirac(w) of x*arctan(x) = pi/2*abs(x)-1+... is not in the
-  // derivative of that: no rule, also with a shift
+  // the impulse is not in the derivative of that: x*arctan(x) = pi/2*abs(x)-1+...,
+  // x^2*arctan(x) = pi/2*x*abs(x)-x+...
   'fourier(x*arctan(x),x,w)',
-  'fourier(x*arctan(x),x,w)',
+  '-2*pi*dirac(w)-pi*exp(-abs(w))/(w^2)-pi*exp(-abs(w))*sgn(w)/w',
 
   'fourier(x*arctan(x),x,w+1)',
-  'fourier(x*arctan(x),x,1+w)',
-
-  'fourier(x*cos(x)*arctan(x),x,w)',
-  '1/2*fourier(x*arctan(x),x,-1+w)+1/2*fourier(x*arctan(x),x,1+w)',
+  '-2*pi*dirac(1+w)-pi*exp(-abs(1+w))/((1+w)^2)-pi*exp(-abs(1+w))*sgn(1+w)/(1+w)',
 
   // the strip without a pole ends at pi/2
   'fourier(1/cosh(x+2*i),x,w)',
@@ -1119,4 +1116,14 @@ run_test([
 
   'fourierseries(max(sin(x),0),x,2)',
   '1/pi+1/2*sin(x)-2*cos(2*x)/(3*pi)',
+
+  'fourier(x^2*arctan(x),x,w)',
+  '-2*i*pi*d(dirac(w),w)+2*i*pi*exp(-abs(w))/(w^3)+2*i*pi*exp(-abs(w))*sgn(w)/(w^2)+i*pi*exp(-abs(w))/w',
+
+  'fourier(heaviside(2-abs(x))/x,x,w)',
+  '-2*i*Si(2*w)',
+
+  // no integral beside 0
+  'fourier(exp(-x)*heaviside(x)/x,x,w)',
+  'fourier(exp(-x)/(2*x)+exp(-x)*sgn(x)/(2*x),x,w)',
 ]);

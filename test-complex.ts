@@ -38,6 +38,18 @@ function area(f: (x: number) => number, b: number, n: number): number {
 export function erf(u: number): number {
   return (2 / Math.sqrt(Math.PI)) * area((x) => Math.exp(-x * x), Math.min(u, 6), 300);
 }
+// the integral along the line from 0 to z
+function complexErf(z: Complex): Complex {
+  if (Math.abs(z[1]) < 1e-12) {
+    return [erf(z[0]), 0];
+  }
+  let total: Complex = [0, 0];
+  const square = mul(z, z);
+  for (let k = 0; k < 300; k++) {
+    total = add(total, exp(scale(-(((k + 0.5) / 300) ** 2), square)));
+  }
+  return scale(2 / Math.sqrt(Math.PI) / 300, mul(z, total));
+}
 const half = (z: Complex, s: 1 | -1) => scale(0.5, add(exp(z), scale(s, exp(scale(-1, z)))));
 const I: Complex = [0, 1];
 const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
@@ -63,8 +75,8 @@ const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   min: ([u], [v]) => [Math.min(u, v), 0],
   heaviside: real((u) => (u > 0 ? 1 : 0)),
   dirac: real(bell),
-  erf: real(erf),
-  erfc: real((u) => 1 - erf(u)),
+  erf: complexErf,
+  erfc: (z) => add([1, 0], scale(-1, complexErf(z))),
   // Gamma(p) = Gamma(p+1)/p, the integrand of Gamma(p+1) is 0 at 0
   Gamma: real((p) => area((x) => x ** p * Math.exp(-x), 40, 4000) / p),
   Si: real((u) => area((x) => Math.sin(x) / x, u, 2000)),
