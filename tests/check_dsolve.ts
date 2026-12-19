@@ -103,9 +103,8 @@ function dsolve(t: any, args: string): string {
 
 // no solution is found for these: such a test fails as soon as it passes
 const UNSOLVED = [
-  'd(y(x),x)=(x+y(x)-3)/(x-y(x)-1)',
-  'd(y(x),x)=(x+2*y(x)-3)/(2*x+y(x)-3)',
-  'y(x)=x*d(y(x),x)+d(y(x),x)^2',
+  'x^2*d(y(x),x,2)+x*d(y(x),x)-(x^2+4)*y(x)=0', // besselk
+  'd(y(x),x,2)+sin(x)*y(x)=0',
 ];
 
 // where the solution holds, when that is not everywhere: the root of
@@ -126,7 +125,36 @@ function checkEquation(equation: string, ...conds: string[]) {
     const branches = result[0] === '[' ? result.slice(1, -1).split(/,(?![^(]*\))/) : [result];
     branches.forEach((s) => {
       const order = checkSolutions(t, s, [s], [f], x, [equation], conds);
-      t.is(order - conds.length, constantsIn(s), `constants of ${s}`);
+      // Clairaut: the envelope of the lines has none
+      const isEnvelope = s !== branches[0] && /^y\(x\)=x\*d\(y\(x\),x\)\+/.test(equation);
+      t.is(isEnvelope ? 0 : order - conds.length, constantsIn(s), `constants of ${s}`);
+    });
+  });
+}
+
+// y' = f(x,y) with nothing but a relation H(x,y(x)) = C in the message: H does
+// not change in the direction (1,f), and has the value C at the initial point
+function checkRelation(slope: string, relation: string, ...conds: string[]) {
+  const args = [`d(y(x),x)=${slope}`, 'y(x)', ...conds].join(',');
+  test(args, (t) => {
+    const [, left, right] = `${run(`dsolve(${args})`)}`.match(/implicit solution (.*) = (.*)$/) || [];
+    t.is(relation, `${left} = ${right}`);
+    const [H, f] = [left, slope].map((s) => compileJs(s.replace(/y\(x\)/g, 'y'), ['x', 'y']));
+    let checked = 0;
+    for (const [x, y] of [[0.3, 0.7], [1.6, -0.4], [2.7, 1.9], [-1.2, 2.3], [3.1, 0.2]]) {
+      const k = f(x, y);
+      const h = 1e-4 / Math.hypot(1, k);
+      const along = H(x + h, y + k * h) - H(x - h, y - k * h);
+      const across = H(x - k * h, y + h) - H(x + k * h, y - h);
+      if (Number.isFinite(along + across)) {
+        t.is(true, Math.abs(along) < 1e-5 * Math.abs(across), `${along} at ${x}, ${y} with ${left}`);
+        checked++;
+      }
+    }
+    t.is(true, checked >= 3);
+    conds.forEach((cond) => {
+      const [x0, y0] = cond.match(/-?\d+/g).map(Number);
+      t.is(+right, H(x0, y0));
     });
   });
 }
@@ -258,10 +286,24 @@ setup_test(() => {
     [`y(x)^2*(1+${y1}^2)=9`],
     [`y(x)*sqrt(1+${y1}^2)=3`],
     [`${y2}^2=${y1}`],
-    // no solution yet: the lines meet beside 0, Clairaut
-    [`${y1}=(x+y(x)-3)/(x-y(x)-1)`],
-    [`${y1}=(x+2*y(x)-3)/(2*x+y(x)-3)`],
+    // homogeneous about (x0,y0)
+    [`${y1}=(2*x-y(x)+1)/(x+y(x)-2)`],
+    [`${y1}=(2*x-y(x)+1)/(x+y(x)-2)`, 'y(0)=3'],
+    [`${y1}=((y(x)-1)/(x+2))^2`],
+    [`${y1}=((y(x)-1)/(x+2))^2`, 'y(0)=2'],
+    // Clairaut
     [`y(x)=x*${y1}+${y1}^2`],
+    [`y(x)=x*${y1}+${y1}^2`, 'y(2)=-1'],
+    [`y(x)=x*${y1}+${y1}^2`, 'y(0)=1'],
+    [`y(x)=x*${y1}+1/${y1}`],
+    [`y(x)=x*${y1}+${y1}^3`],
+    [`y(x)=x*${y1}+b*${y1}^2`],
+    [`y(x)=x*${y1}+exp(${y1})`],
+    [`y(x)=x*${y1}+sqrt(1+${y1}^2)`],
+    // integrating factor in x or in y
+    [`(2*x*y(x)^2-3*y(x)^3)+(7-3*x*y(x)^2)*${y1}=0`],
+    [`(3*x*y(x)+y(x)^2)+(x^2+x*y(x))*${y1}=0`],
+    [`(x^2+y(x)^2+x)+x*y(x)*${y1}=0`],
     // Bernoulli, homogeneous, exact, Riccati
     [`${y1}+y(x)=y(x)^2`, 'y(0)=2'],
     [`${y1}+y(x)/x=y(x)^2`],
@@ -317,6 +359,46 @@ setup_test(() => {
     [`${y3}+${y1}=1`, 'y(0)=0', "y'(0)=0", "y''(0)=1"],
     [`${y4}+2*${y2}+y(x)=0`],
     [`${y4}-y(x)=0`, 'y(0)=1', "y'(0)=0", "y''(0)=0", "y'''(0)=0"],
+    // order 2 with coefficients in x: exp(k*x^n) times a polynomial, Legendre,
+    // Tschebyschow, Laguerre, Hermite, with right sides
+    [`(x-1)*${y2}-x*${y1}+y(x)=0`],
+    [`x*${y2}-(x+1)*${y1}+y(x)=0`],
+    [`x*${y2}-(x+1)*${y1}+y(x)=x^2`],
+    [`x*${y2}-(x+1)*${y1}+y(x)=x^2*exp(x)`],
+    [`(1+x)*${y2}+x*${y1}-y(x)=(1+x)^2`, 'y(0)=1', "y'(0)=0"],
+    [`(1-x^2)*${y2}-2*x*${y1}+2*y(x)=0`],
+    [`(1-x^2)*${y2}-2*x*${y1}+6*y(x)=x`],
+    [`(1-x^2)*${y2}-2*x*${y1}+2*y(x)=x`],
+    [`(1-x^2)*${y2}-2*x*${y1}+12*y(x)=0`, 'y(0)=0', "y'(0)=-3"],
+    [`(1-x^2)*${y2}-x*${y1}+4*y(x)=0`],
+    [`(1-x^2)*${y2}-x*${y1}+9*y(x)=0`],
+    [`(1+x^2)*${y2}-2*x*${y1}+2*y(x)=x`],
+    [`(1+x^2)*${y2}+x*${y1}-y(x)=0`],
+    [`x*(1-x)*${y2}+(1-2*x)*${y1}+2*y(x)=0`],
+    [`x*${y2}+(1-x)*${y1}+2*y(x)=0`],
+    [`${y2}-2*x*${y1}+4*y(x)=0`, 'y(0)=1', "y'(0)=0"],
+    [`${y2}-x*${y1}-y(x)=0`],
+    [`${y2}-4*x*${y1}+(4*x^2-2)*y(x)=0`],
+    // the normal form u''+I*u = 0 has constant coefficients or is Bessel's
+    [`x*${y2}+2*${y1}+x*y(x)=0`],
+    [`x*${y2}+2*${y1}+x*y(x)=1`],
+    [`x^2*${y2}+x*${y1}+(x^2-1/4)*y(x)=0`],
+    [`x^2*${y2}-2*x*${y1}+(x^2+2)*y(x)=x^3`],
+    [`x^2*${y2}+2*x*${y1}+(x^2-2)*y(x)=0`],
+    [`x^4*${y2}+y(x)=0`],
+    [`x*${y2}-${y1}+4*x^3*y(x)=0`],
+    [`x^2*${y2}+x*${y1}+(x^2-1)*y(x)=0`],
+    [`x*${y2}+${y1}+x*y(x)=0`, 'y(1)=1', "y'(1)=0"],
+    [`x^2*${y2}+x*${y1}+(a^2*x^2-1/9)*y(x)=0`],
+    [`x^2*${y2}+x*${y1}-(x^2+1/9)*y(x)=0`],
+    [`x*${y2}+y(x)=0`],
+    [`${y2}=x*y(x)`],
+    [`${y2}+b*x*y(x)=0`],
+    [`${y1}=x^2+y(x)^2`],
+    [`${y1}=x-y(x)^2`, 'y(1)=0'],
+    // no solution yet
+    [`x^2*${y2}+x*${y1}-(x^2+4)*y(x)=0`],
+    [`${y2}+sin(x)*y(x)=0`],
     // Euler-Cauchy, without y, without x
     [`x^2*${y2}-2*y(x)=0`, 'y(1)=1', 'y(2)=4'],
     [`x^2*${y2}+x*${y1}+y(x)=0`],
@@ -354,6 +436,20 @@ setup_test(() => {
     // 2-cosh(x) solves the squared equation only
     [`${y2}=sqrt(1+${y1}^2)`, 'y(0)=1', "y'(0)=0"],
   ].forEach(([equation, ...conds]) => checkEquation(equation, ...conds));
+
+  checkRelation(
+    '(x+y(x))/(x-y(x))',
+    'x^2*exp(-2*arctan(y(x)/x))+exp(-2*arctan(y(x)/x))*y(x)^2 = C1'
+  );
+  checkRelation('(x+2*y(x))/(2*x+y(x))', '(y(x)-x)^3/(y(x)+x) = C1'); // Cardano took minutes
+  checkRelation('(x+2*y(x)-3)/(2*x+y(x)-3)', '((-1+y(x))-(-1+x))^3/((-1+y(x))+(-1+x)) = C1');
+  checkRelation('(x+2*y(x)-3)/(2*x+y(x)-3)', '((-1+y(x))-(-1+x))^3/((-1+y(x))+(-1+x)) = -1', 'y(2)=1');
+  checkRelation(
+    '(x+y(x)-3)/(x-y(x)-1)',
+    '(-1+y(x))^2*exp(-2*arctan((-1+y(x))/(-2+x)))+(-2+x)^2*exp(-2*arctan((-1+y(x))/(-2+x))) = C1'
+  );
+  checkRelation('(2*x*y(x)^2+y(x))/(x-2*y(x))', '-2*log(y(x))-x^2-x/y(x) = C1');
+  checkRelation('y(x)/(x+y(x)^3)', '1/2*y(x)^2-x/y(x) = C1');
 
   // steps, kinks and impulses, also before 0 where laplace does not look
   const step = (p: string) => `(1+sgn(${p}))/2`;

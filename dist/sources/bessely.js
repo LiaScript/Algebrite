@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const otherCFunctions_1 = require("../runtime/otherCFunctions");
 const symbol_1 = require("../runtime/symbol");
+const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const infinity_1 = require("./infinity");
@@ -52,7 +53,7 @@ function yybessely(X, N) {
     if (defs_1.isrational(N) && infinity_1.infinitySign(X) > 0) {
         return defs_1.Constants.zero;
     }
-    if (is_1.isnegativeterm(N)) {
+    if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
         return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELY), multiply_1.negate(N), X));
     }
     return list_1.makeList(symbol_1.symbol(defs_1.BESSELY), N, X);

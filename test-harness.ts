@@ -244,6 +244,15 @@ function digamma(t: number): number {
     : Math.log(t) - 1 / (2 * t) - 1 / (12 * t ** 2) + 1 / (120 * t ** 4) - 1 / (252 * t ** 6);
 }
 
+// sum s^k*(t/2)^(2k+n)/(k!*Gamma(n+k+1)), n no integer, small t
+function besselSeries(n: number, t: number, s: number): number {
+  let sum = 0;
+  for (let k = 0, f = 1; k < 40; f *= ++k) {
+    sum += (s ** k * (t / 2) ** (2 * k + n)) / f / gamma(n + k + 1);
+  }
+  return sum;
+}
+
 const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
 const JS: { [name: string]: unknown } = {
   ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
@@ -278,10 +287,30 @@ const JS: { [name: string]: unknown } = {
   binomial: (n: number, k: number) => gamma(n + 1) / (gamma(k + 1) * gamma(n - k + 1)),
   // Bessel's integral, the midpoint rule is exact here up to rounding
   besselj: (n: number, t: number) => {
+    if (n % 1) {
+      return besselSeries(n, t, -1);
+    }
     const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
     return angles.reduce((sum, u) => sum + cos(n * u - t * sin(u)), 0) / 60;
   },
+  // the integral up to 12/t+n is the one to infinity
+  bessely: (n: number, t: number) => {
+    const wave = area((u) => sin(t * sin(u) - n * u), Math.PI);
+    const end = Math.asinh((40 + 5 * n) / t);
+    return (wave - area((u) => (exp(n * u) + (-1) ** n * exp(-n * u)) * exp(-t * sinh(u)), end)) / Math.PI;
+  },
+  Ei: (t: number) => {
+    let sum = 0.5772156649015329 + log(abs(t));
+    for (let k = 1, p = 1; k < 60; k++) {
+      p *= t / k;
+      sum += p / k;
+    }
+    return sum;
+  },
   besseli: (n: number, t: number) => {
+    if (n % 1) {
+      return besselSeries(n, t, 1);
+    }
     const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
     return angles.reduce((sum, u) => sum + cos(n * u) * exp(t * cos(u)), 0) / 60;
   },

@@ -15,6 +15,7 @@ import {
 import { jn } from '../runtime/otherCFunctions';
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
+import { isInteger } from './assume';
 import { double, integer, nativeInt, rational } from './bignum';
 import { cosine } from './cos';
 import { Eval } from './eval';
@@ -136,7 +137,7 @@ function yybesselj(X: U, N: U): U {
     );
   }
 
-  if (isnegativeterm(N)) {
+  if (isnegativeterm(N) && isInteger(N) === true) {
     return multiply(
       power(Constants.negOne, N),
       makeList(symbol(BESSELJ), negate(N), X)

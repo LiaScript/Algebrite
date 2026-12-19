@@ -10,6 +10,7 @@ import {
 import { stop } from '../runtime/run';
 import { yn } from '../runtime/otherCFunctions';
 import { symbol } from "../runtime/symbol";
+import { isInteger } from './assume';
 import { double, nativeInt } from './bignum';
 import { Eval } from './eval';
 import { infinitySign } from './infinity';
@@ -62,7 +63,7 @@ function yybessely(X: U, N: U): U {
     return Constants.zero;
   }
 
-  if (isnegativeterm(N)) {
+  if (isnegativeterm(N) && isInteger(N) === true) {
     return multiply(
       power(Constants.negOne, N),
       makeList(symbol(BESSELY), negate(N), X)

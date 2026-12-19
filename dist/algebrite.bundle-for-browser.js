@@ -6145,6 +6145,7 @@ FACTOR=${p8}`);
       var otherCFunctions_1 = require_otherCFunctions();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var cos_1 = require_cos();
       var eval_1 = require_eval();
@@ -6194,7 +6195,7 @@ FACTOR=${p8}`);
         if (is_1.isnegativeterm(X)) {
           return multiply_1.multiply(multiply_1.multiply(power_1.power(multiply_1.negate(X), N), power_1.power(X, multiply_1.negate(N))), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, multiply_1.negate(X)));
         }
-        if (is_1.isnegativeterm(N)) {
+        if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
           return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), multiply_1.negate(N), X));
         }
         return list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, X);
@@ -7919,6 +7920,7 @@ FACTOR=${p8}`);
       var run_1 = require_run();
       var otherCFunctions_1 = require_otherCFunctions();
       var symbol_1 = require_symbol();
+      var assume_1 = require_assume();
       var bignum_1 = require_bignum();
       var eval_1 = require_eval();
       var infinity_1 = require_infinity();
@@ -7948,7 +7950,7 @@ FACTOR=${p8}`);
         if (defs_1.isrational(N) && infinity_1.infinitySign(X) > 0) {
           return defs_1.Constants.zero;
         }
-        if (is_1.isnegativeterm(N)) {
+        if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
           return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELY), multiply_1.negate(N), X));
         }
         return list_1.makeList(symbol_1.symbol(defs_1.BESSELY), N, X);
@@ -31346,6 +31348,207 @@ FACTOR=${p8}`);
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/dsolve_order2.js
+  var require_dsolve_order2 = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/dsolve_order2.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.besselBasis = exports.normalForm = exports.polynomialParticular = exports.exponentialPolynomials = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var besseli_1 = require_besseli();
+      var besselj_1 = require_besselj();
+      var bessely_1 = require_bessely();
+      var coeff_1 = require_coeff();
+      var denominator_1 = require_denominator();
+      var derivative_1 = require_derivative();
+      var dsolve_1 = require_dsolve();
+      var eval_1 = require_eval();
+      var integral_1 = require_integral();
+      var is_1 = require_is();
+      var lcm_1 = require_lcm();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var rationalize_1 = require_rationalize();
+      var roots_1 = require_roots();
+      var rref_1 = require_rref();
+      var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
+      var HIGHEST_DEGREE = 20;
+      var isZero = (p) => is_1.isZeroAtomOrTensor(simplify_1.simplify(p));
+      var half = (p) => multiply_1.multiply(bignum_1.rational(1, 2), p);
+      function coefficients(p, x) {
+        p = eval_1.Eval(simplify_1.simplify(p));
+        if (!find_1.Find(p, x)) {
+          return is_1.isZeroAtomOrTensor(p) ? [] : [p];
+        }
+        return is_1.ispolyexpandedform(p, x) ? coeff_1.coeff(p, x) : null;
+      }
+      var at = (cs, i) => cs[i] || defs_1.Constants.zero;
+      function exponentialPolynomials(a, x) {
+        var _a;
+        for (let i = 0; i < 3; i++) {
+          const D = denominator_1.denominator(rationalize_1.rationalize(a[i]));
+          a = a.map((p) => multiply_1.multiply(p, D));
+        }
+        if (a.some((p) => coefficients(p, x) === null)) {
+          return [];
+        }
+        const [a0, a1, a2] = a;
+        const r = symbol_1.usr_symbol("$k");
+        const sols = [];
+        let second = null;
+        for (const slope of [defs_1.Constants.one, x]) {
+          const cs = a.map((p, j) => coefficients(multiply_1.multiply(p, power_1.power(slope, bignum_1.integer(j))), x));
+          const top = Math.max(...cs.map((c) => c.length)) - 1;
+          const L = polynomial(cs.map((c) => at(c, top)), r);
+          for (const k of find_1.Find(L, r) ? roots_1.rootsList(L, r) : []) {
+            if (assume_1.isReal(k) !== true || slope === x && is_1.isZeroAtomOrTensor(k)) {
+              continue;
+            }
+            const g1 = multiply_1.multiply(k, slope);
+            const g2 = add_1.add(derivative_1.derivative(g1, x), multiply_1.multiply(g1, g1));
+            const b = [
+              add_1.add(a0, add_1.add(multiply_1.multiply(a1, g1), multiply_1.multiply(a2, g2))),
+              add_1.add(a1, multiply_1.multiply(bignum_1.integer(2), multiply_1.multiply(a2, g1))),
+              a2
+            ];
+            const v = polynomialSolution(b.map((p) => coefficients(p, x)), x);
+            if (v) {
+              const e = misc_1.exponential(slope === x ? half(multiply_1.multiply(g1, x)) : multiply_1.multiply(g1, x));
+              const w = secondSolution(b, v, x);
+              sols.push(multiply_1.multiply(e, v));
+              second = w && multiply_1.multiply(e, w);
+            }
+          }
+        }
+        return (second ? [...sols.slice(0, 1), (_a = sols[1]) !== null && _a !== void 0 ? _a : second] : sols).slice(0, 2);
+      }
+      exports.exponentialPolynomials = exponentialPolynomials;
+      var upTo = (n) => Array.from({ length: n + 1 }, (_, i) => i);
+      var polynomial = (cs, x) => cs.reduce((sum, c, j) => add_1.add(sum, multiply_1.multiply(c, power_1.power(x, bignum_1.integer(j)))), defs_1.Constants.zero);
+      function polynomialSolution(b, x) {
+        const image = (i, j) => [1, j, j * (j - 1)].reduce((sum, c, k) => add_1.add(sum, multiply_1.multiply(bignum_1.integer(c), at(b[k], i - j + k))), defs_1.Constants.zero);
+        const rise = Math.max(...b.map((c, k) => c.length - 1 - k));
+        for (const d of upTo(HIGHEST_DEGREE).filter((d2) => isZero(image(d2 + rise, d2)))) {
+          const rows = upTo(d + rise).map((i) => upTo(d).map((j) => image(i, j)));
+          const [v] = rows.length ? rref_1.nullBasis(rref_1.matrix(rows)) : [[defs_1.Constants.one]];
+          if (v) {
+            const D = v.filter(defs_1.isrational).map(denominator_1.denominator).reduce(lcm_1.lcm, defs_1.Constants.one);
+            return polynomial(v.map((c) => multiply_1.multiply(D, c)), x);
+          }
+        }
+        return null;
+      }
+      var positiveAt0 = (W, x) => (defs_1.ismultiply(W) ? W.tail() : [W]).reduce((acc, q) => {
+        const [base, n] = defs_1.ispower(q) ? [defs_1.cadr(q), defs_1.caddr(q)] : [q, defs_1.Constants.one];
+        const isBelow = defs_1.isadd(base) && assume_1.isNegative(eval_1.Eval(subst_1.subst(base, x, defs_1.Constants.zero)));
+        return multiply_1.multiply(acc, isBelow ? power_1.power(multiply_1.negate(base), n) : q);
+      }, defs_1.Constants.one);
+      function secondSolution([a0, a1, a2], v, x) {
+        let W;
+        try {
+          W = positiveAt0(dsolve_1.stripAbs(simplify_1.simplify(misc_1.exponential(multiply_1.negate(integral_1.integral(simplify_1.simplify(multiply_1.divide(a1, a2)), x))))), x);
+        } catch (e) {
+          return null;
+        }
+        const image = (T, c) => {
+          const [T1, v1] = [derivative_1.derivative(T, x), derivative_1.derivative(v, x)];
+          const inner = add_1.subtract(multiply_1.multiply(a0, a2), add_1.subtract(multiply_1.multiply(a2, derivative_1.derivative(a1, x)), multiply_1.multiply(a1, derivative_1.derivative(a2, x))));
+          const sum = add_1.add(multiply_1.multiply(a2, derivative_1.derivative(T1, x)), add_1.subtract(multiply_1.multiply(bignum_1.integer(2), multiply_1.multiply(c, multiply_1.multiply(a2, v1))), multiply_1.multiply(a1, T1)));
+          return coefficients(add_1.add(multiply_1.multiply(a2, sum), multiply_1.multiply(inner, T)), x);
+        };
+        const size = coeff_1.coeff(v, x).length + 2;
+        const columns = [
+          ...upTo(size).map((j) => image(power_1.power(x, bignum_1.integer(j)), defs_1.Constants.zero)),
+          image(defs_1.Constants.zero, defs_1.Constants.one)
+        ];
+        const rows = upTo(Math.max(...columns.map((c) => c.length))).map((i) => columns.map((c) => at(c, i)));
+        for (const w of rref_1.nullBasis(rref_1.matrix(rows))) {
+          const c = w.pop();
+          let y = simplify_1.simplify(multiply_1.multiply(W, polynomial(w, x)));
+          if (!is_1.isZeroAtomOrTensor(c)) {
+            try {
+              y = add_1.add(y, multiply_1.multiply(c, multiply_1.multiply(v, integral_1.realLogs(integral_1.integral(W, x), x))));
+            } catch (e) {
+              continue;
+            }
+          }
+          if (!isZero(derivative_1.derivative(multiply_1.divide(y, v), x))) {
+            return y;
+          }
+        }
+        return null;
+      }
+      function polynomialParticular(a, q, x) {
+        const image = (y, right2) => {
+          const d = derivative_1.derivative(y, x);
+          const left = [y, d, derivative_1.derivative(d, x)].reduce((sum, dy, k) => add_1.add(sum, multiply_1.multiply(a[k], dy)), defs_1.Constants.zero);
+          return coefficients(add_1.subtract(left, right2), x);
+        };
+        const right = image(defs_1.Constants.zero, q);
+        const columns = right && upTo(right.length + 1).map((j) => image(power_1.power(x, bignum_1.integer(j)), defs_1.Constants.zero));
+        if (!columns || columns.includes(null)) {
+          return null;
+        }
+        columns.push(right);
+        const rows = upTo(Math.max(...columns.map((c) => c.length))).map((i) => columns.map((c) => at(c, i)));
+        const w = rref_1.nullBasis(rref_1.matrix(rows)).find((v) => !is_1.isZeroAtomOrTensor(v[v.length - 1]));
+        return w ? polynomial(w.slice(0, -1), x) : null;
+      }
+      exports.polynomialParticular = polynomialParticular;
+      function normalForm([a0, a1, a2], x) {
+        const P = simplify_1.simplify(multiply_1.divide(a1, a2));
+        const square = multiply_1.multiply(bignum_1.rational(1, 4), power_1.power(P, bignum_1.integer(2)));
+        const I = add_1.subtract(multiply_1.divide(a0, a2), add_1.add(square, half(derivative_1.derivative(P, x))));
+        try {
+          return { s: dsolve_1.stripAbs(simplify_1.simplify(misc_1.exponential(multiply_1.negate(half(integral_1.integral(P, x)))))), I: simplify_1.simplify(I) };
+        } catch (e) {
+          return null;
+        }
+      }
+      exports.normalForm = normalForm;
+      function besselBasis(I, x) {
+        const all = simplify_1.simplify(multiply_1.multiply(I, power_1.power(x, bignum_1.integer(2))));
+        const slope = simplify_1.simplify(multiply_1.multiply(x, derivative_1.derivative(all, x)));
+        if (is_1.isZeroAtomOrTensor(slope)) {
+          return null;
+        }
+        const m = simplify_1.simplify(multiply_1.divide(multiply_1.multiply(x, derivative_1.derivative(slope, x)), slope));
+        if (!defs_1.isrational(m)) {
+          return null;
+        }
+        const rest = multiply_1.divide(slope, m);
+        const A = simplify_1.simplify(multiply_1.divide(rest, power_1.power(x, m)));
+        const B = simplify_1.simplify(add_1.subtract(all, rest));
+        const size = assume_1.isNegative(m) ? multiply_1.negate(m) : m;
+        const isModified = assume_1.isNegative(A) === true;
+        const D = power_1.power(simplify_1.simplify(add_1.subtract(defs_1.Constants.one, multiply_1.multiply(bignum_1.integer(4), B))), bignum_1.rational(1, 2));
+        if (!(isModified || assume_1.isPositive(A)) || assume_1.isReal(D) !== true) {
+          return null;
+        }
+        const n = dsolve_1.stripAbs(simplify_1.simplify(multiply_1.divide(D, size)));
+        if (isModified && assume_1.isInteger(n) !== false) {
+          return null;
+        }
+        const root = power_1.power(isModified ? multiply_1.negate(A) : A, bignum_1.rational(1, 2));
+        const z = multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), root), size), power_1.power(x, half(m)));
+        const f = isModified ? besseli_1.besseli : besselj_1.besselj;
+        return assume_1.withSign(x, "positive", () => [n, multiply_1.negate(n)].map((order, i) => {
+          const u = i === 1 && assume_1.isInteger(n) !== false ? bessely_1.bessely(z, n) : f(z, order);
+          const y = simplify_1.simplify(multiply_1.multiply(power_1.power(x, bignum_1.rational(1, 2)), u));
+          return defs_1.ismultiply(y) ? y.tail().filter((q) => find_1.Find(q, x)).reduce(multiply_1.multiply) : y;
+        }));
+      }
+      exports.besselBasis = besselBasis;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/solve.js
   var require_solve = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/solve.js"(exports) {
@@ -31659,7 +31862,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/dsolve.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.dsolve = exports.Eval_dsolve = void 0;
+      exports.stripAbs = exports.dsolve = exports.Eval_dsolve = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -31673,6 +31876,8 @@ FACTOR=${p8}`);
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var dsolve_ansatz_1 = require_dsolve_ansatz();
+      var dsolve_order2_1 = require_dsolve_order2();
+      var factor_1 = require_factor();
       var float_1 = require_float();
       var imag_1 = require_imag();
       var fourier_1 = require_fourier();
@@ -31680,6 +31885,7 @@ FACTOR=${p8}`);
       var assume_1 = require_assume();
       var is_1 = require_is();
       var laplace_1 = require_laplace();
+      var lcm_1 = require_lcm();
       var list_1 = require_list();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
@@ -31688,6 +31894,7 @@ FACTOR=${p8}`);
       var power_1 = require_power();
       var rationalize_1 = require_rationalize();
       var real_1 = require_real();
+      var resultant_1 = require_resultant();
       var roots_1 = require_roots();
       var rref_1 = require_rref();
       var scan_1 = require_scan();
@@ -31783,7 +31990,7 @@ FACTOR=${p8}`);
         }
         const sols = solveOrder(E, [y, ...ds], x, conds, [Y, ...dYs]);
         if (sols === null) {
-          run_1.stop("dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')");
+          run_1.stop("dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F((y-b)/(x-a)), y'=F(a*x+b*y), exact, also with an integrating factor in x or in y, Riccati, Clairaut; linear with constant coefficients; Euler-Cauchy, also in (x-x0); order 2 with a solution exp(k*x)*polynomial or Bessel functions; y''=f(x,y'), y''=f(y,y')");
         }
         if (linearCoefficients(E, [y, ...ds])) {
           return sols;
@@ -31877,7 +32084,8 @@ FACTOR=${p8}`);
             }
           }
         }
-        return null;
+        const general = n === 2 && lin && variableCoefficients(lin.a, lin.q, x);
+        return general ? fitAll([general], x, n, conds) : null;
       }
       function order(p, Y, x) {
         if (defs_1.car(p) === symbol_1.symbol(defs_1.DERIVATIVE)) {
@@ -31893,9 +32101,10 @@ FACTOR=${p8}`);
         return defs_1.iscons(p) ? Math.max(0, ...p.tail().map((q) => order(q, Y, x)), order(defs_1.car(p), Y, x)) : 0;
       }
       function firstOrder(E, y, d1, x, conds, Y) {
+        var _a, _b;
         const lin = laplace_1.linear(E, d1);
         if (lin === null) {
-          return nonlinearInSlope(E, y, d1, x, conds, Y);
+          return (_b = (_a = clairaut(E, y, d1, x, conds)) !== null && _a !== void 0 ? _a : nonlinearInSlope(E, y, d1, x, conds, Y)) !== null && _b !== void 0 ? _b : lagrange(E, y, d1, x, conds);
         }
         if (isZero(lin[0])) {
           return null;
@@ -31910,6 +32119,9 @@ FACTOR=${p8}`);
           () => tryExact(lin),
           () => tryExact(laplace_1.linear(numerator_1.numerator(E), d1)),
           () => linearArgument(f, y, d1, x, conds, Y),
+          () => shiftedHomogeneous(f, y, x, conds, Y),
+          () => integratingFactor(lin, y, x, conds, Y),
+          () => integratingFactor(laplace_1.linear(numerator_1.numerator(E), d1), y, x, conds, Y),
           () => riccati(f, y, x, conds)
         ];
         let implicit = null;
@@ -31953,6 +32165,59 @@ FACTOR=${p8}`);
         const same = (s, t) => others.some((c) => isZero(add_1.subtract(eval_1.Eval(subst_1.subst(s, C, c)), t)));
         sols = sols.filter((s, i) => !sols.slice(i + 1).some((t) => same(s, t)));
         return sols;
+      }
+      function clairaut(E, y, p, x, conds) {
+        const families = solvedForY(E, y);
+        const gs = families.map((R) => simplify_1.simplify(add_1.subtract(R, multiply_1.multiply(x, p))));
+        if (gs.length === 0 || gs.some((g) => find_1.Find(g, x))) {
+          return null;
+        }
+        const lines = gs.map((g) => eval_1.Eval(subst_1.subst(add_1.add(multiply_1.multiply(x, p), g), p, constant(1))));
+        const N = numerator_1.numerator(withoutRoot(E, p));
+        const D = is_1.ispolyexpandedform(N, p) ? factor_1.factor(resultant_1.resultant(N, derivative_1.derivative(N, p), p), y) : null;
+        const envelopes = D ? factors(D).reduce((acc, q) => acc.concat(find_1.Find(q, y) ? solvedForY(q, y) : []), []) : gs.reduce((acc, g, i) => acc.concat(solvedFor(add_1.add(x, derivative_1.derivative(g, p)), p).map((q) => simplify_1.simplify(eval_1.Eval(subst_1.subst(families[i], p, realRoots(q)))))), []);
+        const solves = (sol) => {
+          const residual = eval_1.Eval(subst_1.subst(subst_1.subst(E, p, derivative_1.derivative(sol, x)), y, sol));
+          const signs = [1, -1, 8, -8].map((k) => {
+            const [value, rest] = [sol, residual].map((q) => assume_1.constantSign(eval_1.Eval(subst_1.subst(q, x, bignum_1.rational(k, 2)))));
+            return value === void 0 ? void 0 : rest;
+          });
+          return signs.includes(0) || signs.every((s) => s === void 0);
+        };
+        return [...fitAll(lines, x, 1, conds), ...keepSatisfying(envelopes.filter(solves), x, conds)].filter((sol) => !find_1.Find(sol, defs_1.Constants.imaginaryunit));
+      }
+      function withoutRoot(E, p) {
+        const r = symbol_1.usr_symbol("$r");
+        const find = (q) => !defs_1.iscons(q) || !find_1.Find(q, p) ? void 0 : defs_1.car(q) === symbol_1.symbol(defs_1.POWER) && misc_1.equal(defs_1.caddr(q), bignum_1.rational(1, 2)) ? q : q.tail().map(find).find((f) => f);
+        const root = find(E);
+        const lin = root && laplace_1.linear(subst_1.subst(E, root, r), r);
+        return lin && !find_1.Find(lin[0], r) ? add_1.subtract(multiply_1.multiply(multiply_1.multiply(lin[0], lin[0]), defs_1.cadr(root)), multiply_1.multiply(lin[1], lin[1])) : E;
+      }
+      function lagrange(E, y, p, x, conds) {
+        const Rs = solvedForY(E, y);
+        const lin = Rs.length === 1 ? laplace_1.linear(Rs[0], x) : null;
+        if (lin === null || !freeOf(lin[0], x) || conds.length > 0) {
+          return null;
+        }
+        const slope = multiply_1.divide(add_1.add(multiply_1.multiply(derivative_1.derivative(lin[0], p), x), derivative_1.derivative(lin[1], p)), add_1.subtract(p, lin[0]));
+        let X;
+        try {
+          [X] = firstOrderLinear(slope, x, p, []);
+        } catch (e) {
+          return null;
+        }
+        const show = (q) => subst_1.subst(simplify_1.simplify(q), p, symbol_1.usr_symbol("p"));
+        run_1.stop(`dsolve: can only give the parametric solution x = ${show(X)}, y = ${show(eval_1.Eval(subst_1.subst(Rs[0], x, X)))} with p = y'`);
+      }
+      function solvedForY(E, y) {
+        const p = numerator_1.numerator(E);
+        if (!is_1.ispolyexpandedform(p, y)) {
+          return [];
+        }
+        const cs = coeff_1.coeff(p, y);
+        const n = cs.length - 1;
+        const mean = simplify_1.simplify(multiply_1.negate(multiply_1.divide(cs[n - 1], multiply_1.multiply(bignum_1.integer(n), cs[n]))));
+        return polyRoots(simplify_1.simplify(eval_1.Eval(subst_1.subst(p, y, add_1.add(y, mean)))), y).map((r) => simplify_1.simplify(add_1.add(r, mean)));
       }
       function linearArgument(f, y, d1, x, conds, Y) {
         const fy = derivative_1.derivative(f, y);
@@ -32061,7 +32326,11 @@ FACTOR=${p8}`);
           return null;
         }
         const t0 = terms(G).find((t) => factors(t).some(isLog));
-        const k = t0 && multiply_1.divide(t0, factors(t0).find(isLog));
+        let k = t0 && multiply_1.divide(t0, factors(t0).find(isLog));
+        if (t0 && terms(G).every((t) => factors(t).some(isLog))) {
+          const exponents = terms(G).map((t) => multiply_1.divide(multiply_1.divide(t, factors(t).find(isLog)), k));
+          k = multiply_1.divide(k, exponents.filter(defs_1.isrational).map(denominator_1.denominator).reduce(lcm_1.lcm, defs_1.Constants.one));
+        }
         const atan = factors(G).find((p) => defs_1.car(p) === symbol_1.symbol(defs_1.ARCTAN));
         const ka = atan && multiply_1.divide(G, atan);
         let H = add_1.subtract(G, F);
@@ -32104,9 +32373,21 @@ FACTOR=${p8}`);
             }
             return sols;
           }
+          if (!isSolvable(p, y, x)) {
+            const R = rationalize_1.rationalize(H);
+            const shown = multiply_1.divide(factor_1.factor(numerator_1.numerator(R), y), factor_1.factor(denominator_1.denominator(R), y));
+            run_1.stop("dsolve: can only give the implicit solution " + subst_1.subst(shown, y, Y) + " = " + C);
+          }
           sols = polyRoots(p, y);
         }
         return keepSatisfying(sols.map(simplify_1.simplify), x, conds);
+      }
+      function isSolvable(p, y, x) {
+        return factors(factor_1.factor(p, y)).every((q) => {
+          const cs = coeff_1.coeff(defs_1.car(q) === symbol_1.symbol(defs_1.POWER) ? defs_1.cadr(q) : q, y);
+          const n = cs.length - 1;
+          return n < 3 || cs.slice(1, n).every(isZero) || freeOf(scan_1.build_tensor(cs.slice(1)), x, constant(1));
+        });
       }
       function realRoots(p) {
         if (!find_1.Find(p, defs_1.Constants.imaginaryunit)) {
@@ -32178,6 +32459,32 @@ FACTOR=${p8}`);
         const rel = separableRelation(multiply_1.divide(simplify_1.simplify(add_1.subtract(F, v)), x), v, x, vconds);
         return rel && explicit(eval_1.Eval(subst_1.subst(rel.H, v, multiply_1.divide(y, x))), rel.C, y, x, conds, Y);
       }
+      function shiftedHomogeneous(f, y, x, conds, Y) {
+        const slopes = [derivative_1.derivative(f, x), derivative_1.derivative(f, y)];
+        const rows = [];
+        for (const [p, q] of [[1, 3], [2, -5], [-4, 7], [5, 2]].map((r2) => r2.map(bignum_1.integer))) {
+          try {
+            const [a, b] = slopes.map((s2) => eval_1.Eval(subst_1.subst(subst_1.subst(s2, x, p), y, q)));
+            rows.push([a, b, add_1.add(multiply_1.multiply(a, p), multiply_1.multiply(b, q))]);
+          } catch (e) {
+          }
+        }
+        if (rows.length < 2) {
+          return null;
+        }
+        const [r, s] = rows;
+        const minor = (i, j) => add_1.subtract(multiply_1.multiply(r[i], s[j]), multiply_1.multiply(r[j], s[i]));
+        const D = simplify_1.simplify(minor(0, 1));
+        if (is_1.isZeroAtomOrTensor(D)) {
+          return null;
+        }
+        const [x0, y0] = [minor(2, 1), minor(0, 2)].map((m) => simplify_1.simplify(multiply_1.divide(m, D)));
+        const [z, Z] = [[x, x0], [Y, y0]].map(([p, p0]) => is_1.isZeroAtomOrTensor(p0) ? p : symbol_1.usr_symbol(`(${add_1.subtract(p, p0)})`));
+        const centred = eval_1.Eval(subst_1.subst(subst_1.subst(f, y, add_1.add(y, y0)), x, add_1.add(z, x0)));
+        const vconds = conds.map((c) => Object.assign(Object.assign({}, c), { at: add_1.subtract(c.at, x0), value: c.order > 0 ? c.value : add_1.subtract(c.value, y0) }));
+        const sols = homogeneous(centred, y, z, vconds, Z);
+        return sols && sols.map((sol) => simplify_1.simplify(add_1.add(eval_1.Eval(subst_1.subst(sol, z, add_1.subtract(x, x0))), y0)));
+      }
       function exact(M, N, y, x, conds, Y) {
         if (!isZero(add_1.subtract(derivative_1.derivative(M, y), derivative_1.derivative(N, x)))) {
           return null;
@@ -32191,6 +32498,22 @@ FACTOR=${p8}`);
         const Psi = add_1.add(P, R);
         const C = conds.length === 0 ? constant(1) : initialConstant(Psi, y, x, conds);
         return explicit(Psi, C, y, x, conds, Y);
+      }
+      function integratingFactor(l, y, x, conds, Y) {
+        if (l === null) {
+          return null;
+        }
+        const [N, M] = l;
+        const d = add_1.subtract(derivative_1.derivative(M, y), derivative_1.derivative(N, x));
+        for (const [v, other, g] of [[x, y, multiply_1.divide(d, N)], [y, x, multiply_1.divide(multiply_1.negate(d), M)]]) {
+          const slope = simplify_1.simplify(g);
+          const I = find_1.Find(slope, other) ? null : tryIntegral(slope, v);
+          if (I !== null) {
+            const mu = expOf(I, x, y);
+            return exact(simplify_1.simplify(multiply_1.multiply(mu, M)), simplify_1.simplify(multiply_1.multiply(mu, N)), y, x, conds, Y);
+          }
+        }
+        return null;
       }
       function linearCoefficients(E, vars) {
         const a = [];
@@ -32358,16 +32681,57 @@ FACTOR=${p8}`);
           rows.push(rows[k - 1].map((f) => derivative_1.derivative(f, x)));
         }
         const W = simplify_1.simplify(det_1.det(rref_1.matrix(rows)));
+        const overW = simplify_1.simplify(multiply_1.divide(g, W));
         let yp = defs_1.Constants.zero;
         for (let i = 0; i < n; i++) {
-          const Wi = rows.map((row, k) => row.map((f, j) => j !== i ? f : k === n - 1 ? g : defs_1.Constants.zero));
-          const I = tryIntegral(simplify_1.simplify(multiply_1.divide(det_1.det(rref_1.matrix(Wi)), W)), x);
+          const Wi = rows.map((row, k) => row.map((f, j) => j !== i ? f : bignum_1.integer(k === n - 1 ? 1 : 0)));
+          const I = tryIntegral(simplify_1.simplify(multiply_1.multiply(overW, det_1.det(rref_1.matrix(Wi)))), x);
           if (I === null) {
             return null;
           }
-          yp = add_1.add(yp, multiply_1.multiply(basis[i], I));
+          yp = add_1.add(yp, multiply_1.multiply(basis[i], integral_1.realLogs(I, x)));
         }
         return eval_1.Eval(yp);
+      }
+      function variableCoefficients(a, q, x) {
+        var _a;
+        const basis = variableBasis(a, x);
+        if (basis === null) {
+          return null;
+        }
+        const yp = isZero(q) ? defs_1.Constants.zero : (_a = dsolve_order2_1.polynomialParticular(a, q, x)) !== null && _a !== void 0 ? _a : variationOfParameters(basis, simplify_1.simplify(multiply_1.divide(q, a[2])), x);
+        if (yp === null) {
+          run_1.stop("dsolve: no particular solution for the right side " + q);
+        }
+        return basis.reduce((acc, f, i) => add_1.add(acc, multiply_1.multiply(constant(i + 1), f)), simplify_1.simplify(yp));
+      }
+      function variableBasis(a, x) {
+        var _a, _b;
+        const [y1, y2] = dsolve_order2_1.exponentialPolynomials(a, x);
+        if (y2) {
+          return [y1, y2];
+        }
+        if (y1) {
+          const A = tryIntegral(simplify_1.simplify(multiply_1.divide(a[1], a[2])), x);
+          const W = A && expOf(multiply_1.negate(A), x);
+          const I = W && tryIntegral(simplify_1.simplify(multiply_1.divide(W, multiply_1.multiply(y1, y1))), x);
+          if (I) {
+            return [y1, simplify_1.simplify(multiply_1.multiply(y1, I))];
+          }
+        }
+        const form = dsolve_order2_1.normalForm(a, x);
+        if (form) {
+          const b = [form.I, defs_1.Constants.zero, defs_1.Constants.one];
+          const u = (_b = (_a = constantCoefficients(b, defs_1.Constants.zero, x)) !== null && _a !== void 0 ? _a : eulerCauchy(b, defs_1.Constants.zero, x)) !== null && _b !== void 0 ? _b : shiftedEulerCauchy(b, defs_1.Constants.zero, x);
+          const basis = u ? [1, 2].map((i) => derivative_1.derivative(u, constant(i))) : dsolve_order2_1.besselBasis(form.I, x);
+          if (basis) {
+            return basis.map((f) => simplify_1.simplify(multiply_1.multiply(form.s, f)));
+          }
+        }
+        if (y1) {
+          run_1.stop(`dsolve: can only give the solutions C1*(${y1}), no integral for a second one`);
+        }
+        return null;
       }
       function system(odes, Ys, conds) {
         const n = Ys.length;
@@ -32433,11 +32797,14 @@ FACTOR=${p8}`);
         }
       }
       function tryIntegral(f, x) {
-        try {
-          return integral_1.integral(f, x);
-        } catch (e) {
-          return null;
+        const expanded = eval_1.Eval(f);
+        for (const g of misc_1.equal(expanded, f) ? [f] : [f, expanded]) {
+          try {
+            return integral_1.integral(g, x);
+          } catch (e) {
+          }
         }
+        return null;
       }
       function polyRoots(p, y) {
         const cs = coeff_1.coeff(p, y);
@@ -32465,6 +32832,7 @@ FACTOR=${p8}`);
         const strip = (q) => defs_1.car(q) === symbol_1.symbol(defs_1.ABS) ? strip(defs_1.cadr(q)) : defs_1.iscons(q) ? new defs_1.Cons(strip(defs_1.car(q)), strip(defs_1.cdr(q))) : q;
         return eval_1.Eval(strip(p));
       }
+      exports.stripAbs = stripAbs;
       function fitAll(sols, x, n, conds) {
         if (conds.length === 0) {
           return sols;

@@ -22,6 +22,7 @@ import {
   iscons,
   isdouble,
   ismultiply,
+  isrational,
   issymbol,
   istensor,
   POWER,
@@ -59,13 +60,16 @@ import {
   irreducibleCubic,
   undeterminedCoefficients
 } from './dsolve_ansatz';
+import { besselBasis, exponentialPolynomials, normalForm, polynomialParticular } from './dsolve_order2';
+import { factor } from './factor';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
 import { argumentsOf, hasTrig, kinks, steps, zeros } from './fourier';
-import { integral } from './integral';
+import { integral, realLogs } from './integral';
 import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { invlaplace, laplace, linear } from './laplace';
+import { lcm } from './lcm';
 import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
@@ -74,6 +78,7 @@ import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
 import { rationalize } from './rationalize';
 import { real } from './real';
+import { resultant } from './resultant';
 import { equationToExpr, roots, rootsList } from './roots';
 import { matrix } from './rref';
 import { build_tensor } from './scan';
@@ -89,12 +94,17 @@ returns the right side y(x) = ..., with constants C1, C2, ...; several
 branches (y' = x/y) come as a list. Covered:
 
   first order, y' = f(x,y): linear, separable, Bernoulli, homogeneous
-    y' = F(y/x), exact M + N y' = 0, Riccati y' = q0 + q1 y + q2 y^2 (when
-    its linear second-order equation is solvable), y' = F(k x + y); an
-    equation that is not linear in y', y'^2 = y, for each real y'
+    y' = F(y/x), also in y-y0 and x-x0 (y' = (x+y-3)/(x-y-1)), exact
+    M + N y' = 0, also after a factor in x or in y alone, Riccati
+    y' = q0 + q1 y + q2 y^2 (when its linear second-order equation is
+    solvable), y' = F(k x + y); Clairaut y = x y' + g(y'), the lines and their
+    envelope; an equation that is not linear in y', y'^2 = y, for each real y'
   any order: linear with constant coefficients (forcing via laplace, else
     undetermined coefficients, else variation of parameters), Euler-Cauchy sum a_k (x-x0)^k y^(k) = q(x),
     and equations without y, which are one order lower in y'
+  order 2, linear with coefficients in x: a solution exp(k x) or exp(k x^2/2)
+    times a polynomial and a second one (Legendre, Laguerre, Hermite), or
+    y = s u without u' (constant coefficients, Euler-Cauchy, Bessel and Airy)
   order 2 without x, y'' = f(y, y'): first order in p = y' as a function
     of y, then the separable y' = p(y)
 
@@ -104,7 +114,8 @@ written d(y(x),x)(0). With fewer conditions than constants the remaining
 constants are renumbered from C1.
 
 An equation that can't be solved for y stops with the relation
-H(x, y(x)) = C1 in the message.
+H(x, y(x)) = C1 in the message, y = x f(y') + g(y') with x and y as functions
+of p = y'.
 
 With a root in the equation the solution holds where the root has its sign:
 y' = (1-y^2)^(1/2), y(0)=0 gives sin(x), right for abs(x) <= pi/2.
@@ -242,8 +253,10 @@ export function dsolve(ode: U, Y: U, conds: Condition[]): U[] {
   if (sols === null) {
     stop(
       'dsolve: unsupported equation. Supported: first order separable, linear, ' +
-        "Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant " +
-        "coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')"
+        "Bernoulli, homogeneous y'=F((y-b)/(x-a)), y'=F(a*x+b*y), exact, also with an integrating " +
+        'factor in x or in y, Riccati, Clairaut; linear with constant coefficients; Euler-Cauchy, ' +
+        'also in (x-x0); order 2 with a solution exp(k*x)*polynomial or Bessel functions; ' +
+        "y''=f(x,y'), y''=f(y,y')"
     );
   }
   if (linearCoefficients(E, [y, ...ds])) {
@@ -369,7 +382,8 @@ function solveOrder(E: U, vars: U[], x: U, conds: Condition[], Ys: U[]): U[] | n
       }
     }
   }
-  return null;
+  const general = n === 2 && lin && variableCoefficients(lin.a, lin.q, x);
+  return general ? fitAll([general], x, n, conds) : null;
 }
 
 // highest k of d(...d(y(x),x)...,x) in p
@@ -392,7 +406,11 @@ function order(p: U, Y: U, x: U): number {
 function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | null {
   const lin = linear(E, d1);
   if (lin === null) {
-    return nonlinearInSlope(E, y, d1, x, conds, Y);
+    return (
+      clairaut(E, y, d1, x, conds) ??
+      nonlinearInSlope(E, y, d1, x, conds, Y) ??
+      lagrange(E, y, d1, x, conds)
+    );
   }
   if (isZero(lin[0])) {
     return null;
@@ -407,6 +425,9 @@ function firstOrder(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[] | nu
     () => tryExact(lin),
     () => tryExact(linear(numerator(E), d1)), // with the denominators cleared
     () => linearArgument(f, y, d1, x, conds, Y),
+    () => shiftedHomogeneous(f, y, x, conds, Y),
+    () => integratingFactor(lin, y, x, conds, Y),
+    () => integratingFactor(linear(numerator(E), d1), y, x, conds, Y),
     () => riccati(f, y, x, conds),
   ];
   let implicit: Error | null = null;
@@ -456,6 +477,86 @@ function nonlinearInSlope(E: U, y: U, d1: U, x: U, conds: Condition[], Y: U): U[
   const same = (s: U, t: U) => others.some((c) => isZero(subtract(Eval(subst(s, C, c)), t)));
   sols = sols.filter((s, i) => !sols.slice(i + 1).some((t) => same(s, t)));
   return sols;
+}
+
+// y = x y' + g(y'): the lines y = C1 x + g(C1) and their envelope
+function clairaut(E: U, y: U, p: U, x: U, conds: Condition[]): U[] | null {
+  const families = solvedForY(E, y);
+  const gs = families.map((R) => simplify(subtract(R, multiply(x, p))));
+  if (gs.length === 0 || gs.some((g) => Find(g, x))) {
+    return null;
+  }
+  const lines = gs.map((g) => Eval(subst(add(multiply(x, p), g), p, constant(1))));
+  // the slope p is a double zero of E there, or the zero of x + g'(p)
+  const N = numerator(withoutRoot(E, p));
+  const D = ispolyexpandedform(N, p) ? factor(resultant(N, derivative(N, p), p), y) : null;
+  const envelopes = D
+    ? factors(D).reduce((acc: U[], q) => acc.concat(Find(q, y) ? solvedForY(q, y) : []), [])
+    : gs.reduce(
+        (acc: U[], g, i) =>
+          acc.concat(solvedFor(add(x, derivative(g, p)), p).map((q) => simplify(Eval(subst(families[i], p, realRoots(q)))))),
+        []
+      );
+  // without the root there is an envelope of y = x y' - (1+y'^2)^(1/2), too
+  const solves = (sol: U) => {
+    const residual = Eval(subst(subst(E, p, derivative(sol, x)), y, sol));
+    const signs = [1, -1, 8, -8].map((k) => {
+      const [value, rest] = [sol, residual].map((q) => constantSign(Eval(subst(q, x, rational(k, 2)))));
+      return value === undefined ? undefined : rest; // not real there
+    });
+    return signs.includes(0) || signs.every((s) => s === undefined);
+  };
+  return [...fitAll(lines, x, 1, conds), ...keepSatisfying(envelopes.filter(solves), x, conds)].filter(
+    (sol) => !Find(sol, Constants.imaginaryunit)
+  );
+}
+
+// a r + b = 0 with r = (1+p^2)^(1/2) as a^2 (1+p^2) - b^2 = 0
+function withoutRoot(E: U, p: U): U {
+  const r = usr_symbol('$r');
+  const find = (q: U): U | undefined =>
+    !iscons(q) || !Find(q, p)
+      ? undefined
+      : car(q) === symbol(POWER) && equal(caddr(q), rational(1, 2)) ? q : q.tail().map(find).find((f) => f);
+  const root = find(E);
+  const lin = root && linear(subst(E, root, r), r);
+  return lin && !Find(lin[0], r)
+    ? subtract(multiply(multiply(lin[0], lin[0]), cadr(root)), multiply(lin[1], lin[1]))
+    : E;
+}
+
+// y = x f(y') + g(y'): x as a function of p = y' solves the linear
+// (p - f) x' = f' x + g'. Eliminating p is left to the reader.
+function lagrange(E: U, y: U, p: U, x: U, conds: Condition[]): null {
+  const Rs = solvedForY(E, y);
+  const lin = Rs.length === 1 ? linear(Rs[0], x) : null;
+  if (lin === null || !freeOf(lin[0], x) || conds.length > 0) {
+    return null;
+  }
+  const slope = divide(add(multiply(derivative(lin[0], p), x), derivative(lin[1], p)), subtract(p, lin[0]));
+  let X: U;
+  try {
+    [X] = firstOrderLinear(slope, x, p, []);
+  } catch (e) {
+    return null; // no integral
+  }
+  const show = (q: U) => subst(simplify(q), p, usr_symbol('p'));
+  stop(
+    `dsolve: can only give the parametric solution x = ${show(X)}, ` +
+      `y = ${show(Eval(subst(Rs[0], x, X)))} with p = y'`
+  );
+}
+
+function solvedForY(E: U, y: U): U[] {
+  const p = numerator(E);
+  if (!ispolyexpandedform(p, y)) {
+    return [];
+  }
+  // about the mean of the roots a quadratic has no linear term
+  const cs = coeff(p, y);
+  const n = cs.length - 1;
+  const mean = simplify(negate(divide(cs[n - 1], multiply(integer(n), cs[n]))));
+  return polyRoots(simplify(Eval(subst(p, y, add(y, mean)))), y).map((r) => simplify(add(r, mean)));
 }
 
 // y' = F(k x + y): u = k x + y solves u' = F(u) + k
@@ -609,7 +710,12 @@ function separableRelation(
   // u v^c ... exp(-F/k) = C, the signs and exp(C/k) go into the constant;
   // k arctan(u) = F + C is u = tan((F + C)/k).
   const t0 = terms(G).find((t) => factors(t).some(isLog));
-  const k = t0 && divide(t0, factors(t0).find(isLog));
+  let k = t0 && divide(t0, factors(t0).find(isLog));
+  if (t0 && terms(G).every((t) => factors(t).some(isLog))) {
+    // (x+y)^(1/3)/(x-y) = C is a polynomial equation when cubed
+    const exponents = terms(G).map((t) => divide(divide(t, factors(t).find(isLog)), k));
+    k = divide(k, exponents.filter(isrational).map(denominator).reduce(lcm, Constants.one));
+  }
   const atan = factors(G).find((p) => car(p) === symbol(ARCTAN));
   const ka = atan && divide(G, atan);
   let H = subtract(G, F);
@@ -667,9 +773,24 @@ function explicit(H: U, C: U, y: U, x: U, conds: Condition[], Y: U): U[] {
       }
       return sols;
     }
+    if (!isSolvable(p, y, x)) {
+      const R = rationalize(H); // (x-y)^3/(x+y)
+      const shown = divide(factor(numerator(R), y), factor(denominator(R), y));
+      stop('dsolve: can only give the implicit solution ' + subst(shown, y, Y) + ' = ' + C);
+    }
     sols = polyRoots(p, y);
   }
   return keepSatisfying(sols.map(simplify), x, conds);
+}
+
+// Cardano's formula for x+y = C1*(x-y)^3 fills pages, and simplify needs
+// minutes for it; y^3+3*y = x+C1 is all right
+function isSolvable(p: U, y: U, x: U): boolean {
+  return factors(factor(p, y)).every((q) => {
+    const cs = coeff(car(q) === symbol(POWER) ? cadr(q) : q, y);
+    const n = cs.length - 1;
+    return n < 3 || cs.slice(1, n).every(isZero) || freeOf(build_tensor(cs.slice(1)), x, constant(1));
+  });
 }
 
 // i*(x^2-1)^(1/2) as (1-x^2)^(1/2), real where the solution is; the other
@@ -756,6 +877,41 @@ function homogeneous(f: U, y: U, x: U, conds: Condition[], Y: U): U[] | null {
   return rel && explicit(Eval(subst(rel.H, v, divide(y, x))), rel.C, y, x, conds, Y);
 }
 
+// y' = F((y-y0)/(x-x0)), also as (x+y-3)/(x-y-1): f is constant on the lines
+// through (x0, y0), so x0 f_x + y0 f_y = x f_x + y f_y at any two points
+function shiftedHomogeneous(f: U, y: U, x: U, conds: Condition[], Y: U): U[] | null {
+  const slopes = [derivative(f, x), derivative(f, y)];
+  const rows: U[][] = [];
+  for (const [p, q] of [[1, 3], [2, -5], [-4, 7], [5, 2]].map((r) => r.map(integer))) {
+    try {
+      const [a, b] = slopes.map((s) => Eval(subst(subst(s, x, p), y, q)));
+      rows.push([a, b, add(multiply(a, p), multiply(b, q))]);
+    } catch (e) {
+      // a pole
+    }
+  }
+  if (rows.length < 2) {
+    return null;
+  }
+  const [r, s] = rows;
+  const minor = (i: number, j: number) => subtract(multiply(r[i], s[j]), multiply(r[j], s[i]));
+  const D = simplify(minor(0, 1));
+  if (isZeroAtomOrTensor(D)) {
+    return null;
+  }
+  const [x0, y0] = [minor(2, 1), minor(0, 2)].map((m) => simplify(divide(m, D)));
+  // symbols with these names keep the message in x-x0 and y(x)-y0
+  const [z, Z] = [[x, x0], [Y, y0]].map(([p, p0]) =>
+    isZeroAtomOrTensor(p0) ? p : usr_symbol(`(${subtract(p, p0)})`)
+  );
+  const centred = Eval(subst(subst(f, y, add(y, y0)), x, add(z, x0)));
+  const vconds = conds.map((c) => ({
+    ...c, at: subtract(c.at, x0), value: c.order > 0 ? c.value : subtract(c.value, y0)
+  }));
+  const sols = homogeneous(centred, y, z, vconds, Z);
+  return sols && sols.map((sol) => simplify(add(Eval(subst(sol, z, subtract(x, x0))), y0)));
+}
+
 // M + N y' = 0 with dM/dy = dN/dx: Psi(x, y) = C for
 // Psi = integral(M, x) + integral(N - d(integral(M, x), y), y)
 function exact(M: U, N: U, y: U, x: U, conds: Condition[], Y: U): U[] | null {
@@ -771,6 +927,24 @@ function exact(M: U, N: U, y: U, x: U, conds: Condition[], Y: U): U[] | null {
   const Psi = add(P, R);
   const C = conds.length === 0 ? constant(1) : initialConstant(Psi, y, x, conds);
   return explicit(Psi, C, y, x, conds, Y);
+}
+
+// M + N y' = 0 made exact by a factor that depends on x or on y alone
+function integratingFactor(l: [U, U] | null, y: U, x: U, conds: Condition[], Y: U): U[] | null {
+  if (l === null) {
+    return null;
+  }
+  const [N, M] = l;
+  const d = subtract(derivative(M, y), derivative(N, x));
+  for (const [v, other, g] of [[x, y, divide(d, N)], [y, x, divide(negate(d), M)]]) {
+    const slope = simplify(g);
+    const I = Find(slope, other) ? null : tryIntegral(slope, v);
+    if (I !== null) {
+      const mu = expOf(I, x, y);
+      return exact(simplify(multiply(mu, M)), simplify(multiply(mu, N)), y, x, conds, Y);
+    }
+  }
+  return null;
 }
 
 // ------------------------------------------------------ linear, any order
@@ -991,18 +1165,67 @@ function variationOfParameters(basis: U[], g: U, x: U): U | null {
     rows.push(rows[k - 1].map((f) => derivative(f, x)));
   }
   const W = simplify(det(matrix(rows)));
+  const overW = simplify(divide(g, W));
   let yp: U = Constants.zero;
   for (let i = 0; i < n; i++) {
     const Wi = rows.map((row, k) =>
-      row.map((f, j) => (j !== i ? f : k === n - 1 ? g : Constants.zero))
+      row.map((f, j) => (j !== i ? f : integer(k === n - 1 ? 1 : 0)))
     );
-    const I = tryIntegral(simplify(divide(det(matrix(Wi)), W)), x);
+    const I = tryIntegral(simplify(multiply(overW, det(matrix(Wi)))), x);
     if (I === null) {
       return null;
     }
-    yp = add(yp, multiply(basis[i], I));
+    yp = add(yp, multiply(basis[i], realLogs(I, x)));
   }
   return Eval(yp);
+}
+
+// a0 y + a1 y' + a2 y'' = q with coefficients that depend on x
+function variableCoefficients(a: U[], q: U, x: U): U | null {
+  const basis = variableBasis(a, x);
+  if (basis === null) {
+    return null;
+  }
+  const yp = isZero(q)
+    ? Constants.zero
+    : polynomialParticular(a, q, x) ??
+      variationOfParameters(basis, simplify(divide(q, a[2])), x);
+  if (yp === null) {
+    stop('dsolve: no particular solution for the right side ' + q);
+  }
+  return basis.reduce((acc: U, f, i) => add(acc, multiply(constant(i + 1), f)), simplify(yp));
+}
+
+function variableBasis(a: U[], x: U): U[] | null {
+  const [y1, y2] = exponentialPolynomials(a, x);
+  if (y2) {
+    return [y1, y2];
+  }
+  if (y1) {
+    // reduction of order: y2 = y1 integral(W/y1^2) with the Wronskian W
+    const A = tryIntegral(simplify(divide(a[1], a[2])), x);
+    const W = A && expOf(negate(A), x);
+    const I = W && tryIntegral(simplify(divide(W, multiply(y1, y1))), x);
+    if (I) {
+      return [y1, simplify(multiply(y1, I))];
+    }
+  }
+  const form = normalForm(a, x);
+  if (form) {
+    const b = [form.I, Constants.zero, Constants.one];
+    const u =
+      constantCoefficients(b, Constants.zero, x) ??
+      eulerCauchy(b, Constants.zero, x) ??
+      shiftedEulerCauchy(b, Constants.zero, x);
+    const basis = u ? [1, 2].map((i) => derivative(u, constant(i))) : besselBasis(form.I, x);
+    if (basis) {
+      return basis.map((f) => simplify(multiply(form.s, f)));
+    }
+  }
+  if (y1) {
+    stop(`dsolve: can only give the solutions C1*(${y1}), no integral for a second one`);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- systems
@@ -1098,11 +1321,16 @@ function vanishes(p: U, y: U, y0: U): boolean {
 
 // integral() stops when it finds none
 function tryIntegral(f: U, x: U): U | null {
-  try {
-    return integral(f, x);
-  } catch (e) {
-    return null;
+  // simplify leaves (1+x)*exp(-x) as a product, which has no rule
+  const expanded = Eval(f);
+  for (const g of equal(expanded, f) ? [f] : [f, expanded]) {
+    try {
+      return integral(g, x);
+    } catch (e) {
+      // the next form
+    }
   }
+  return null;
 }
 
 // real roots for c y^n + d, roots() writes y^2 = x^2 + C as
@@ -1137,7 +1365,7 @@ function expOf(I: U, ...vars: U[]): U {
 const makeCall = (name: string, arg: U): U =>
   new Cons(symbol(name), new Cons(arg, symbol(NIL)));
 
-function stripAbs(p: U): U {
+export function stripAbs(p: U): U {
   const strip = (q: U): U =>
     car(q) === symbol(ABS) ? strip(cadr(q)) : iscons(q) ? new Cons(strip(car(q)), strip(cdr(q))) : q;
   return Eval(strip(p));

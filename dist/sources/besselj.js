@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const otherCFunctions_1 = require("../runtime/otherCFunctions");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const cos_1 = require("./cos");
 const eval_1 = require("./eval");
@@ -106,7 +107,7 @@ function yybesselj(X, N) {
     if (is_1.isnegativeterm(X)) {
         return multiply_1.multiply(multiply_1.multiply(power_1.power(multiply_1.negate(X), N), power_1.power(X, multiply_1.negate(N))), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, multiply_1.negate(X)));
     }
-    if (is_1.isnegativeterm(N)) {
+    if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
         return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), multiply_1.negate(N), X));
     }
     return list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, X);

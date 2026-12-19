@@ -287,7 +287,7 @@ run_test([
   '',
 
   's',
-  'C1*cos(x)+C2*sin(x)+x*sin(x)+cos(x)*log(cos(x))',
+  'C1*cos(x)+C2*sin(x)+x*sin(x)+cos(x)*log(abs(cos(x)))',
 
   'simplify(d(s,x,2)+s-1/cos(x))',
   '0',
@@ -297,20 +297,20 @@ run_test([
   '',
 
   's',
-  'C1*exp(x)+C2*x*exp(x)+x*exp(x)*log(x)',
+  'C1*exp(x)+C2*x*exp(x)+x*exp(x)*log(abs(x))',
 
   'simplify(d(s,x,2)-2*d(s,x)+s-exp(x)/x)',
   '0',
 
   // leading coefficient 2
   'dsolve(2*d(y(x),x,2)+2*y(x)=2/cos(x),y(x))',
-  'C1*cos(x)+C2*sin(x)+x*sin(x)+cos(x)*log(cos(x))',
+  'C1*cos(x)+C2*sin(x)+x*sin(x)+cos(x)*log(abs(cos(x)))',
 
   "s=dsolve(d(y(x),x,2)+y(x)=1/cos(x),y(x),y(0)=1,y'(0)=0)",
   '',
 
   's',
-  'cos(x)+x*sin(x)+cos(x)*log(cos(x))',
+  'cos(x)+x*sin(x)+cos(x)*log(abs(cos(x)))',
 
   // Euler-Cauchy, in t = log(x): y'' - y = exp(t)/(1+exp(t))
   's=dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)-y(x)=x/(1+x),y(x))',
@@ -334,7 +334,7 @@ run_test([
   // particular solution, and log|tan(x/2+pi/4)| = log|1/cos(x)+tan(x)|; dsolve
   // drops the abs inside logs
   'dsolve(d(y(x),x,2)+y(x)=tan(x),y(x))',
-  'C1*cos(x)+C2*sin(x)-cos(x)*log(tan(1/2*x+1/4*pi))',
+  'C1*cos(x)+C2*sin(x)-cos(x)*log(abs(tan(1/2*x+1/4*pi)))',
 
   'dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)-y(x)=sin(x),y(x))',
   'Stop: dsolve: no particular solution for the right side sin(x)',
@@ -542,24 +542,68 @@ run_test([
 
 // what stays unsupported says so
 run_test([
-  // Riccati whose linear equation u'' + x u = 0 is Airy's
-  'dsolve(d(y(x),x)-x-y(x)^2,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
-
   // x and y both, nonlinear
   'dsolve(d(y(x),x,2)=x*y(x)*d(y(x),x),y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F((y-b)/(x-a)), y'=F(a*x+b*y), exact, also with an integrating factor in x or in y, Riccati, Clairaut; linear with constant coefficients; Euler-Cauchy, also in (x-x0); order 2 with a solution exp(k*x)*polynomial or Bessel functions; y''=f(x,y'), y''=f(y,y')",
 
-  // Bessel-like, not Euler-Cauchy
-  'dsolve(x*d(y(x),x,2)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
-
+  // Bessel functions of order 1/2*i*3^(1/2)
   'dsolve(x^2*d(y(x),x,2)+x^2*d(y(x),x)+y(x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F((y-b)/(x-a)), y'=F(a*x+b*y), exact, also with an integrating factor in x or in y, Riccati, Clairaut; linear with constant coefficients; Euler-Cauchy, also in (x-x0); order 2 with a solution exp(k*x)*polynomial or Bessel functions; y''=f(x,y'), y''=f(y,y')",
+]);
 
-  // not exact, not homogeneous
+// the new classes in the form of the textbooks; tests/check_dsolve.ts puts
+// more of them into the equation
+run_test([
+  // Clairaut: lines and envelope
+  'dsolve(y(x)=x*d(y(x),x)+d(y(x),x)^2,y(x))',
+  '[C1*x+C1^2,-1/4*x^2]',
+
+  'dsolve((y(x)-x*d(y(x),x))^2=1+d(y(x),x)^2,y(x))',
+  '[C1*x-(1+C1^2)^(1/2),C1*x+(1+C1^2)^(1/2),-(1-x^2)^(1/2),(1-x^2)^(1/2)]',
+
+  // y = x f(y') + g(y')
+  'dsolve(y(x)=2*x*d(y(x),x)+d(y(x),x)^2,y(x))',
+  "Stop: dsolve: can only give the parametric solution x = -2/3*p+C1/(p^2), y = (6*C1-p^3)/(3*p) with p = y'",
+
+  // factor y: x y^2 - 3 e^y y^2 + e^y y^3 + 6 y e^y - 6 e^y has the
+  // derivatives y^2 and 2 x y + y^3 e^y
   'dsolve(y(x)+(2*x+y(x)^2*exp(y(x)))*d(y(x),x)=0,y(x))',
-  "Stop: dsolve: unsupported equation. Supported: first order separable, linear, Bernoulli, homogeneous y'=F(y/x), y'=F(a*x+b*y), exact, Riccati; linear with constant coefficients; Euler-Cauchy, also in (x-x0); y''=f(x,y'), y''=f(y,y')",
+  'Stop: dsolve: can only give the implicit solution -6*exp(y(x))+x*y(x)^2-3*exp(y(x))*y(x)^2+exp(y(x))*y(x)^3+6*exp(y(x))*y(x) = C1',
+
+  // Legendre: P2 and Q2
+  'dsolve((1-x^2)*d(y(x),x,2)-2*x*d(y(x),x)+6*y(x)=0,y(x))',
+  '-C1+3*C1*x^2-3*C2*x-C2*arctanh(x)+3*C2*x^2*arctanh(x)',
+
+  // with a right side y = x/4
+  'dsolve((1-x^2)*d(y(x),x,2)-2*x*d(y(x),x)+6*y(x)=x,y(x))',
+  '-C1+1/4*x+3*C1*x^2-3*C2*x-C2*arctanh(x)+3*C2*x^2*arctanh(x)',
+
+  // Hermite and the oscillator exp(-x^2/2): -i*erf(i*x) is real
+  'dsolve(d(y(x),x,2)-2*x*d(y(x),x)+4*y(x)=0,y(x))',
+  '-C1+2*C1*x^2-C2*x*exp(x^2)+1/2*i*C2*pi^(1/2)*erf(i*x)-i*C2*pi^(1/2)*x^2*erf(i*x)',
+
+  'dsolve(d(y(x),x,2)+(3-x^2)*y(x)=0,y(x))',
+  'C1*x*exp(-1/2*x^2)-1/2*C2*exp(1/2*x^2)-1/2*i*C2*pi^(1/2)*x*exp(-1/2*x^2)*erf(i*x)',
+
+  'dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)+(x^2-n^2)*y(x)=0,y(x))',
+  'C1*besselj(n,x)+C2*bessely(n,x)',
+
+  'dsolve(x*d(y(x),x,2)+y(x)=0,y(x))',
+  'C1*x^(1/2)*besselj(1,2*x^(1/2))+C2*x^(1/2)*bessely(1,2*x^(1/2))',
+
+  // Airy
+  'dsolve(d(y(x),x,2)=x*y(x),y(x))',
+  'C1*x^(1/2)*besseli(1/3,2/3*x^(3/2))+C2*x^(1/2)*besseli(-1/3,2/3*x^(3/2))',
+
+  // J(-n) = (-1)^n J(n) holds for whole n only
+  'besselj(-2/3,x)',
+  'besselj(-2/3,x)',
+
+  'besselj(-3,x)',
+  '-besselj(3,x)',
+
+  'bessely(-1/3,x)',
+  'bessely(-1/3,x)',
 ]);
 
 // the classes of tests/dsolve.ts keep their results
@@ -742,7 +786,7 @@ run_test([
   // yp = log(sec(x)+tan(x)) - x cos(x) + sin(x) log(cos(x)), as in the
   // textbooks; simplify does not see that the residual is 0, the digits do
   's',
-  'C1+C2*cos(x)+C3*sin(x)+log(tan(1/2*x+1/4*pi))-x*cos(x)+log(cos(x))*sin(x)',
+  'C1+C2*cos(x)+C3*sin(x)+log(abs(tan(1/2*x+1/4*pi)))-x*cos(x)+log(abs(cos(x)))*sin(x)',
 
   'abs(float(eval(d(s,x,3)+d(s,x)-sec(x),x,0.3)))<10^(-10)',
   '1',

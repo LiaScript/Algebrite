@@ -936,7 +936,10 @@ branches, as for `y' = x/y`, come as a list. Derivatives can be written as
 `d(y(x),x)`, `d(y(x),x,2)` or `y'(x)`. It covers:
 
 - first order, `y' = f(x,y)`: linear (integrating factor), separable,
-  Bernoulli, homogeneous `y' = F(y/x)`, exact and Riccati equations
+  Bernoulli, homogeneous `y' = F(y/x)`, also about another point as in
+  `y' = (x+y-3)/(x-y-1)`, exact, also after an integrating factor in `x` or in
+  `y` alone, Clairaut `y = x y' + g(y')` (the lines and their envelope) and
+  Riccati equations
   `y' = q0(x) + q1(x) y + q2(x) y^2` (when the linear equation of second
   order they lead to is one of the classes below)
 - any order: linear equations with constant coefficients (a right side that
@@ -944,6 +947,8 @@ branches, as for `y' = x/y`, come as a list. Derivatives can be written as
   equations `a x^2 y'' + b x y' + c y = g(x)`, also in `(x - x0)` instead of
   `x`, and equations without `y`, such as `y'' = f(x, y')`
 - second order without `x`, `y'' = f(y, y')`
+- second order, linear with coefficients in `x`: Legendre, Laguerre, Hermite
+  and others with a solution `exp(k x)` times a polynomial, Bessel and Airy
 - systems `dsolve([eq1, eq2], [x(t), y(t)])` of linear equations with constant
   coefficients; the constants are the values at `t = 0`
 
@@ -970,6 +975,12 @@ dsolve(d(y(x),x,2)+y(x)=x,y(x))            # with a particular solution
 dsolve(d(y(x),x,2)+y(x)=0,y(x),[y(0)=1,y'(0)=0])
 
 dsolve(d(y(x),x,2)+y(x)=0,y(x),y(0)=0,y(pi/2)=1)   # boundary values
+
+dsolve(y(x)=x*d(y(x),x)+d(y(x),x)^2,y(x))  # Clairaut
+
+dsolve((1-x^2)*d(y(x),x,2)-2*x*d(y(x),x)+6*y(x)=0,y(x))   # Legendre
+
+dsolve(x^2*d(y(x),x,2)+x*d(y(x),x)+(x^2-n^2)*y(x)=0,y(x)) # Bessel
 
 dsolve(d(y(x),x,2)+y(x)=1/cos(x),y(x))     # variation of parameters
 

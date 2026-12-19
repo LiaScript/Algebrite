@@ -708,7 +708,7 @@ run_test([
   // -cos(x)*log|1/cos(x)+tan(x)|. dsolve drops the abs inside logs (the sign
   // is constant where the solution lives, see dsolve.ts)
   'dsolve(d(y(x),x,2)+y(x)=tan(x),y(x))',
-  'C1*cos(x)+C2*sin(x)-cos(x)*log(tan(1/2*x+1/4*pi))',
+  'C1*cos(x)+C2*sin(x)-cos(x)*log(abs(tan(1/2*x+1/4*pi)))',
 
   'y=dsolve(d(y(x),x,2)+y(x)=tan(x),y(x))',
   '',
