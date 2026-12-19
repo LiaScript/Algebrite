@@ -8,6 +8,7 @@ import {
   FACTORIAL,
   INDEX,
   INNER,
+  iscons,
   isNumericAtom,
   isrational,
   METAA,
@@ -36,7 +37,7 @@ import {isalnumorunderscore, isalpha, isdigit, isspace,} from '../runtime/otherC
 import {stop} from '../runtime/run';
 import {symbol, usr_symbol} from '../runtime/symbol';
 import {bignum_scan_float, bignum_scan_integer} from './bignum';
-import {equaln} from './is';
+import {equaln, isOutOfRange} from './is';
 import {primeCall} from './at';
 import {makeList} from './list';
 import {inverse, multiply, negate} from './multiply';
@@ -394,7 +395,11 @@ function scan_term(): U {
       // 1/(2*a) become 1*(1/(2*a))
       simplify_1_in_products(results);
       get_next_token();
-      results.push(inverse(scan_factor()));
+      const divisor = scan_factor();
+      const reciprocal = inverse(divisor);
+      // 1/(3.0*10^399) is 0.0 already: left to Eval with the factors beside it
+      const isLost = (p: U): boolean => isOutOfRange(p) || (iscons(p) && p.tail().some(isLost));
+      results.push(isLost(reciprocal) ? makeList(symbol(POWER), divisor, Constants.negOne) : reciprocal);
     } else if (isDotProduct()) {
       get_next_token();
       results.push(makeList(symbol(INNER), results.pop(), scan_factor()));

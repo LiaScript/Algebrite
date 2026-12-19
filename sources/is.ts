@@ -35,6 +35,7 @@ import {
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
+import { check_esc_flag } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { equal, length } from '../sources/misc';
 import { absValFloat } from './abs';
@@ -139,7 +140,12 @@ export function isZeroLikeOrNonZeroLikeOrUndetermined(
   // so in such cases let's try to do a float()
   // so we might get down to a simple numeric value
   // in some of those cases
-  evalledArgument = zzfloat(evalledArgument);
+  try {
+    evalledArgument = zzfloat(evalledArgument);
+  } catch (e) {
+    check_esc_flag();
+    return null; // sgn(10^400*x+3*10^400)-1: no doubles for its numbers
+  }
 
   // anything that could be calculated down to a simple
   // numeric value is now indeed either a
@@ -660,6 +666,11 @@ export function isMinusSqrtThreeOverTwo(p: BaseAtom): boolean {
 // Check if value is sqrt(3)
 function isSqrtThree(p: BaseAtom): boolean {
   return ispower(p) && equaln(cadr(p), 3) && isoneovertwo(caddr(p));
+}
+
+// 0, inf or NaN as a double: what a number beyond the range of doubles becomes
+export function isOutOfRange(p: U): boolean {
+  return isdouble(p) && (p.d === 0 || !Number.isFinite(p.d));
 }
 
 export function isfloating(p: BaseAtom): boolean {

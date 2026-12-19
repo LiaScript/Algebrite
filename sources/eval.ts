@@ -1,6 +1,8 @@
 import { index_function, set_component } from '.';
 import { alloc_tensor } from '../runtime/alloc';
 import {
+  ABS,
+  ADD,
   breakpoint,
   caadr,
   cadadr,
@@ -12,22 +14,29 @@ import {
   cddr,
   cdr, CONS,
   Cons,
-  Constants, DEBUG, defs, DOUBLE, EVAL, INDEX, iscons,
+  Constants, COS, DEBUG, defs, DOUBLE, EVAL, EXP, FLOATF, INDEX, iscons,
   isdouble,
   ISINTEGER,
   isNumericAtom, isrational,
   issymbol,
   istensor,
   LAST,
+  LOG,
+  MULTIPLY,
   NIL,
   noexpand,
+  noFloats,
   NUM,
   OPERATOR,
   PI,
+  POWER,
   SETQ,
+  SIN,
+  SQRT,
   STR,
   SYM,
   Sym,
+  TAN,
   TENSOR,
   Tensor,
   TESTEQ,
@@ -42,17 +51,19 @@ import {
   withFreeVariables
 } from '../runtime/symbol';
 import { boundToValue } from './at';
-import { convert_rational_to_double, double, integer, nativeInt, rational } from './bignum';
+import { convert_rational_to_double, double, integer, nativeDouble, nativeInt, rational } from './bignum';
+import { decimalsToFractions } from './decimals';
 import { define_user_function } from './define';
 import { det } from './det';
 import { divisors } from './divisors';
 import { factorial } from './factorial';
 import { factorpoly } from './factorpoly';
+import { zzfloat } from './float';
 import { hermite } from './hermite';
 import { hilbert } from './hilbert';
 import { settleInfinity } from './infinity';
 import { inv, invg } from './inv';
-import { isfloating, isinteger, isintegerorintegerfloat, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
+import { isfloating, isinteger, isintegerorintegerfloat, isOutOfRange, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
 import { makeList } from './list';
 import { checkArgCount, exponential, length } from './misc';
 import { power } from './power';
@@ -82,8 +93,10 @@ export function Eval(p1: U): U {
 
   try {
     switch (p1.k) {
-      case CONS:
-        return Eval_cons(p1);
+      case CONS: {
+        const value = Eval_cons(p1);
+        return willEvaluateAsFloats && isOutOfRange(value) ? viaFractions(p1, value) : value;
+      }
       case NUM:
         return defs.evaluatingAsFloats
           ? double(convert_rational_to_double(p1))
@@ -102,6 +115,29 @@ export function Eval(p1: U): U {
     if (willEvaluateAsFloats) {
       defs.evaluatingAsFloats = false;
     }
+  }
+}
+
+// 10^400/(3.0*10^399) is inf/inf in doubles: an arithmetic expression that
+// ends as 0, inf or NaN is computed once more with its decimals as fractions
+function viaFractions(p: U, value: U): U {
+  const pure = [ADD, MULTIPLY, POWER, SQRT, EXP, LOG, SIN, COS, TAN, ABS].map((name) => symbol(name));
+  // shortcut: exponents up to 10^4, exact powers such as 2.5^(10^6) take seconds
+  const isSmall = (q: U) => {
+    const v = isNumericAtom(q) ? q : zzfloat(q);
+    return !isNumericAtom(v) || Math.abs(nativeDouble(v)) <= 1e4;
+  };
+  const isPure = (q: U): boolean =>
+    !iscons(q) || (pure.includes(car(q) as Sym) && q.tail().every(isPure) && (car(q) !== symbol(POWER) || isSmall(caddr(q))));
+  const exact = isPure(p) ? decimalsToFractions(p) : p;
+  if (isfloating(exact)) {
+    return value;
+  }
+  try {
+    return noFloats(Eval, makeList(symbol(FLOATF), exact));
+  } catch (e) {
+    check_esc_flag();
+    return value; // 1.5^(10^9): too many digits
   }
 }
 

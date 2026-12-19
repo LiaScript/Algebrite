@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.realconstant = exports.isnpi = exports.isquarterturn = exports.isimaginaryunit = exports.isfloating = exports.isMinusSqrtThreeOverTwo = exports.isSqrtThreeOverTwo = exports.isminusoneoversqrttwo = exports.isoneoversqrttwo = exports.isminusoneovertwo = exports.isoneovertwo = exports.equalq = exports.equaln = exports.isfraction = exports.isoneover = exports.isNumberOneOverSomething = exports.isintegerfactor = exports.issymbolic = exports.isnegative = exports.iseveninteger = exports.iscomplexnumber = exports.iscomplexnumberdouble = exports.isimaginarynumber = exports.isnegativeterm = exports.ispolyexpandedform = exports.ispolyfactoredorexpandedform = exports.isunivarpolyfactoredorexpandedform = exports.isposint = exports.isnonnegativeinteger = exports.isintegerorintegerfloat = exports.isinteger = exports.isone = exports.isminusone = exports.isplusone = exports.isplustwo = exports.ispositivenumber = exports.isnegativenumber = exports.isZeroLikeOrNonZeroLikeOrUndetermined = exports.isZeroAtomOrTensor = exports.isZeroAtom = void 0;
+exports.realconstant = exports.isnpi = exports.isquarterturn = exports.isimaginaryunit = exports.isfloating = exports.isOutOfRange = exports.isMinusSqrtThreeOverTwo = exports.isSqrtThreeOverTwo = exports.isminusoneoversqrttwo = exports.isoneoversqrttwo = exports.isminusoneovertwo = exports.isoneovertwo = exports.equalq = exports.equaln = exports.isfraction = exports.isoneover = exports.isNumberOneOverSomething = exports.isintegerfactor = exports.issymbolic = exports.isnegative = exports.iseveninteger = exports.iscomplexnumber = exports.iscomplexnumberdouble = exports.isimaginarynumber = exports.isnegativeterm = exports.ispolyexpandedform = exports.ispolyfactoredorexpandedform = exports.isunivarpolyfactoredorexpandedform = exports.isposint = exports.isnonnegativeinteger = exports.isintegerorintegerfloat = exports.isinteger = exports.isone = exports.isminusone = exports.isplusone = exports.isplustwo = exports.ispositivenumber = exports.isnegativenumber = exports.isZeroLikeOrNonZeroLikeOrUndetermined = exports.isZeroAtomOrTensor = exports.isZeroAtom = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
+const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const misc_1 = require("../sources/misc");
 const abs_1 = require("./abs");
@@ -95,7 +96,13 @@ function isZeroLikeOrNonZeroLikeOrUndetermined(valueOrPredicate) {
     // so in such cases let's try to do a float()
     // so we might get down to a simple numeric value
     // in some of those cases
-    evalledArgument = float_1.zzfloat(evalledArgument);
+    try {
+        evalledArgument = float_1.zzfloat(evalledArgument);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return null; // sgn(10^400*x+3*10^400)-1: no doubles for its numbers
+    }
     // anything that could be calculated down to a simple
     // numeric value is now indeed either a
     // double OR a double with an imaginary component
@@ -538,6 +545,11 @@ exports.isMinusSqrtThreeOverTwo = isMinusSqrtThreeOverTwo;
 function isSqrtThree(p) {
     return defs_1.ispower(p) && equaln(defs_1.cadr(p), 3) && isoneovertwo(defs_1.caddr(p));
 }
+// 0, inf or NaN as a double: what a number beyond the range of doubles becomes
+function isOutOfRange(p) {
+    return defs_1.isdouble(p) && (p.d === 0 || !Number.isFinite(p.d));
+}
+exports.isOutOfRange = isOutOfRange;
 function isfloating(p) {
     if (p.k === defs_1.DOUBLE || p === symbol_1.symbol(defs_1.FLOATF)) {
         return true;

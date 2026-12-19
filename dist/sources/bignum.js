@@ -130,12 +130,20 @@ function add_numbers(p1, p2) {
     return double(a + b);
 }
 exports.add_numbers = add_numbers;
+// inf, 0 or only some of the digits (below 2^-1022)
+const isBeyondDouble = (d) => !(Math.abs(d) >= Math.pow(2, -1022) && Math.abs(d) < Infinity);
 function multiply_numbers(p1, p2) {
     if (defs_1.isrational(p1) && defs_1.isrational(p2)) {
         return qmul_1.qmul(p1, p2);
     }
     const a = defs_1.isdouble(p1) ? p1.d : convert_rational_to_double(p1);
     const b = defs_1.isdouble(p2) ? p2.d : convert_rational_to_double(p2);
+    if (defs_1.isrational(p1) && isBeyondDouble(a)) {
+        return new defs_1.Double(timesRational(b, p1));
+    }
+    if (defs_1.isrational(p2) && isBeyondDouble(b)) {
+        return new defs_1.Double(timesRational(a, p2));
+    }
     return new defs_1.Double(a * b);
 }
 exports.multiply_numbers = multiply_numbers;
@@ -148,6 +156,9 @@ function divide_numbers(p1, p2) {
     }
     const a = defs_1.isdouble(p1) ? p1.d : convert_rational_to_double(p1);
     const b = defs_1.isdouble(p2) ? p2.d : convert_rational_to_double(p2);
+    if ((defs_1.isrational(p1) && isBeyondDouble(a)) || (defs_1.isrational(p2) && isBeyondDouble(b))) {
+        return multiply_numbers(p1, invert_number(p2));
+    }
     return new defs_1.Double(a / b);
 }
 exports.divide_numbers = divide_numbers;
@@ -242,16 +253,31 @@ function convert_rational_to_double(p) {
     if (p.q == null) {
         defs_1.breakpoint;
     }
-    const quotientAndRemainder = p.q.a.divmod(p.q.b);
-    // harmonic(1000): both above the largest double, the leading bits are enough
-    const excess = Math.max(0, p.q.b.bitLength().toJSNumber() - 1000);
-    // the shift of a negative number rounds down: -1/10^400 was -10^(-301)
-    const r = quotientAndRemainder.remainder;
-    return (quotientAndRemainder.quotient.toJSNumber() +
-        ((r.isNegative() ? -1 : 1) * r.abs().shiftRight(excess).toJSNumber()) /
-            p.q.b.shiftRight(excess).toJSNumber());
+    if (p.q.b.bitLength().toJSNumber() <= 1000) {
+        const { quotient, remainder } = p.q.a.divmod(p.q.b);
+        return quotient.toJSNumber() + remainder.toJSNumber() / p.q.b.toJSNumber();
+    }
+    return timesRational(1, p);
 }
 exports.convert_rational_to_double = convert_rational_to_double;
+// d*p with p = m*2^e, 1/4 < abs(m) <= 1: p alone may be beyond a double,
+// 4.0*10^(-310) times 10^310 is 4.0
+function timesRational(d, p) {
+    const a = p.q.a.abs();
+    const bits = (n) => n.bitLength().toJSNumber();
+    const shift = 64 + bits(p.q.b) - bits(a);
+    const digits = shift > 0 ? a.shiftLeft(shift).divide(p.q.b) : a.divide(p.q.b.shiftLeft(-shift));
+    // a small d goes up first: below 2^-1022 every product loses digits
+    const up = Math.abs(d) < 1 ? 500 : 0;
+    let product = d * Math.pow(2, up) * (digits.toJSNumber() / Math.pow(2, 65)) * (p.q.a.isNegative() ? -1 : 1);
+    let e = 65 - shift - up;
+    while (e !== 0 && product !== 0 && Number.isFinite(product)) {
+        const step = Math.max(-1000, Math.min(1000, e));
+        product *= Math.pow(2, step);
+        e -= step;
+    }
+    return product;
+}
 function integer(n) {
     return new defs_1.Num(big_integer_1.default(n));
 }

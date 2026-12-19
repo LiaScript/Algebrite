@@ -218,7 +218,8 @@ function quadraticFacts(p) {
         return {};
     }
     const [c, b, a] = k.map((n) => (defs_1.isdouble(n) ? n.d : n.q.a.toJSNumber() / n.q.b.toJSNumber()));
-    if (b * b - 4 * a * c >= 0) {
+    // NaN for coefficients beyond a double
+    if (!(b * b - 4 * a * c < 0)) {
         return {};
     }
     return a > 0 ? { positive: true } : { negative: true };

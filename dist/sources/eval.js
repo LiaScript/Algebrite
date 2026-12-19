@@ -8,11 +8,13 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
+const decimals_1 = require("./decimals");
 const define_1 = require("./define");
 const det_1 = require("./det");
 const divisors_1 = require("./divisors");
 const factorial_1 = require("./factorial");
 const factorpoly_1 = require("./factorpoly");
+const float_1 = require("./float");
 const hermite_1 = require("./hermite");
 const hilbert_1 = require("./hilbert");
 const infinity_1 = require("./infinity");
@@ -44,8 +46,10 @@ function Eval(p1) {
     }
     try {
         switch (p1.k) {
-            case defs_1.CONS:
-                return Eval_cons(p1);
+            case defs_1.CONS: {
+                const value = Eval_cons(p1);
+                return willEvaluateAsFloats && is_1.isOutOfRange(value) ? viaFractions(p1, value) : value;
+            }
             case defs_1.NUM:
                 return defs_1.defs.evaluatingAsFloats
                     ? bignum_1.double(bignum_1.convert_rational_to_double(p1))
@@ -68,6 +72,28 @@ function Eval(p1) {
     }
 }
 exports.Eval = Eval;
+// 10^400/(3.0*10^399) is inf/inf in doubles: an arithmetic expression that
+// ends as 0, inf or NaN is computed once more with its decimals as fractions
+function viaFractions(p, value) {
+    const pure = [defs_1.ADD, defs_1.MULTIPLY, defs_1.POWER, defs_1.SQRT, defs_1.EXP, defs_1.LOG, defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.ABS].map((name) => symbol_1.symbol(name));
+    // shortcut: exponents up to 10^4, exact powers such as 2.5^(10^6) take seconds
+    const isSmall = (q) => {
+        const v = defs_1.isNumericAtom(q) ? q : float_1.zzfloat(q);
+        return !defs_1.isNumericAtom(v) || Math.abs(bignum_1.nativeDouble(v)) <= 1e4;
+    };
+    const isPure = (q) => !defs_1.iscons(q) || (pure.includes(defs_1.car(q)) && q.tail().every(isPure) && (defs_1.car(q) !== symbol_1.symbol(defs_1.POWER) || isSmall(defs_1.caddr(q))));
+    const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : p;
+    if (is_1.isfloating(exact)) {
+        return value;
+    }
+    try {
+        return defs_1.noFloats(Eval, list_1.makeList(symbol_1.symbol(defs_1.FLOATF), exact));
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return value; // 1.5^(10^9): too many digits
+    }
+}
 function Eval_sym(p1) {
     // note that function calls are not processed here
     // because, since they have an argument (at least an empty one)

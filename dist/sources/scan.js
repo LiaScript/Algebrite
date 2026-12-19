@@ -320,7 +320,11 @@ function scan_term() {
             // 1/(2*a) become 1*(1/(2*a))
             simplify_1_in_products(results);
             get_next_token();
-            results.push(multiply_1.inverse(scan_factor()));
+            const divisor = scan_factor();
+            const reciprocal = multiply_1.inverse(divisor);
+            // 1/(3.0*10^399) is 0.0 already: left to Eval with the factors beside it
+            const isLost = (p) => is_1.isOutOfRange(p) || (defs_1.iscons(p) && p.tail().some(isLost));
+            results.push(isLost(reciprocal) ? list_1.makeList(symbol_1.symbol(defs_1.POWER), divisor, defs_1.Constants.negOne) : reciprocal);
         }
         else if (isDotProduct()) {
             get_next_token();
