@@ -5,7 +5,9 @@ import {
   cadr,
   car,
   cddr,
+  Constants,
   DERIVATIVE,
+  DIRAC,
   INTEGRAL,
   iscons,
   isNumericAtom,
@@ -25,6 +27,7 @@ import { equal } from './misc';
 import { get_binding, is_usr_symbol, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { Eval } from './eval';
 import { guess } from './guess';
+import { isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { subst } from './subst';
 
@@ -166,6 +169,9 @@ export function canRename(expr: U, value: U): boolean {
 // The unevaluated at(), in canonical form: primes use a fixed variable, so
 // y'(0) from subst, from laplace and typed in are the same expression.
 export function makeAt(expr: U, x: U, value: U): U {
+  if (isAwayFromImpulse(expr, x, value)) {
+    return Constants.zero;
+  }
   if (canRename(expr, value)) {
     return Eval(subst(expr, x, value));
   }
@@ -173,6 +179,14 @@ export function makeAt(expr: U, x: U, value: U): U {
     return makeAt(subst(expr, x, primeVariable()), primeVariable(), value);
   }
   return makeList(symbol(AT), expr, x, value);
+}
+
+// dirac'(-1): the derivatives of an impulse are 0 beside it, like dirac(-1)
+function isAwayFromImpulse(expr: U, x: U, value: U): boolean {
+  while (car(expr) === symbol(DERIVATIVE) && caddr(expr) === x) {
+    expr = cadr(expr);
+  }
+  return car(expr) === symbol(DIRAC) && isZeroAtomOrTensor(Eval(subst(expr, x, value)));
 }
 
 // placeholder variable of the prime notation, the parser can't produce it

@@ -238,6 +238,8 @@ const JS: { [name: string]: unknown } = {
   e: Math.E,
   and: (...c: unknown[]) => c.every(Boolean),
   or: (...c: unknown[]) => c.some(Boolean),
+  piecewise: (value: number, condition?: unknown, ...rest: unknown[]): number =>
+    condition === undefined || condition ? value : (JS.piecewise as any)(...rest),
 };
 
 // An expression as it is typed or printed, as a function of its variables

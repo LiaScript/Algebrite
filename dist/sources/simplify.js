@@ -678,43 +678,25 @@ function _nestedPowerSymbol(p1) {
     }
     return [null, true];
 }
+// secondTerm = B*sqrt(C), B the product of termsThatAreNotPowers and C the one
+// of commonBases. No bases when it has another shape.
 function _listAll(secondTerm) {
-    let commonInnerExponent = null;
     const commonBases = [];
     const termsThatAreNotPowers = [];
-    if (defs_1.ismultiply(secondTerm)) {
-        // product of factors
-        let secondTermFactor = defs_1.cdr(secondTerm);
-        if (defs_1.iscons(secondTermFactor)) {
-            while (defs_1.iscons(secondTermFactor)) {
-                const potentialPower = defs_1.car(secondTermFactor);
-                if (defs_1.ispower(potentialPower)) {
-                    const innerbase = defs_1.cadr(potentialPower);
-                    const innerexponent = defs_1.caddr(potentialPower);
-                    if (is_1.equalq(innerexponent, 1, 2)) {
-                        if (commonInnerExponent == null) {
-                            commonInnerExponent = innerexponent;
-                            commonBases.push(innerbase);
-                        }
-                        else if (misc_1.equal(innerexponent, commonInnerExponent)) {
-                            commonBases.push(innerbase);
-                        }
-                    }
-                }
-                else {
-                    termsThatAreNotPowers.push(potentialPower);
-                }
-                secondTermFactor = defs_1.cdr(secondTermFactor);
-            }
+    for (const factor of defs_1.ismultiply(secondTerm) ? secondTerm.tail() : [secondTerm]) {
+        if (!defs_1.ispower(factor)) {
+            termsThatAreNotPowers.push(factor);
+            continue;
         }
-    }
-    else if (defs_1.ispower(secondTerm)) {
-        const innerbase = defs_1.cadr(secondTerm);
-        const innerexponent = defs_1.caddr(secondTerm);
-        if (commonInnerExponent == null && is_1.equalq(innerexponent, 1, 2)) {
-            commonInnerExponent = innerexponent;
-            commonBases.push(innerbase);
+        const innerbase = defs_1.cadr(factor);
+        if (is_1.equalq(defs_1.caddr(factor), -1, 2)) {
+            // 1/sqrt(b) = 1/b*sqrt(b)
+            termsThatAreNotPowers.push(multiply_1.inverse(innerbase));
         }
+        else if (!is_1.equalq(defs_1.caddr(factor), 1, 2)) {
+            return { commonBases: [], termsThatAreNotPowers };
+        }
+        commonBases.push(innerbase);
     }
     return { commonBases, termsThatAreNotPowers };
 }

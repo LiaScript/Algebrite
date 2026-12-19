@@ -196,4 +196,16 @@ setup_test(() => {
       });
     });
   });
+
+  // nested radicals: those that can be denested, and others close to them
+  repeat(40, () => {
+    const [u, v, n] = [int(1, 4), int(1, 4), int(2, 3)];
+    const w = pick(['2', '3', '5', '6', '3/2', '5/3', 'x^2', '3*x^4']);
+    const power =
+      n === 2
+        ? `${u ** 2}+${v ** 2}*(${w})+${2 * u * v}*(${w})^(1/2)`
+        : `${u ** 3}+${3 * u * v ** 2}*(${w})+(${3 * u ** 2 * v}+${v ** 3}*(${w}))*(${w})^(1/2)`;
+    checkValue('simplify', `(${power})^(1/${n})`);
+    checkValue('simplify', `(${int(1, 9)}+(${int(-3, 6)})*${pick(['1', 'x', 'x^2', '5^(1/3)'])}*(${w})^(${pick(['1/2', '-1/2'])}))^(1/${n})`);
+  });
 });

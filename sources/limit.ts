@@ -1288,7 +1288,7 @@ function unboundFloors(F: U, X: U, A: U, sides: number[]): U {
 //   Ei(g) = log(abs(g)) + gamma + g + g^2/(2*2!) + g^3/(3*3!) + ...
 //   Ci(g) = log(g) + gamma - g^2/(2*2!) + g^4/(4*4!) - ...
 // with Euler's constant gamma = -digamma(1).
-function regularizePoles(F: U, X: U, A: U): U {
+export function regularizePoles(F: U, X: U, A: U): U {
   const digamma = usr_symbol('digamma');
   const [Ei, Ci] = [usr_symbol('Ei'), usr_symbol('Ci')];
   if (![symbol(TAN), symbol(GAMMA), digamma, Ei, Ci].some((f) => Find(F, f))) {

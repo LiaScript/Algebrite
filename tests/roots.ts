@@ -680,3 +680,12 @@ run_test([
   'roots(0)',
   'Stop: roots: 1st argument is not a polynomial in the variable x',
 ]);
+
+// polynomials in x^n: u^2+3*u-5 has one positive root
+run_test([
+  'assume(x,positive)',
+  '',
+
+  'roots(x^6+3*x^3-5)',
+  '(-3/2+1/2*29^(1/2))^(1/3)',
+]);

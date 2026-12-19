@@ -206,9 +206,10 @@ function getSimpleRoots(n: number, leadingCoeff: U, lastCoeff: U):U[] {
 
   n = n - 1;
 
-  // x^n = m for a negative-looking constant term -m: m^(1/n) times the
+  // x^n = m for a negative constant term -m, by its look when the sign is
+  // unknown: m^(1/n) times the
   // n-th roots of unity, so x^2 = a gives +-a^(1/2), not +-i*(-a)^(1/2)
-  if (isnegativeterm(lastCoeff)) {
+  if (isNegative(lastCoeff) ?? isnegativeterm(lastCoeff)) {
     const root = divide(
       power(negate(lastCoeff), rational(1, n)),
       power(leadingCoeff, rational(1, n))
@@ -282,10 +283,19 @@ function roots3(POLY: U, X: U): U[] {
 
 // a factor x^n+c gets the same roots as roots(x^n+c) on its own
 function solveFactor(k: U[]): U[] {
-  return isSimpleRoot(k)
-    ? getSimpleRoots(k.length, k[k.length - 1], k[0])
-    : mini_solve(k);
+  if (isSimpleRoot(k)) {
+    return getSimpleRoots(k.length, k[k.length - 1], k[0]);
+  }
+  // a polynomial in u = x^n of degree > 4 in x: x^n = u for every u
+  const n = k.reduce((g, c, i) => (isZeroAtomOrTensor(c) ? g : gcd(g, i)), 0);
+  if (k.length > 5 && n > 1) {
+    const us = solveFactor(k.filter((_, i) => i % n === 0));
+    return flatten(us.map((u) => getSimpleRoots(n + 1, Constants.one, negate(u))));
+  }
+  return mini_solve(k);
 }
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 
 // note that for many quadratic, cubic and quartic polynomials we don't
 // actually end up using the quadratic/cubic/quartic formulas in here,

@@ -1928,3 +1928,21 @@ nodejs_test(
     ],
     entry_point = ":tests/check_matrices.ts",
 )
+
+nodejs_test(
+    name = "test_check_taylor",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_taylor.ts",
+)
+
+nodejs_test(
+    name = "test_check_polynomials",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_polynomials.ts",
+)

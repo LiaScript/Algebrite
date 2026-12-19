@@ -1,16 +1,21 @@
-import { car, cdr, Constants, NIL, TAYLOR, U } from '../runtime/defs';
-import { symbol } from "../runtime/symbol";
+import { ABS, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, SGN, TAYLOR, U } from '../runtime/defs';
+import { stop } from '../runtime/run';
+import { Find } from '../runtime/find';
+import { symbol, usr_symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
 import { evalAtValue, evalRest } from './at';
 import { integer, nativeInt } from './bignum';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { factorial } from './factorial';
+import { zzfloat } from './float';
 import { guess } from './guess';
 import { isone, isZeroAtomOrTensor } from './is';
 import { denominator } from './denominator';
 import { numerator } from './numerator';
+import { hasPiecewise } from './piecewise';
 import { power } from './power';
+import { limit, regularizePoles } from './limit';
 import { makeList } from './list';
 import { divide, multiply } from './multiply';
 import { subst } from './subst';
@@ -50,22 +55,47 @@ function taylor(F: U, X: U, N: U, A: U): U {
   if (isNaN(k)) {
     return makeList(symbol(TAYLOR), F, X, N, A);
   }
+  // the branches of a piecewise must agree at A, derivative by derivative
+  const byLimit = hasPiecewise(F) && isdouble(zzfloat(A));
   try {
-    return regularTaylor(F, X, k, A);
+    return regularTaylor(F, X, k, A, (f) => (byLimit ? finiteLimit(f, X, A) : Eval(subst(f, X, A))));
   } catch (e) {
     // not analytic at A: a removable singularity or a pole still has a
     // (Laurent) series, from dividing numerator and denominator series
-    const q = quotientSeries(F, X, k, A);
-    if (q === undefined) {
+    // Ei and Ci have a logarithm there, no series
+    const hasLog = Find(F, usr_symbol('Ei')) || Find(F, usr_symbol('Ci'));
+    const q = quotientSeries(hasLog ? F : regularizePoles(F, X, A), X, k, A);
+    if (q !== undefined) {
+      return q;
+    }
+    // Si(x), cos(sqrt(x)): analytic, but the derivatives are quotients 0/0
+    try {
+      return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+    } catch (_) {
       throw e;
     }
-    return q;
   }
 }
 
-function regularTaylor(F: U, X: U, k: number, A: U): U {
+function finiteLimit(F: U, X: U, A: U): U {
+  const L = limit(F, X, A, [1, -1]);
+  return Find(L, symbol(INF)) || Find(L, symbol(LIMIT)) ? stop('taylor: no finite limit') : L;
+}
+
+// log(0) stays symbolic, and sgn has the value 0 at its jump: only the next
+// derivative, the impulse dirac(0), shows that abs(x) has no derivative at 0
+function regularValue(value: U): U {
+  if ([DIRAC, LOG].some((f) => Find(value, makeList(symbol(f), Constants.zero)))) {
+    stop('taylor: the function has no Taylor series there');
+  }
+  return value;
+}
+
+const mayJump = (F: U) => !!Find(F, symbol(SGN)) || !!Find(F, symbol(ABS));
+
+function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U): U {
   let p5: U = Constants.one;
-  let temp = Eval(subst(F, X, A)); // F: f(a)
+  let temp = regularValue(valueAtA(F)); // F: f(a)
   for (let i = 1; i <= k; i++) {
     F = derivative(F, X); // F: f = f'
 
@@ -76,8 +106,11 @@ function regularTaylor(F: U, X: U, k: number, A: U): U {
     // c = c * (x - a)
     p5 = multiply(p5, subtract(X, A));
 
-    const arg1a = Eval(subst(F, X, A)); // F: f(a)
+    const arg1a = regularValue(valueAtA(F)); // F: f(a)
     temp = add(temp, divide(multiply(arg1a, p5), factorial(integer(i))));
+  }
+  if (k > 0 && mayJump(F)) {
+    regularValue(valueAtA(derivative(F, X)));
   }
   return temp;
 }
@@ -86,7 +119,7 @@ function regularTaylor(F: U, X: U, k: number, A: U): U {
 function coefficients(F: U, X: U, A: U): () => U {
   let i = 0;
   return () => {
-    const c = divide(Eval(subst(F, X, A)), factorial(integer(i)));
+    const c = divide(regularValue(Eval(subst(F, X, A))), factorial(integer(i)));
     F = derivative(F, X);
     i++;
     return c;
@@ -148,6 +181,10 @@ function quotientSeries(F: U, X: U, k: number, A: U): U | undefined {
           ? multiply(q[j], e === j ? pow : power(subtract(X, A), integer(e)))
           : multiply(q[j], power(subtract(X, A), integer(e)));
       result = add(result, e >= 0 && e !== j ? Eval(term) : term);
+    }
+    if (mayJump(F)) {
+      nextN();
+      nextD();
     }
     return result;
   } catch (e) {

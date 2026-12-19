@@ -9415,9 +9415,10 @@
       }
       exports.rootsList = rootsList;
       function getSimpleRoots(n, leadingCoeff, lastCoeff) {
+        var _a;
         log.debug("getSimpleRoots");
         n = n - 1;
-        if (is_1.isnegativeterm(lastCoeff)) {
+        if ((_a = assume_1.isNegative(lastCoeff)) !== null && _a !== void 0 ? _a : is_1.isnegativeterm(lastCoeff)) {
           const root = multiply_1.divide(power_1.power(multiply_1.negate(lastCoeff), bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
           const unity = (k) => power_1.power(defs_1.Constants.negOne, bignum_1.rational(2 * k, n));
           const found = [];
@@ -9470,8 +9471,17 @@
         return [];
       }
       function solveFactor(k) {
-        return isSimpleRoot(k) ? getSimpleRoots(k.length, k[k.length - 1], k[0]) : mini_solve(k);
+        if (isSimpleRoot(k)) {
+          return getSimpleRoots(k.length, k[k.length - 1], k[0]);
+        }
+        const n = k.reduce((g, c, i) => is_1.isZeroAtomOrTensor(c) ? g : gcd(g, i), 0);
+        if (k.length > 5 && n > 1) {
+          const us = solveFactor(k.filter((_, i) => i % n === 0));
+          return flatten(us.map((u) => getSimpleRoots(n + 1, defs_1.Constants.one, multiply_1.negate(u))));
+        }
+        return mini_solve(k);
       }
+      var gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
       function mini_solve(coefficients) {
         const n = coefficients.length;
         if (n === 2) {
@@ -11659,7 +11669,7 @@
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+      exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var assume_1 = require_assume();
@@ -12615,6 +12625,7 @@
         const G = walk(F);
         return misc_1.equal(G, F) ? F : eval_1.Eval(G);
       }
+      exports.regularizePoles = regularizePoles;
       function hasWave(p, X, A, side) {
         if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
           return false;
@@ -22692,38 +22703,20 @@
         return [null, true];
       }
       function _listAll(secondTerm) {
-        let commonInnerExponent = null;
         const commonBases = [];
         const termsThatAreNotPowers = [];
-        if (defs_1.ismultiply(secondTerm)) {
-          let secondTermFactor = defs_1.cdr(secondTerm);
-          if (defs_1.iscons(secondTermFactor)) {
-            while (defs_1.iscons(secondTermFactor)) {
-              const potentialPower = defs_1.car(secondTermFactor);
-              if (defs_1.ispower(potentialPower)) {
-                const innerbase = defs_1.cadr(potentialPower);
-                const innerexponent = defs_1.caddr(potentialPower);
-                if (is_1.equalq(innerexponent, 1, 2)) {
-                  if (commonInnerExponent == null) {
-                    commonInnerExponent = innerexponent;
-                    commonBases.push(innerbase);
-                  } else if (misc_1.equal(innerexponent, commonInnerExponent)) {
-                    commonBases.push(innerbase);
-                  }
-                }
-              } else {
-                termsThatAreNotPowers.push(potentialPower);
-              }
-              secondTermFactor = defs_1.cdr(secondTermFactor);
-            }
+        for (const factor of defs_1.ismultiply(secondTerm) ? secondTerm.tail() : [secondTerm]) {
+          if (!defs_1.ispower(factor)) {
+            termsThatAreNotPowers.push(factor);
+            continue;
           }
-        } else if (defs_1.ispower(secondTerm)) {
-          const innerbase = defs_1.cadr(secondTerm);
-          const innerexponent = defs_1.caddr(secondTerm);
-          if (commonInnerExponent == null && is_1.equalq(innerexponent, 1, 2)) {
-            commonInnerExponent = innerexponent;
-            commonBases.push(innerbase);
+          const innerbase = defs_1.cadr(factor);
+          if (is_1.equalq(defs_1.caddr(factor), -1, 2)) {
+            termsThatAreNotPowers.push(multiply_1.inverse(innerbase));
+          } else if (!is_1.equalq(defs_1.caddr(factor), 1, 2)) {
+            return { commonBases: [], termsThatAreNotPowers };
           }
+          commonBases.push(innerbase);
         }
         return { commonBases, termsThatAreNotPowers };
       }
@@ -30671,6 +30664,8 @@ FACTOR=${p8}`);
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.Eval_taylor = void 0;
       var defs_1 = require_defs();
+      var run_1 = require_run();
+      var find_1 = require_find();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var at_1 = require_at();
@@ -30678,11 +30673,14 @@ FACTOR=${p8}`);
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var factorial_1 = require_factorial();
+      var float_1 = require_float();
       var guess_1 = require_guess();
       var is_1 = require_is();
       var denominator_1 = require_denominator();
       var numerator_1 = require_numerator();
+      var piecewise_1 = require_piecewise();
       var power_1 = require_power();
+      var limit_1 = require_limit();
       var list_1 = require_list();
       var multiply_1 = require_multiply();
       var subst_1 = require_subst();
@@ -30711,34 +30709,54 @@ FACTOR=${p8}`);
         if (isNaN(k)) {
           return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
         }
+        const byLimit = piecewise_1.hasPiecewise(F) && defs_1.isdouble(float_1.zzfloat(A));
         try {
-          return regularTaylor(F, X, k, A);
+          return regularTaylor(F, X, k, A, (f) => byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A)));
         } catch (e) {
-          const q = quotientSeries(F, X, k, A);
-          if (q === void 0) {
+          const hasLog = find_1.Find(F, symbol_1.usr_symbol("Ei")) || find_1.Find(F, symbol_1.usr_symbol("Ci"));
+          const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
+          if (q !== void 0) {
+            return q;
+          }
+          try {
+            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+          } catch (_) {
             throw e;
           }
-          return q;
         }
       }
-      function regularTaylor(F, X, k, A) {
+      function finiteLimit(F, X, A) {
+        const L = limit_1.limit(F, X, A, [1, -1]);
+        return find_1.Find(L, symbol_1.symbol(defs_1.INF)) || find_1.Find(L, symbol_1.symbol(defs_1.LIMIT)) ? run_1.stop("taylor: no finite limit") : L;
+      }
+      function regularValue(value) {
+        if ([defs_1.DIRAC, defs_1.LOG].some((f) => find_1.Find(value, list_1.makeList(symbol_1.symbol(f), defs_1.Constants.zero)))) {
+          run_1.stop("taylor: the function has no Taylor series there");
+        }
+        return value;
+      }
+      var mayJump = (F) => !!find_1.Find(F, symbol_1.symbol(defs_1.SGN)) || !!find_1.Find(F, symbol_1.symbol(defs_1.ABS));
+      function regularTaylor(F, X, k, A, valueAtA) {
         let p5 = defs_1.Constants.one;
-        let temp = eval_1.Eval(subst_1.subst(F, X, A));
+        let temp = regularValue(valueAtA(F));
         for (let i = 1; i <= k; i++) {
           F = derivative_1.derivative(F, X);
           if (is_1.isZeroAtomOrTensor(F)) {
             break;
           }
           p5 = multiply_1.multiply(p5, add_1.subtract(X, A));
-          const arg1a = eval_1.Eval(subst_1.subst(F, X, A));
+          const arg1a = regularValue(valueAtA(F));
           temp = add_1.add(temp, multiply_1.divide(multiply_1.multiply(arg1a, p5), factorial_1.factorial(bignum_1.integer(i))));
+        }
+        if (k > 0 && mayJump(F)) {
+          regularValue(valueAtA(derivative_1.derivative(F, X)));
         }
         return temp;
       }
       function coefficients(F, X, A) {
         let i = 0;
         return () => {
-          const c = multiply_1.divide(eval_1.Eval(subst_1.subst(F, X, A)), factorial_1.factorial(bignum_1.integer(i)));
+          const c = multiply_1.divide(regularValue(eval_1.Eval(subst_1.subst(F, X, A))), factorial_1.factorial(bignum_1.integer(i)));
           F = derivative_1.derivative(F, X);
           i++;
           return c;
@@ -30791,6 +30809,10 @@ FACTOR=${p8}`);
             const e = j + shift;
             const term = e >= 0 ? multiply_1.multiply(q[j], e === j ? pow : power_1.power(add_1.subtract(X, A), bignum_1.integer(e))) : multiply_1.multiply(q[j], power_1.power(add_1.subtract(X, A), bignum_1.integer(e)));
             result = add_1.add(result, e >= 0 && e !== j ? eval_1.Eval(term) : term);
+          }
+          if (mayJump(F)) {
+            nextN();
+            nextD();
           }
           return result;
         } catch (e) {
@@ -34041,6 +34063,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var eval_1 = require_eval();
       var guess_1 = require_guess();
+      var is_1 = require_is();
       var list_1 = require_list();
       var subst_1 = require_subst();
       function Eval_at(p1) {
@@ -34131,6 +34154,9 @@ FACTOR=${p8}`);
       }
       exports.canRename = canRename;
       function makeAt(expr, x, value) {
+        if (isAwayFromImpulse(expr, x, value)) {
+          return defs_1.Constants.zero;
+        }
         if (canRename(expr, value)) {
           return eval_1.Eval(subst_1.subst(expr, x, value));
         }
@@ -34140,6 +34166,12 @@ FACTOR=${p8}`);
         return list_1.makeList(symbol_1.symbol(defs_1.AT), expr, x, value);
       }
       exports.makeAt = makeAt;
+      function isAwayFromImpulse(expr, x, value) {
+        while (defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) && defs_1.caddr(expr) === x) {
+          expr = defs_1.cadr(expr);
+        }
+        return defs_1.car(expr) === symbol_1.symbol(defs_1.DIRAC) && is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(expr, x, value)));
+      }
       function primeVariable() {
         return symbol_1.usr_symbol("$x");
       }

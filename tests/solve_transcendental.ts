@@ -526,8 +526,11 @@ run_test([
   'solve(sin(2*x)=2*sin(x)*cos(x),x)',
   'Stop: solve: infinitely many solutions',
 
-  // t = tan(x): t^3-t^2-1 = 0 has no nice root
+  // u = cos(x)^2 is the real root of (1-u)^3 = u
   'solve(sin(x)^3=cos(x),x)',
+  '[-arccos(-(1+1/((27/2+3/2*3^(1/2)*31^(1/2))^(1/3))-1/3*(27/2+3/2*3^(1/2)*31^(1/2))^(1/3))^(1/2)),arccos((1+1/((27/2+3/2*3^(1/2)*31^(1/2))^(1/3))-1/3*(27/2+3/2*3^(1/2)*31^(1/2))^(1/3))^(1/2))]',
+
+  'solve(sin(x)^5+sin(x)=cos(x),x)',
   'Stop: solve: cannot solve the equation for x, try nsolve',
 ]);
 

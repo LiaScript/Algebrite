@@ -796,3 +796,12 @@ run_test([
   'simplify((x^10-y^10)/(x-y))',
   '(x^10-y^10)/(x-y)',
 ]);
+
+// not 1+3^(1/2): every factor of the second term counts
+run_test([
+  'simplify(sqrt(4+2*x^2*3^(1/2)))',
+  '(2*3^(1/2)*x^2+4)^(1/2)',
+
+  'simplify((5+3*(3/2)^(1/2))^(1/3))',
+  '(5+3*3^(1/2)/(2^(1/2)))^(1/3)',
+]);

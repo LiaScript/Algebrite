@@ -896,42 +896,26 @@ function _nestedPowerSymbol(p1: U): [U, boolean] {
   return [null, true];
 }
 
+// secondTerm = B*sqrt(C), B the product of termsThatAreNotPowers and C the one
+// of commonBases. No bases when it has another shape.
 function _listAll(
   secondTerm: U
 ): { commonBases: U[]; termsThatAreNotPowers: U[] } {
-  let commonInnerExponent = null;
   const commonBases: U[] = [];
   const termsThatAreNotPowers: U[] = [];
-  if (ismultiply(secondTerm)) {
-    // product of factors
-    let secondTermFactor = cdr(secondTerm);
-    if (iscons(secondTermFactor)) {
-      while (iscons(secondTermFactor)) {
-        const potentialPower = car(secondTermFactor);
-        if (ispower(potentialPower)) {
-          const innerbase = cadr(potentialPower);
-          const innerexponent = caddr(potentialPower);
-          if (equalq(innerexponent, 1, 2)) {
-            if (commonInnerExponent == null) {
-              commonInnerExponent = innerexponent;
-              commonBases.push(innerbase);
-            } else if (equal(innerexponent, commonInnerExponent)) {
-              commonBases.push(innerbase);
-        }
-      }
-    } else {
-          termsThatAreNotPowers.push(potentialPower);
-        }
-        secondTermFactor = cdr(secondTermFactor);
-      }
+  for (const factor of ismultiply(secondTerm) ? secondTerm.tail() : [secondTerm]) {
+    if (!ispower(factor)) {
+      termsThatAreNotPowers.push(factor);
+      continue;
     }
-  } else if (ispower(secondTerm)) {
-    const innerbase = cadr(secondTerm);
-    const innerexponent = caddr(secondTerm);
-    if (commonInnerExponent == null && equalq(innerexponent, 1, 2)) {
-      commonInnerExponent = innerexponent;
-      commonBases.push(innerbase);
+    const innerbase = cadr(factor);
+    if (equalq(caddr(factor), -1, 2)) {
+      // 1/sqrt(b) = 1/b*sqrt(b)
+      termsThatAreNotPowers.push(inverse(innerbase));
+    } else if (!equalq(caddr(factor), 1, 2)) {
+      return { commonBases: [], termsThatAreNotPowers };
     }
+    commonBases.push(innerbase);
   }
   return { commonBases, termsThatAreNotPowers };
 }

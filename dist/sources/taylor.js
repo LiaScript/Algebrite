@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Eval_taylor = void 0;
 const defs_1 = require("../runtime/defs");
+const run_1 = require("../runtime/run");
+const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const at_1 = require("./at");
@@ -9,11 +11,14 @@ const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const factorial_1 = require("./factorial");
+const float_1 = require("./float");
 const guess_1 = require("./guess");
 const is_1 = require("./is");
 const denominator_1 = require("./denominator");
 const numerator_1 = require("./numerator");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
+const limit_1 = require("./limit");
 const list_1 = require("./list");
 const multiply_1 = require("./multiply");
 const subst_1 = require("./subst");
@@ -47,22 +52,45 @@ function taylor(F, X, N, A) {
     if (isNaN(k)) {
         return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
     }
+    // the branches of a piecewise must agree at A, derivative by derivative
+    const byLimit = piecewise_1.hasPiecewise(F) && defs_1.isdouble(float_1.zzfloat(A));
     try {
-        return regularTaylor(F, X, k, A);
+        return regularTaylor(F, X, k, A, (f) => (byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A))));
     }
     catch (e) {
         // not analytic at A: a removable singularity or a pole still has a
         // (Laurent) series, from dividing numerator and denominator series
-        const q = quotientSeries(F, X, k, A);
-        if (q === undefined) {
+        // Ei and Ci have a logarithm there, no series
+        const hasLog = find_1.Find(F, symbol_1.usr_symbol('Ei')) || find_1.Find(F, symbol_1.usr_symbol('Ci'));
+        const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
+        if (q !== undefined) {
+            return q;
+        }
+        // Si(x), cos(sqrt(x)): analytic, but the derivatives are quotients 0/0
+        try {
+            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+        }
+        catch (_) {
             throw e;
         }
-        return q;
     }
 }
-function regularTaylor(F, X, k, A) {
+function finiteLimit(F, X, A) {
+    const L = limit_1.limit(F, X, A, [1, -1]);
+    return find_1.Find(L, symbol_1.symbol(defs_1.INF)) || find_1.Find(L, symbol_1.symbol(defs_1.LIMIT)) ? run_1.stop('taylor: no finite limit') : L;
+}
+// log(0) stays symbolic, and sgn has the value 0 at its jump: only the next
+// derivative, the impulse dirac(0), shows that abs(x) has no derivative at 0
+function regularValue(value) {
+    if ([defs_1.DIRAC, defs_1.LOG].some((f) => find_1.Find(value, list_1.makeList(symbol_1.symbol(f), defs_1.Constants.zero)))) {
+        run_1.stop('taylor: the function has no Taylor series there');
+    }
+    return value;
+}
+const mayJump = (F) => !!find_1.Find(F, symbol_1.symbol(defs_1.SGN)) || !!find_1.Find(F, symbol_1.symbol(defs_1.ABS));
+function regularTaylor(F, X, k, A, valueAtA) {
     let p5 = defs_1.Constants.one;
-    let temp = eval_1.Eval(subst_1.subst(F, X, A)); // F: f(a)
+    let temp = regularValue(valueAtA(F)); // F: f(a)
     for (let i = 1; i <= k; i++) {
         F = derivative_1.derivative(F, X); // F: f = f'
         if (is_1.isZeroAtomOrTensor(F)) {
@@ -70,8 +98,11 @@ function regularTaylor(F, X, k, A) {
         }
         // c = c * (x - a)
         p5 = multiply_1.multiply(p5, add_1.subtract(X, A));
-        const arg1a = eval_1.Eval(subst_1.subst(F, X, A)); // F: f(a)
+        const arg1a = regularValue(valueAtA(F)); // F: f(a)
         temp = add_1.add(temp, multiply_1.divide(multiply_1.multiply(arg1a, p5), factorial_1.factorial(bignum_1.integer(i))));
+    }
+    if (k > 0 && mayJump(F)) {
+        regularValue(valueAtA(derivative_1.derivative(F, X)));
     }
     return temp;
 }
@@ -79,7 +110,7 @@ function regularTaylor(F, X, k, A) {
 function coefficients(F, X, A) {
     let i = 0;
     return () => {
-        const c = multiply_1.divide(eval_1.Eval(subst_1.subst(F, X, A)), factorial_1.factorial(bignum_1.integer(i)));
+        const c = multiply_1.divide(regularValue(eval_1.Eval(subst_1.subst(F, X, A))), factorial_1.factorial(bignum_1.integer(i)));
         F = derivative_1.derivative(F, X);
         i++;
         return c;
@@ -138,6 +169,10 @@ function quotientSeries(F, X, k, A) {
                 ? multiply_1.multiply(q[j], e === j ? pow : power_1.power(add_1.subtract(X, A), bignum_1.integer(e)))
                 : multiply_1.multiply(q[j], power_1.power(add_1.subtract(X, A), bignum_1.integer(e)));
             result = add_1.add(result, e >= 0 && e !== j ? eval_1.Eval(term) : term);
+        }
+        if (mayJump(F)) {
+            nextN();
+            nextD();
         }
         return result;
     }

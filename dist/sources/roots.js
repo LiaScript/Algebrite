@@ -168,11 +168,13 @@ exports.rootsList = rootsList;
 // leadingCoeff    Coefficient of x^0
 // lastCoeff       Coefficient of x^(n-1)
 function getSimpleRoots(n, leadingCoeff, lastCoeff) {
+    var _a;
     log.debug('getSimpleRoots');
     n = n - 1;
-    // x^n = m for a negative-looking constant term -m: m^(1/n) times the
+    // x^n = m for a negative constant term -m, by its look when the sign is
+    // unknown: m^(1/n) times the
     // n-th roots of unity, so x^2 = a gives +-a^(1/2), not +-i*(-a)^(1/2)
-    if (is_1.isnegativeterm(lastCoeff)) {
+    if ((_a = assume_1.isNegative(lastCoeff)) !== null && _a !== void 0 ? _a : is_1.isnegativeterm(lastCoeff)) {
         const root = multiply_1.divide(power_1.power(multiply_1.negate(lastCoeff), bignum_1.rational(1, n)), power_1.power(leadingCoeff, bignum_1.rational(1, n)));
         const unity = (k) => power_1.power(defs_1.Constants.negOne, bignum_1.rational(2 * k, n));
         const found = [];
@@ -229,10 +231,18 @@ function roots3(POLY, X) {
 }
 // a factor x^n+c gets the same roots as roots(x^n+c) on its own
 function solveFactor(k) {
-    return isSimpleRoot(k)
-        ? getSimpleRoots(k.length, k[k.length - 1], k[0])
-        : mini_solve(k);
+    if (isSimpleRoot(k)) {
+        return getSimpleRoots(k.length, k[k.length - 1], k[0]);
+    }
+    // a polynomial in u = x^n of degree > 4 in x: x^n = u for every u
+    const n = k.reduce((g, c, i) => (is_1.isZeroAtomOrTensor(c) ? g : gcd(g, i)), 0);
+    if (k.length > 5 && n > 1) {
+        const us = solveFactor(k.filter((_, i) => i % n === 0));
+        return flatten(us.map((u) => getSimpleRoots(n + 1, defs_1.Constants.one, multiply_1.negate(u))));
+    }
+    return mini_solve(k);
 }
+const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
 // note that for many quadratic, cubic and quartic polynomials we don't
 // actually end up using the quadratic/cubic/quartic formulas in here,
 // since there is a chance we factored the polynomial and in so

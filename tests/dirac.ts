@@ -64,3 +64,12 @@ run_test([
   'dirac()',
   'Stop: dirac: expected 1 argument, got 0',
 ]);
+
+// the derivatives of an impulse are 0 beside it
+run_test([
+  'at(d(dirac(x),x),x,-1)',
+  '0',
+
+  "dirac'(0)",
+  "dirac'(0)",
+]);

@@ -7,6 +7,7 @@ const misc_1 = require("./misc");
 const symbol_1 = require("../runtime/symbol");
 const eval_1 = require("./eval");
 const guess_1 = require("./guess");
+const is_1 = require("./is");
 const list_1 = require("./list");
 const subst_1 = require("./subst");
 /* at =====================================================================
@@ -140,6 +141,9 @@ exports.canRename = canRename;
 // The unevaluated at(), in canonical form: primes use a fixed variable, so
 // y'(0) from subst, from laplace and typed in are the same expression.
 function makeAt(expr, x, value) {
+    if (isAwayFromImpulse(expr, x, value)) {
+        return defs_1.Constants.zero;
+    }
     if (canRename(expr, value)) {
         return eval_1.Eval(subst_1.subst(expr, x, value));
     }
@@ -149,6 +153,13 @@ function makeAt(expr, x, value) {
     return list_1.makeList(symbol_1.symbol(defs_1.AT), expr, x, value);
 }
 exports.makeAt = makeAt;
+// dirac'(-1): the derivatives of an impulse are 0 beside it, like dirac(-1)
+function isAwayFromImpulse(expr, x, value) {
+    while (defs_1.car(expr) === symbol_1.symbol(defs_1.DERIVATIVE) && defs_1.caddr(expr) === x) {
+        expr = defs_1.cadr(expr);
+    }
+    return defs_1.car(expr) === symbol_1.symbol(defs_1.DIRAC) && is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(expr, x, value)));
+}
 // placeholder variable of the prime notation, the parser can't produce it
 function primeVariable() {
     return symbol_1.usr_symbol('$x');

@@ -107,3 +107,19 @@ run_test([
   'taylor(f(x),x,1,2)',
   "f'(2)*x-2*f'(2)+f(2)",
 ]);
+
+// derivatives that are 0/0 at the point, a pole of Gamma, and no series
+run_test([
+  'taylor(Si(x),x,5)',
+  '1/600*x^5-1/18*x^3+x',
+
+  'taylor(cos(sqrt(x)),x,3)',
+  '-1/720*x^3+1/24*x^2-1/2*x+1',
+
+  // digamma(2)-1 is minus Euler's constant
+  'taylor(gamma(x),x,0)',
+  '-1+digamma(2)+1/x',
+
+  'taylor(abs(x),x,3)',
+  'Stop: taylor: the function has no Taylor series there',
+]);

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const assume_1 = require("./assume");
@@ -1198,6 +1198,7 @@ function regularizePoles(F, X, A) {
     const G = walk(F);
     return misc_1.equal(G, F) ? F : eval_1.Eval(G);
 }
+exports.regularizePoles = regularizePoles;
 // sin or cos of something that goes to infinity, anywhere inside
 function hasWave(p, X, A, side) {
     if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
