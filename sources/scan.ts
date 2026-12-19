@@ -8,7 +8,6 @@ import {
   FACTORIAL,
   INDEX,
   INNER,
-  iscons,
   isNumericAtom,
   isrational,
   METAA,
@@ -37,7 +36,7 @@ import {isalnumorunderscore, isalpha, isdigit, isspace,} from '../runtime/otherC
 import {stop} from '../runtime/run';
 import {symbol, usr_symbol} from '../runtime/symbol';
 import {bignum_scan_float, bignum_scan_integer} from './bignum';
-import {equaln, isOutOfRange} from './is';
+import {equaln, hasOutOfRange, isOutOfRange, isZeroAtom} from './is';
 import {primeCall} from './at';
 import {makeList} from './list';
 import {inverse, multiply, negate} from './multiply';
@@ -369,9 +368,12 @@ function multiply_consecutive_constants(factors: U[]) {
     isNumericAtom(factors[factors.length - 2]) &&
     isNumericAtom(factors[factors.length - 1])
   ) {
-    const arg2 = factors.pop();
-    const arg1 = factors.pop();
-    factors.push(multiply(arg1, arg2));
+    const [arg1, arg2] = factors.slice(-2);
+    const product = multiply(arg1, arg2);
+    // 1.0/10^400 stays a product: no double, Eval decides
+    if (!isOutOfRange(product) || isZeroAtom(arg1) || isZeroAtom(arg2)) {
+      factors.splice(-2, 2, product);
+    }
   }
 }
 
@@ -398,8 +400,7 @@ function scan_term(): U {
       const divisor = scan_factor();
       const reciprocal = inverse(divisor);
       // 1/(3.0*10^399) is 0.0 already: left to Eval with the factors beside it
-      const isLost = (p: U): boolean => isOutOfRange(p) || (iscons(p) && p.tail().some(isLost));
-      results.push(isLost(reciprocal) ? makeList(symbol(POWER), divisor, Constants.negOne) : reciprocal);
+      results.push(hasOutOfRange(reciprocal) ? makeList(symbol(POWER), divisor, Constants.negOne) : reciprocal);
     } else if (isDotProduct()) {
       get_next_token();
       results.push(makeList(symbol(INNER), results.pop(), scan_factor()));

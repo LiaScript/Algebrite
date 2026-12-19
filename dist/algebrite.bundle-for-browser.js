@@ -6860,9 +6860,11 @@ FACTOR=${p8}`);
       }
       function multiply_consecutive_constants(factors) {
         if (factors.length > 1 && defs_1.isNumericAtom(factors[factors.length - 2]) && defs_1.isNumericAtom(factors[factors.length - 1])) {
-          const arg2 = factors.pop();
-          const arg1 = factors.pop();
-          factors.push(multiply_1.multiply(arg1, arg2));
+          const [arg1, arg2] = factors.slice(-2);
+          const product = multiply_1.multiply(arg1, arg2);
+          if (!is_1.isOutOfRange(product) || is_1.isZeroAtom(arg1) || is_1.isZeroAtom(arg2)) {
+            factors.splice(-2, 2, product);
+          }
         }
       }
       function scan_term() {
@@ -6879,8 +6881,7 @@ FACTOR=${p8}`);
             get_next_token();
             const divisor = scan_factor();
             const reciprocal = multiply_1.inverse(divisor);
-            const isLost = (p) => is_1.isOutOfRange(p) || defs_1.iscons(p) && p.tail().some(isLost);
-            results.push(isLost(reciprocal) ? list_1.makeList(symbol_1.symbol(defs_1.POWER), divisor, defs_1.Constants.negOne) : reciprocal);
+            results.push(is_1.hasOutOfRange(reciprocal) ? list_1.makeList(symbol_1.symbol(defs_1.POWER), divisor, defs_1.Constants.negOne) : reciprocal);
           } else if (isDotProduct()) {
             get_next_token();
             results.push(list_1.makeList(symbol_1.symbol(defs_1.INNER), results.pop(), scan_factor()));
@@ -17576,6 +17577,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var decimals_1 = require_decimals();
+      var bignum_1 = require_bignum();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var is_1 = require_is();
@@ -17640,10 +17642,12 @@ FACTOR=${p8}`);
       function onFractions(test, p1) {
         const op = defs_1.car(p1).printname;
         const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
-        if (!hasDecimals(sides)) {
+        const exact = sides.some(is_1.hasOutOfRange) ? p1.tail().map(eval_1.exactValue) : [];
+        const isExact = exact.length === 2 && exact.every((p) => p);
+        if (!isExact && !hasDecimals(sides)) {
           return test(op, sides[0], sides[1]);
         }
-        const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
+        const [lhs, rhs] = isExact ? exact : sides.map(decimals_1.decimalsToFractions);
         const result = defs_1.noFloats(test, op, lhs, rhs);
         if (!defs_1.iscons(result)) {
           return result;
@@ -17687,6 +17691,10 @@ FACTOR=${p8}`);
       function compare(arg1, arg2) {
         if (misc_1.equal(arg1, arg2)) {
           return { sign: 0, known: {} };
+        }
+        const hasOrder = (p) => defs_1.isrational(p) || defs_1.isdouble(p) && Number.isFinite(p.d);
+        if (hasOrder(arg1) && hasOrder(arg2)) {
+          return { sign: bignum_1.compare_numbers(arg1, arg2), known: {} };
         }
         if (hasDecimals([arg1, arg2])) {
           return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));
@@ -18979,7 +18987,7 @@ FACTOR=${p8}`);
         });
         const numeric = values.every((v) => !Number.isNaN(v));
         const order = list.map((_, i) => i);
-        order.sort((i, j) => numeric ? values[i] - values[j] : misc_1.cmp_expr(list[i], list[j]));
+        order.sort((i, j) => numeric && values[i] - values[j] || misc_1.cmp_expr(list[i], list[j]));
         return scan_1.build_tensor(order.map((i) => list[i]));
       }
       exports.Eval_sort = Eval_sort;
@@ -26098,7 +26106,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/eval.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.evalList = exports.Eval_predicate = exports.Eval_unit = exports.Eval_subst = exports.Eval_stop = exports.Eval_sqrt = exports.Eval_setq = exports.Eval_rank = exports.Eval_quote = exports.Eval_operator = exports.Eval_number = exports.Eval_invg = exports.Eval_inv = exports.Eval_index = exports.Eval_hilbert = exports.Eval_hermite = exports.Eval_factorpoly = exports.Eval_factorial = exports.Eval_exp = exports.Eval_Eval = exports.Eval_do = exports.Eval_divisors = exports.Eval_dim = exports.Eval_det = exports.Eval_check = exports.Eval_binding = exports.Eval_cons = exports.Eval_sym = exports.Eval = exports.evaluate_integer = void 0;
+      exports.evalList = exports.Eval_predicate = exports.Eval_unit = exports.Eval_subst = exports.Eval_stop = exports.Eval_sqrt = exports.Eval_setq = exports.Eval_rank = exports.Eval_quote = exports.Eval_operator = exports.Eval_number = exports.Eval_invg = exports.Eval_inv = exports.Eval_index = exports.Eval_hilbert = exports.Eval_hermite = exports.Eval_factorpoly = exports.Eval_factorial = exports.Eval_exp = exports.Eval_Eval = exports.Eval_do = exports.Eval_divisors = exports.Eval_dim = exports.Eval_det = exports.Eval_check = exports.Eval_binding = exports.Eval_cons = exports.Eval_sym = exports.exactValue = exports.Eval = exports.evaluate_integer = void 0;
       var _1 = require_sources();
       var alloc_1 = require_alloc();
       var defs_1 = require_defs();
@@ -26144,8 +26152,19 @@ FACTOR=${p8}`);
         try {
           switch (p1.k) {
             case defs_1.CONS: {
-              const value = Eval_cons(p1);
-              return willEvaluateAsFloats && is_1.isOutOfRange(value) ? viaFractions(p1, value) : value;
+              let value;
+              try {
+                value = Eval_cons(p1);
+              } catch (e) {
+                const exact2 = willEvaluateAsFloats ? viaFractions(p1) : void 0;
+                if (!exact2) {
+                  throw e;
+                }
+                return exact2;
+              }
+              const lost = willEvaluateAsFloats && (is_1.isOutOfRange(value) || is_1.isZeroAtomOrTensor(value));
+              const exact = lost ? viaFractions(p1, value) : void 0;
+              return exact && !(is_1.isZeroAtomOrTensor(exact) && is_1.isZeroAtomOrTensor(value)) ? exact : value;
             }
             case defs_1.NUM:
               return defs_1.defs.evaluatingAsFloats ? bignum_1.double(bignum_1.convert_rational_to_double(p1)) : p1;
@@ -26167,22 +26186,36 @@ FACTOR=${p8}`);
       }
       exports.Eval = Eval;
       function viaFractions(p, value) {
-        const pure = [defs_1.ADD, defs_1.MULTIPLY, defs_1.POWER, defs_1.SQRT, defs_1.EXP, defs_1.LOG, defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.ABS].map((name) => symbol_1.symbol(name));
+        const exact = withoutDecimals(p);
+        try {
+          return exact && defs_1.noFloats(Eval, list_1.makeList(symbol_1.symbol(defs_1.FLOATF), exact));
+        } catch (e) {
+          run_1.check_esc_flag();
+          if (value && defs_1.isdouble(value) && Number.isNaN(value.d)) {
+            throw e;
+          }
+          return void 0;
+        }
+      }
+      function exactValue(p) {
+        const exact = withoutDecimals(p);
+        try {
+          return exact && defs_1.noFloats(Eval, exact);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return void 0;
+        }
+      }
+      exports.exactValue = exactValue;
+      function withoutDecimals(p) {
+        const pure = [defs_1.ADD, defs_1.MULTIPLY, defs_1.POWER, defs_1.SQRT, defs_1.EXP, defs_1.LOG, defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.ABS, defs_1.SGN, defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].map((name) => symbol_1.symbol(name));
         const isSmall = (q) => {
           const v = defs_1.isNumericAtom(q) ? q : float_1.zzfloat(q);
           return !defs_1.isNumericAtom(v) || Math.abs(bignum_1.nativeDouble(v)) <= 1e4;
         };
         const isPure = (q) => !defs_1.iscons(q) || pure.includes(defs_1.car(q)) && q.tail().every(isPure) && (defs_1.car(q) !== symbol_1.symbol(defs_1.POWER) || isSmall(defs_1.caddr(q)));
-        const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : p;
-        if (is_1.isfloating(exact)) {
-          return value;
-        }
-        try {
-          return defs_1.noFloats(Eval, list_1.makeList(symbol_1.symbol(defs_1.FLOATF), exact));
-        } catch (e) {
-          run_1.check_esc_flag();
-          return value;
-        }
+        const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : void 0;
+        return exact && !is_1.isfloating(exact) ? exact : void 0;
       }
       function Eval_sym(p1) {
         if (symbol_1.iskeyword(p1)) {
@@ -28359,7 +28392,11 @@ FACTOR=${p8}`);
         if (x > y) {
           return 1;
         }
-        return 0;
+        if (x === y) {
+          const beyond = (p, d) => !defs_1.isrational(p) || p.q.a.isZero() ? 0 : d === 0 ? defs_1.MSIGN(p.q.a) : Number.isFinite(d) ? 0 : -defs_1.MSIGN(p.q.a);
+          return beyond(a, x) - beyond(b, y);
+        }
+        return Number(Number.isNaN(x)) - Number(Number.isNaN(y));
       }
       exports.compare_numbers = compare_numbers;
       function negate_number(p1) {
@@ -35638,7 +35675,7 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/is.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.realconstant = exports.isnpi = exports.isquarterturn = exports.isimaginaryunit = exports.isfloating = exports.isOutOfRange = exports.isMinusSqrtThreeOverTwo = exports.isSqrtThreeOverTwo = exports.isminusoneoversqrttwo = exports.isoneoversqrttwo = exports.isminusoneovertwo = exports.isoneovertwo = exports.equalq = exports.equaln = exports.isfraction = exports.isoneover = exports.isNumberOneOverSomething = exports.isintegerfactor = exports.issymbolic = exports.isnegative = exports.iseveninteger = exports.iscomplexnumber = exports.iscomplexnumberdouble = exports.isimaginarynumber = exports.isnegativeterm = exports.ispolyexpandedform = exports.ispolyfactoredorexpandedform = exports.isunivarpolyfactoredorexpandedform = exports.isposint = exports.isnonnegativeinteger = exports.isintegerorintegerfloat = exports.isinteger = exports.isone = exports.isminusone = exports.isplusone = exports.isplustwo = exports.ispositivenumber = exports.isnegativenumber = exports.isZeroLikeOrNonZeroLikeOrUndetermined = exports.isZeroAtomOrTensor = exports.isZeroAtom = void 0;
+      exports.realconstant = exports.isnpi = exports.isquarterturn = exports.isimaginaryunit = exports.isfloating = exports.hasOutOfRange = exports.isOutOfRange = exports.isMinusSqrtThreeOverTwo = exports.isSqrtThreeOverTwo = exports.isminusoneoversqrttwo = exports.isoneoversqrttwo = exports.isminusoneovertwo = exports.isoneovertwo = exports.equalq = exports.equaln = exports.isfraction = exports.isoneover = exports.isNumberOneOverSomething = exports.isintegerfactor = exports.issymbolic = exports.isnegative = exports.iseveninteger = exports.iscomplexnumber = exports.iscomplexnumberdouble = exports.isimaginarynumber = exports.isnegativeterm = exports.ispolyexpandedform = exports.ispolyfactoredorexpandedform = exports.isunivarpolyfactoredorexpandedform = exports.isposint = exports.isnonnegativeinteger = exports.isintegerorintegerfloat = exports.isinteger = exports.isone = exports.isminusone = exports.isplusone = exports.isplustwo = exports.ispositivenumber = exports.isnegativenumber = exports.isZeroLikeOrNonZeroLikeOrUndetermined = exports.isZeroAtomOrTensor = exports.isZeroAtom = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -36049,6 +36086,8 @@ FACTOR=${p8}`);
         return defs_1.isdouble(p) && (p.d === 0 || !Number.isFinite(p.d));
       }
       exports.isOutOfRange = isOutOfRange;
+      var hasOutOfRange = (p) => isOutOfRange(p) || defs_1.iscons(p) && p.tail().some(exports.hasOutOfRange);
+      exports.hasOutOfRange = hasOutOfRange;
       function isfloating(p) {
         if (p.k === defs_1.DOUBLE || p === symbol_1.symbol(defs_1.FLOATF)) {
           return true;

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.evalList = exports.Eval_predicate = exports.Eval_unit = exports.Eval_subst = exports.Eval_stop = exports.Eval_sqrt = exports.Eval_setq = exports.Eval_rank = exports.Eval_quote = exports.Eval_operator = exports.Eval_number = exports.Eval_invg = exports.Eval_inv = exports.Eval_index = exports.Eval_hilbert = exports.Eval_hermite = exports.Eval_factorpoly = exports.Eval_factorial = exports.Eval_exp = exports.Eval_Eval = exports.Eval_do = exports.Eval_divisors = exports.Eval_dim = exports.Eval_det = exports.Eval_check = exports.Eval_binding = exports.Eval_cons = exports.Eval_sym = exports.Eval = exports.evaluate_integer = void 0;
+exports.evalList = exports.Eval_predicate = exports.Eval_unit = exports.Eval_subst = exports.Eval_stop = exports.Eval_sqrt = exports.Eval_setq = exports.Eval_rank = exports.Eval_quote = exports.Eval_operator = exports.Eval_number = exports.Eval_invg = exports.Eval_inv = exports.Eval_index = exports.Eval_hilbert = exports.Eval_hermite = exports.Eval_factorpoly = exports.Eval_factorial = exports.Eval_exp = exports.Eval_Eval = exports.Eval_do = exports.Eval_divisors = exports.Eval_dim = exports.Eval_det = exports.Eval_check = exports.Eval_binding = exports.Eval_cons = exports.Eval_sym = exports.exactValue = exports.Eval = exports.evaluate_integer = void 0;
 const _1 = require(".");
 const alloc_1 = require("../runtime/alloc");
 const defs_1 = require("../runtime/defs");
@@ -47,8 +47,21 @@ function Eval(p1) {
     try {
         switch (p1.k) {
             case defs_1.CONS: {
-                const value = Eval_cons(p1);
-                return willEvaluateAsFloats && is_1.isOutOfRange(value) ? viaFractions(p1, value) : value;
+                let value;
+                try {
+                    value = Eval_cons(p1);
+                }
+                catch (e) {
+                    // 1/(4.0*10^(-400)) is 1/0.0 in doubles
+                    const exact = willEvaluateAsFloats ? viaFractions(p1) : undefined;
+                    if (!exact) {
+                        throw e;
+                    }
+                    return exact;
+                }
+                const lost = willEvaluateAsFloats && (is_1.isOutOfRange(value) || is_1.isZeroAtomOrTensor(value));
+                const exact = lost ? viaFractions(p1, value) : undefined;
+                return exact && !(is_1.isZeroAtomOrTensor(exact) && is_1.isZeroAtomOrTensor(value)) ? exact : value;
             }
             case defs_1.NUM:
                 return defs_1.defs.evaluatingAsFloats
@@ -75,24 +88,40 @@ exports.Eval = Eval;
 // 10^400/(3.0*10^399) is inf/inf in doubles: an arithmetic expression that
 // ends as 0, inf or NaN is computed once more with its decimals as fractions
 function viaFractions(p, value) {
-    const pure = [defs_1.ADD, defs_1.MULTIPLY, defs_1.POWER, defs_1.SQRT, defs_1.EXP, defs_1.LOG, defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.ABS].map((name) => symbol_1.symbol(name));
+    const exact = withoutDecimals(p);
+    try {
+        return exact && defs_1.noFloats(Eval, list_1.makeList(symbol_1.symbol(defs_1.FLOATF), exact));
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        if (value && defs_1.isdouble(value) && Number.isNaN(value.d)) {
+            throw e; // 1.0/(10^400-10^400)
+        }
+        return undefined;
+    }
+}
+// the value of such an expression with fractions, undefined for any other one
+function exactValue(p) {
+    const exact = withoutDecimals(p);
+    try {
+        return exact && defs_1.noFloats(Eval, exact);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return undefined; // a pole, too many digits
+    }
+}
+exports.exactValue = exactValue;
+function withoutDecimals(p) {
+    const pure = [defs_1.ADD, defs_1.MULTIPLY, defs_1.POWER, defs_1.SQRT, defs_1.EXP, defs_1.LOG, defs_1.SIN, defs_1.COS, defs_1.TAN, defs_1.ABS, defs_1.SGN, defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].map((name) => symbol_1.symbol(name));
     // shortcut: exponents up to 10^4, exact powers such as 2.5^(10^6) take seconds
     const isSmall = (q) => {
         const v = defs_1.isNumericAtom(q) ? q : float_1.zzfloat(q);
         return !defs_1.isNumericAtom(v) || Math.abs(bignum_1.nativeDouble(v)) <= 1e4;
     };
     const isPure = (q) => !defs_1.iscons(q) || (pure.includes(defs_1.car(q)) && q.tail().every(isPure) && (defs_1.car(q) !== symbol_1.symbol(defs_1.POWER) || isSmall(defs_1.caddr(q))));
-    const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : p;
-    if (is_1.isfloating(exact)) {
-        return value;
-    }
-    try {
-        return defs_1.noFloats(Eval, list_1.makeList(symbol_1.symbol(defs_1.FLOATF), exact));
-    }
-    catch (e) {
-        run_1.check_esc_flag();
-        return value; // 1.5^(10^9): too many digits
-    }
+    const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : undefined;
+    return exact && !is_1.isfloating(exact) ? exact : undefined;
 }
 function Eval_sym(p1) {
     // note that function calls are not processed here

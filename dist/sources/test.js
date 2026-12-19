@@ -6,6 +6,7 @@ const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const decimals_1 = require("./decimals");
+const bignum_1 = require("./bignum");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const is_1 = require("./is");
@@ -117,10 +118,13 @@ function Eval_relation(p1) {
 function onFractions(test, p1) {
     const op = defs_1.car(p1).printname;
     const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
-    if (!hasDecimals(sides)) {
+    // 10^400 and 2.0*10^399 are both inf as doubles, 1/10^400 is 0.0
+    const exact = sides.some(is_1.hasOutOfRange) ? p1.tail().map(eval_1.exactValue) : [];
+    const isExact = exact.length === 2 && exact.every((p) => p);
+    if (!isExact && !hasDecimals(sides)) {
         return test(op, sides[0], sides[1]);
     }
-    const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
+    const [lhs, rhs] = isExact ? exact : sides.map(decimals_1.decimalsToFractions);
     const result = defs_1.noFloats(test, op, lhs, rhs);
     if (!defs_1.iscons(result)) {
         return result;
@@ -173,6 +177,11 @@ function compare(arg1, arg2) {
     // identical arguments: no need to subtract (and inf-inf is indeterminate)
     if (misc_1.equal(arg1, arg2)) {
         return { sign: 0, known: {} };
+    }
+    // not inf or NaN: a value at a pole (log(0.0)) has no order
+    const hasOrder = (p) => defs_1.isrational(p) || (defs_1.isdouble(p) && Number.isFinite(p.d));
+    if (hasOrder(arg1) && hasOrder(arg2)) {
+        return { sign: bignum_1.compare_numbers(arg1, arg2), known: {} };
     }
     if (hasDecimals([arg1, arg2])) {
         return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));

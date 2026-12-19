@@ -194,7 +194,13 @@ function compare_numbers(a, b) {
     if (x > y) {
         return 1;
     }
-    return 0;
+    if (x === y) {
+        // 1/10^400 is above 0.0 and 10^400 below inf, the same as doubles
+        const beyond = (p, d) => !defs_1.isrational(p) || p.q.a.isZero() ? 0 : d === 0 ? defs_1.MSIGN(p.q.a) : Number.isFinite(d) ? 0 : -defs_1.MSIGN(p.q.a);
+        return (beyond(a, x) - beyond(b, y));
+    }
+    // NaN equals only itself, 1.0/(inf-inf) was 1.0; after all numbers
+    return (Number(Number.isNaN(x)) - Number(Number.isNaN(y)));
 }
 exports.compare_numbers = compare_numbers;
 function negate_number(p1) {

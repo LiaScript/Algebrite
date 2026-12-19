@@ -296,9 +296,12 @@ function multiply_consecutive_constants(factors) {
     if (factors.length > 1 &&
         defs_1.isNumericAtom(factors[factors.length - 2]) &&
         defs_1.isNumericAtom(factors[factors.length - 1])) {
-        const arg2 = factors.pop();
-        const arg1 = factors.pop();
-        factors.push(multiply_1.multiply(arg1, arg2));
+        const [arg1, arg2] = factors.slice(-2);
+        const product = multiply_1.multiply(arg1, arg2);
+        // 1.0/10^400 stays a product: no double, Eval decides
+        if (!is_1.isOutOfRange(product) || is_1.isZeroAtom(arg1) || is_1.isZeroAtom(arg2)) {
+            factors.splice(-2, 2, product);
+        }
     }
 }
 function scan_term() {
@@ -323,8 +326,7 @@ function scan_term() {
             const divisor = scan_factor();
             const reciprocal = multiply_1.inverse(divisor);
             // 1/(3.0*10^399) is 0.0 already: left to Eval with the factors beside it
-            const isLost = (p) => is_1.isOutOfRange(p) || (defs_1.iscons(p) && p.tail().some(isLost));
-            results.push(isLost(reciprocal) ? list_1.makeList(symbol_1.symbol(defs_1.POWER), divisor, defs_1.Constants.negOne) : reciprocal);
+            results.push(is_1.hasOutOfRange(reciprocal) ? list_1.makeList(symbol_1.symbol(defs_1.POWER), divisor, defs_1.Constants.negOne) : reciprocal);
         }
         else if (isDotProduct()) {
             get_next_token();

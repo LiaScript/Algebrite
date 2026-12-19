@@ -11,6 +11,7 @@ import {
   Num,
   NUM,
   PRINTMODE_LATEX,
+  MSIGN,
   Sign,
   Tensor,
   U,
@@ -232,7 +233,14 @@ export function compare_numbers(a: Num | Double, b: Num | Double): Sign {
   if (x > y) {
     return 1;
   }
-  return 0;
+  if (x === y) {
+    // 1/10^400 is above 0.0 and 10^400 below inf, the same as doubles
+    const beyond = (p: Num | Double, d: number) =>
+      !isrational(p) || p.q.a.isZero() ? 0 : d === 0 ? MSIGN(p.q.a) : Number.isFinite(d) ? 0 : -MSIGN(p.q.a);
+    return (beyond(a, x) - beyond(b, y)) as Sign;
+  }
+  // NaN equals only itself, 1.0/(inf-inf) was 1.0; after all numbers
+  return (Number(Number.isNaN(x)) - Number(Number.isNaN(y))) as Sign;
 }
 
 export function negate_number(p1: U): Num | Double | Tensor {

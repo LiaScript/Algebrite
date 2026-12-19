@@ -10,11 +10,12 @@ import {
   caddr,
   cadr,
   car,
+  CEILING,
   cdadr,
   cddr,
   cdr, CONS,
   Cons,
-  Constants, COS, DEBUG, defs, DOUBLE, EVAL, EXP, FLOATF, INDEX, iscons,
+  Constants, COS, DEBUG, defs, DOUBLE, EVAL, EXP, FLOATF, FLOOR, INDEX, iscons,
   isdouble,
   ISINTEGER,
   isNumericAtom, isrational,
@@ -30,7 +31,9 @@ import {
   OPERATOR,
   PI,
   POWER,
+  ROUND,
   SETQ,
+  SGN,
   SIN,
   SQRT,
   STR,
@@ -63,7 +66,7 @@ import { hermite } from './hermite';
 import { hilbert } from './hilbert';
 import { settleInfinity } from './infinity';
 import { inv, invg } from './inv';
-import { isfloating, isinteger, isintegerorintegerfloat, isOutOfRange, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
+import { isfloating, isinteger, isintegerorintegerfloat, isOutOfRange, isZeroAtomOrTensor, isZeroLikeOrNonZeroLikeOrUndetermined } from './is';
 import { makeList } from './list';
 import { checkArgCount, exponential, length } from './misc';
 import { power } from './power';
@@ -94,8 +97,20 @@ export function Eval(p1: U): U {
   try {
     switch (p1.k) {
       case CONS: {
-        const value = Eval_cons(p1);
-        return willEvaluateAsFloats && isOutOfRange(value) ? viaFractions(p1, value) : value;
+        let value: U;
+        try {
+          value = Eval_cons(p1);
+        } catch (e) {
+          // 1/(4.0*10^(-400)) is 1/0.0 in doubles
+          const exact = willEvaluateAsFloats ? viaFractions(p1) : undefined;
+          if (!exact) {
+            throw e;
+          }
+          return exact;
+        }
+        const lost = willEvaluateAsFloats && (isOutOfRange(value) || isZeroAtomOrTensor(value));
+        const exact = lost ? viaFractions(p1, value) : undefined;
+        return exact && !(isZeroAtomOrTensor(exact) && isZeroAtomOrTensor(value)) ? exact : value;
       }
       case NUM:
         return defs.evaluatingAsFloats
@@ -120,8 +135,32 @@ export function Eval(p1: U): U {
 
 // 10^400/(3.0*10^399) is inf/inf in doubles: an arithmetic expression that
 // ends as 0, inf or NaN is computed once more with its decimals as fractions
-function viaFractions(p: U, value: U): U {
-  const pure = [ADD, MULTIPLY, POWER, SQRT, EXP, LOG, SIN, COS, TAN, ABS].map((name) => symbol(name));
+function viaFractions(p: U, value?: U): U | undefined {
+  const exact = withoutDecimals(p);
+  try {
+    return exact && noFloats(Eval, makeList(symbol(FLOATF), exact));
+  } catch (e) {
+    check_esc_flag();
+    if (value && isdouble(value) && Number.isNaN(value.d)) {
+      throw e; // 1.0/(10^400-10^400)
+    }
+    return undefined;
+  }
+}
+
+// the value of such an expression with fractions, undefined for any other one
+export function exactValue(p: U): U | undefined {
+  const exact = withoutDecimals(p);
+  try {
+    return exact && noFloats(Eval, exact);
+  } catch (e) {
+    check_esc_flag();
+    return undefined; // a pole, too many digits
+  }
+}
+
+function withoutDecimals(p: U): U | undefined {
+  const pure = [ADD, MULTIPLY, POWER, SQRT, EXP, LOG, SIN, COS, TAN, ABS, SGN, FLOOR, CEILING, ROUND].map((name) => symbol(name));
   // shortcut: exponents up to 10^4, exact powers such as 2.5^(10^6) take seconds
   const isSmall = (q: U) => {
     const v = isNumericAtom(q) ? q : zzfloat(q);
@@ -129,16 +168,8 @@ function viaFractions(p: U, value: U): U {
   };
   const isPure = (q: U): boolean =>
     !iscons(q) || (pure.includes(car(q) as Sym) && q.tail().every(isPure) && (car(q) !== symbol(POWER) || isSmall(caddr(q))));
-  const exact = isPure(p) ? decimalsToFractions(p) : p;
-  if (isfloating(exact)) {
-    return value;
-  }
-  try {
-    return noFloats(Eval, makeList(symbol(FLOATF), exact));
-  } catch (e) {
-    check_esc_flag();
-    return value; // 1.5^(10^9): too many digits
-  }
+  const exact = isPure(p) ? decimalsToFractions(p) : undefined;
+  return exact && !isfloating(exact) ? exact : undefined;
 }
 
 export function Eval_sym(p1: Sym): U {

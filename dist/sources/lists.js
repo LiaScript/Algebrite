@@ -55,7 +55,8 @@ function Eval_sort(p1) {
     });
     const numeric = values.every((v) => !Number.isNaN(v));
     const order = list.map((_, i) => i);
-    order.sort((i, j) => (numeric ? values[i] - values[j] : misc_1.cmp_expr(list[i], list[j])));
+    // cmp_expr also orders two numbers with the same double, 1/10^400 and 0.0
+    order.sort((i, j) => (numeric && values[i] - values[j]) || misc_1.cmp_expr(list[i], list[j]));
     return scan_1.build_tensor(order.map((i) => list[i]));
 }
 exports.Eval_sort = Eval_sort;

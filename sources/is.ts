@@ -673,6 +673,8 @@ export function isOutOfRange(p: U): boolean {
   return isdouble(p) && (p.d === 0 || !Number.isFinite(p.d));
 }
 
+export const hasOutOfRange = (p: U): boolean => isOutOfRange(p) || (iscons(p) && p.tail().some(hasOutOfRange));
+
 export function isfloating(p: BaseAtom): boolean {
   if (p.k === DOUBLE || p === symbol(FLOATF)) {
     return true;

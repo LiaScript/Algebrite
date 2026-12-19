@@ -8,12 +8,17 @@ import {
   Constants,
   defs,
   DOUBLE,
+  Double,
   INF,
+  Cons,
   iscons,
+  isdouble,
+  isrational,
   MSIGN,
   NIL,
   noFloats,
   NUM,
+  Num,
   Sign,
   Sym,
   TESTEQ,
@@ -26,9 +31,11 @@ import {
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
 import { decimalsToFractions } from './decimals';
-import { Eval } from './eval';
+import { compare_numbers } from './bignum';
+import { Eval, exactValue } from './eval';
 import { zzfloat } from './float';
 import {
+  hasOutOfRange,
   isfloating,
   isZeroAtomOrTensor,
   isZeroLikeOrNonZeroLikeOrUndetermined
@@ -148,10 +155,13 @@ function Eval_relation(p1: U) {
 function onFractions(test: (op: string, lhs: U, rhs: U) => U, p1: U): U {
   const op = (car(p1) as Sym).printname;
   const sides = [Eval(cadr(p1)), Eval(caddr(p1))];
-  if (!hasDecimals(sides)) {
+  // 10^400 and 2.0*10^399 are both inf as doubles, 1/10^400 is 0.0
+  const exact = sides.some(hasOutOfRange) ? (p1 as Cons).tail().map(exactValue) : [];
+  const isExact = exact.length === 2 && exact.every((p) => p);
+  if (!isExact && !hasDecimals(sides)) {
     return test(op, sides[0], sides[1]);
   }
-  const [lhs, rhs] = sides.map(decimalsToFractions);
+  const [lhs, rhs] = isExact ? exact : sides.map(decimalsToFractions);
   const result = noFloats(test, op, lhs, rhs);
   if (!iscons(result)) {
     return result;
@@ -212,6 +222,11 @@ export function compare(arg1: U, arg2: U): { sign: Sign; known: Facts } {
   // identical arguments: no need to subtract (and inf-inf is indeterminate)
   if (equal(arg1, arg2)) {
     return { sign: 0, known: {} };
+  }
+  // not inf or NaN: a value at a pole (log(0.0)) has no order
+  const hasOrder = (p: U): p is Num | Double => isrational(p) || (isdouble(p) && Number.isFinite(p.d));
+  if (hasOrder(arg1) && hasOrder(arg2)) {
+    return { sign: compare_numbers(arg1, arg2), known: {} };
   }
   if (hasDecimals([arg1, arg2])) {
     return noFloats(compare, decimalsToFractions(arg1), decimalsToFractions(arg2));
