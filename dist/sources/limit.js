@@ -8,6 +8,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const abs_1 = require("./abs");
 const asymptotic_1 = require("./asymptotic");
+const besselj_1 = require("./besselj");
 const bignum_1 = require("./bignum");
 const coeff_1 = require("./coeff");
 const condense_1 = require("./condense");
@@ -879,7 +880,7 @@ function lhopitalBudget(parts, X) {
 // infinite factors, as the denominator: x*exp(x) at -inf is x/exp(-x),
 // x*(pi/2-arctan(x)) is (pi/2-arctan(x))/(1/x). `infinite` is asked for the
 // result when the numerator alone is infinite or the denominator alone 0.
-function lhopital(F, X, valueOf, infinite, steps) {
+function lhopital(F, X, valueOf, infinite, derive = derivative_1.regularDerivative, steps) {
     if (hasJump(F, X)) {
         return undefined;
     }
@@ -926,11 +927,11 @@ function lhopital(F, X, valueOf, infinite, steps) {
         // the quotient of the derivatives is normalized before it is taken
         // apart again: 2*x/(x^2+1) / (1/x) is 2*x^2/(x^2+1); nested fractions
         // like 1/(x*(2*x/(x^3+x^2)+3*x^2/(x^3+x^2))) need more
-        let G = multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X));
+        let G = multiply_1.divide(derive(N, X), derive(D, X));
         if ([numerator_1.numerator(G), denominator_1.denominator(G)].some((part) => valueOf(part, false) === undefined)) {
             G = multiply_1.divide(rationalize_1.rationalize(numerator_1.numerator(G)), rationalize_1.rationalize(denominator_1.denominator(G)));
         }
-        const r = lhopital(G, X, valueOf, infinite, steps);
+        const r = lhopital(G, X, valueOf, infinite, derive, steps);
         if (r !== undefined) {
             return r;
         }
@@ -954,7 +955,7 @@ function lhopitalAtInfinity(F, X, sign) {
         }
         const q = signedInf(multiply_1.multiply(side.positive ? n : multiply_1.negate(n), symbol_1.symbol(defs_1.INF)));
         return isInfinite(q) ? q : undefined;
-    });
+    }, derivative_1.derivative);
 }
 // The limit of a part of F for lhopital, or undefined for none and for
 // something like inf/a. Not nested: a part of a part is only substituted,
@@ -1051,7 +1052,7 @@ function lowestOrderSign(g, T) {
             const c = assume_1.hasSymbol(v) ? undefined : assume_1.constantSign(v);
             return c ? c : undefined;
         }
-        g = derivative_1.derivative(g, T);
+        g = derivative_1.regularDerivative(g, T);
     }
     return undefined;
 }
@@ -1156,11 +1157,11 @@ function unboundFloors(F, X, A, sides) {
 // digamma(g) = digamma(g+n+1) - 1/g - ... - 1/(g+n). At g = 0
 //   Ei(g) = log(abs(g)) + gamma + g + g^2/(2*2!) + g^3/(3*3!) + ...
 //   Ci(g) = log(g) + gamma - g^2/(2*2!) + g^4/(4*4!) - ...
-// with Euler's constant gamma = -digamma(1).
+// with Euler's constant gamma = -digamma(1), bessely see besselyAtZero.
 function regularizePoles(F, X, A) {
     const digamma = symbol_1.usr_symbol('digamma');
     const [Ei, Ci] = [symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci')];
-    if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
+    if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci, symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
         return F;
     }
     const walk = (p) => {
@@ -1169,6 +1170,11 @@ function regularizePoles(F, X, A) {
         }
         const head = defs_1.car(p);
         const args = p.tail().map(walk);
+        const argument = head === symbol_1.symbol(defs_1.BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
+        if (argument !== INDETERMINATE && is_1.isZeroAtomOrTensor(argument)) {
+            const n = bignum_1.nativeInt(args[0]);
+            return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : list_1.makeList(head, ...args);
+        }
         const g = args[0];
         const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;
         if (at !== INDETERMINATE) {
@@ -1199,6 +1205,20 @@ function regularizePoles(F, X, A) {
     return misc_1.equal(G, F) ? F : eval_1.Eval(G);
 }
 exports.regularizePoles = regularizePoles;
+// Y_n(g) near g = 0, with h = g/2, H_k = 1+1/2+...+1/k and Euler's gamma:
+//   pi*Y_n = 2*(log(h)+gamma)*J_n(g) - sum_(k<n) (n-k-1)!/k!*h^(2*k-n)
+//            - sum_k (-1)^k*(H_k+H_(n+k))/(k!*(n+k)!)*h^(2*k+n)
+// shortcut: k up to 4, more when an expression cancels all of them
+function besselyAtZero(n, g) {
+    const h = multiply_1.divide(g, bignum_1.integer(2));
+    const fact = (k) => factorial_1.factorial(bignum_1.integer(k));
+    const H = (k) => [...Array(k).keys()].reduce((sum, j) => add_1.add(sum, bignum_1.rational(1, j + 1)), defs_1.Constants.zero);
+    const gamma = multiply_1.negate(list_1.makeList(symbol_1.usr_symbol('digamma'), defs_1.Constants.one));
+    const log = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), add_1.add(log_1.logarithm(h), gamma)), besselj_1.besselj(g, bignum_1.integer(n)));
+    const poles = [...Array(n).keys()].map((k) => multiply_1.multiply(multiply_1.divide(fact(n - k - 1), fact(k)), power_1.power(h, bignum_1.integer(2 * k - n))));
+    const rest = [0, 1, 2, 3, 4].map((k) => multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(Math.pow((-1), k)), add_1.add(H(k), H(n + k))), multiply_1.multiply(fact(k), fact(n + k))), power_1.power(h, bignum_1.integer(2 * k + n))));
+    return multiply_1.divide([...poles, ...rest].reduce(add_1.subtract, log), defs_1.Constants.Pi());
+}
 // sin or cos of something that goes to infinity, anywhere inside
 function hasWave(p, X, A, side) {
     if (!defs_1.iscons(p) || !find_1.Find(p, X)) {

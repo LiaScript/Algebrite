@@ -7,12 +7,13 @@ import {
   isrational,
   U
 } from '../runtime/defs';
+import { stop } from '../runtime/run';
 import { yn } from '../runtime/otherCFunctions';
 import { symbol } from "../runtime/symbol";
 import { double, nativeInt } from './bignum';
 import { Eval } from './eval';
 import { infinitySign } from './infinity';
-import { isnegativeterm } from './is';
+import { isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { multiply, negate } from './multiply';
 import { power } from './power';
@@ -50,6 +51,11 @@ function yybessely(X: U, N: U): U {
   if (isdouble(X) && !isNaN(n)) {
     const d = yn(n, X.d);
     return double(d);
+  }
+
+  // the pole, like bessely(0,0.0): left symbolic, x*bessely(1,x) was 0 at 0
+  if (isZeroAtomOrTensor(X) && (!isNaN(n) || ispositivenumber(N))) {
+    stop('bessely: x must be positive');
   }
 
   if (isrational(N) && infinitySign(X) > 0) {

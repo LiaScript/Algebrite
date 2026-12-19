@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bessely = exports.Eval_bessely = void 0;
 const defs_1 = require("../runtime/defs");
+const run_1 = require("../runtime/run");
 const otherCFunctions_1 = require("../runtime/otherCFunctions");
 const symbol_1 = require("../runtime/symbol");
 const bignum_1 = require("./bignum");
@@ -43,6 +44,10 @@ function yybessely(X, N) {
     if (defs_1.isdouble(X) && !isNaN(n)) {
         const d = otherCFunctions_1.yn(n, X.d);
         return bignum_1.double(d);
+    }
+    // the pole, like bessely(0,0.0): left symbolic, x*bessely(1,x) was 0 at 0
+    if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {
+        run_1.stop('bessely: x must be positive');
     }
     if (defs_1.isrational(N) && infinity_1.infinitySign(X) > 0) {
         return defs_1.Constants.zero;

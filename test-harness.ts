@@ -234,6 +234,11 @@ const JS: { [name: string]: unknown } = {
     }
     return w;
   },
+  // Bessel's integral, the midpoint rule is exact here up to rounding
+  besselj: (n: number, t: number) => {
+    const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
+    return angles.reduce((sum, u) => sum + cos(n * u - t * sin(u)), 0) / 60;
+  },
   pi: Math.PI,
   e: Math.E,
   and: (...c: unknown[]) => c.every(Boolean),

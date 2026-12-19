@@ -8291,7 +8291,7 @@
         }
         return call(name, x);
       }
-      function specialDerivative(p, dx) {
+      function specialDerivative(p, dx, atZero) {
         const head = defs_1.car(p);
         if (!defs_1.iscons(p) || !("printname" in head)) {
           return void 0;
@@ -8301,6 +8301,9 @@
           return multiply_1.multiply(multiply_1.multiply(p, call("digamma", defs_1.cadr(p))), dx(defs_1.cadr(p)));
         }
         if (name === "lambertw") {
+          if (atZero) {
+            return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
+          }
           return multiply_1.multiply(multiply_1.divide(p, multiply_1.multiply(defs_1.cadr(p), add_1.add(defs_1.Constants.one, p))), dx(defs_1.cadr(p)));
         }
         const f = exports.SPECIAL[name];
@@ -8663,6 +8666,7 @@
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.bessely = exports.Eval_bessely = void 0;
       var defs_1 = require_defs();
+      var run_1 = require_run();
       var otherCFunctions_1 = require_otherCFunctions();
       var symbol_1 = require_symbol();
       var bignum_1 = require_bignum();
@@ -8687,6 +8691,9 @@
         if (defs_1.isdouble(X) && !isNaN(n)) {
           const d = otherCFunctions_1.yn(n, X.d);
           return bignum_1.double(d);
+        }
+        if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {
+          run_1.stop("bessely: x must be positive");
         }
         if (defs_1.isrational(N) && infinity_1.infinitySign(X) > 0) {
           return defs_1.Constants.zero;
@@ -11677,6 +11684,7 @@
       var symbol_1 = require_symbol();
       var abs_1 = require_abs();
       var asymptotic_1 = require_asymptotic();
+      var besselj_1 = require_besselj();
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
       var condense_1 = require_condense();
@@ -12361,7 +12369,7 @@
         const deg = (p) => is_1.ispolyexpandedform(p, X) ? bignum_1.nativeInt(degree_1.degree(p, X)) || 0 : 0;
         return Math.min(parts.map(deg).reduce((a, b) => a + b, MAX_LHOPITAL_ITERATIONS), 30);
       }
-      function lhopital(F, X, valueOf, infinite, steps) {
+      function lhopital(F, X, valueOf, infinite, derive = derivative_1.regularDerivative, steps) {
         if (hasJump(F, X)) {
           return void 0;
         }
@@ -12402,11 +12410,11 @@
           if (steps.left-- <= 0) {
             return void 0;
           }
-          let G = multiply_1.divide(derivative_1.derivative(N, X), derivative_1.derivative(D, X));
+          let G = multiply_1.divide(derive(N, X), derive(D, X));
           if ([numerator_1.numerator(G), denominator_1.denominator(G)].some((part) => valueOf(part, false) === void 0)) {
             G = multiply_1.divide(rationalize_1.rationalize(numerator_1.numerator(G)), rationalize_1.rationalize(denominator_1.denominator(G)));
           }
-          const r = lhopital(G, X, valueOf, infinite, steps);
+          const r = lhopital(G, X, valueOf, infinite, derive, steps);
           if (r !== void 0) {
             return r;
           }
@@ -12429,7 +12437,7 @@
           }
           const q = signedInf(multiply_1.multiply(side.positive ? n : multiply_1.negate(n), symbol_1.symbol(defs_1.INF)));
           return isInfinite(q) ? q : void 0;
-        });
+        }, derivative_1.derivative);
       }
       var probing = false;
       function finiteOrInfinite(f) {
@@ -12509,7 +12517,7 @@
             const c = assume_1.hasSymbol(v) ? void 0 : assume_1.constantSign(v);
             return c ? c : void 0;
           }
-          g = derivative_1.derivative(g, T);
+          g = derivative_1.regularDerivative(g, T);
         }
         return void 0;
       }
@@ -12588,7 +12596,7 @@
       function regularizePoles(F, X, A) {
         const digamma = symbol_1.usr_symbol("digamma");
         const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
-        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci].some((f) => find_1.Find(F, f))) {
+        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci, symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
           return F;
         }
         const walk = (p) => {
@@ -12597,6 +12605,11 @@
           }
           const head = defs_1.car(p);
           const args = p.tail().map(walk);
+          const argument = head === symbol_1.symbol(defs_1.BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
+          if (argument !== INDETERMINATE && is_1.isZeroAtomOrTensor(argument)) {
+            const n = bignum_1.nativeInt(args[0]);
+            return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : list_1.makeList(head, ...args);
+          }
           const g = args[0];
           const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;
           if (at !== INDETERMINATE) {
@@ -12626,6 +12639,16 @@
         return misc_1.equal(G, F) ? F : eval_1.Eval(G);
       }
       exports.regularizePoles = regularizePoles;
+      function besselyAtZero(n, g) {
+        const h = multiply_1.divide(g, bignum_1.integer(2));
+        const fact = (k) => factorial_1.factorial(bignum_1.integer(k));
+        const H = (k) => [...Array(k).keys()].reduce((sum, j) => add_1.add(sum, bignum_1.rational(1, j + 1)), defs_1.Constants.zero);
+        const gamma = multiply_1.negate(list_1.makeList(symbol_1.usr_symbol("digamma"), defs_1.Constants.one));
+        const log = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), add_1.add(log_1.logarithm(h), gamma)), besselj_1.besselj(g, bignum_1.integer(n)));
+        const poles = [...Array(n).keys()].map((k) => multiply_1.multiply(multiply_1.divide(fact(n - k - 1), fact(k)), power_1.power(h, bignum_1.integer(2 * k - n))));
+        const rest = [0, 1, 2, 3, 4].map((k) => multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(Math.pow(-1, k)), add_1.add(H(k), H(n + k))), multiply_1.multiply(fact(k), fact(n + k))), power_1.power(h, bignum_1.integer(2 * k + n))));
+        return multiply_1.divide([...poles, ...rest].reduce(add_1.subtract, log), defs_1.Constants.Pi());
+      }
       function hasWave(p, X, A, side) {
         if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
           return false;
@@ -20614,7 +20637,7 @@
     "bazel-out/k8-fastbuild/bin/sources/derivative.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.derivative = exports.Eval_derivative = void 0;
+      exports.derivative = exports.regularDerivative = exports.Eval_derivative = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -20712,6 +20735,17 @@
         }
         return F;
       }
+      var regularAtZero = false;
+      function regularDerivative(p1, p2) {
+        const previous = regularAtZero;
+        regularAtZero = true;
+        try {
+          return derivative(p1, p2);
+        } finally {
+          regularAtZero = previous;
+        }
+      }
+      exports.regularDerivative = regularDerivative;
       function derivative(p1, p2) {
         const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
         if (q) {
@@ -20813,7 +20847,7 @@
         if (piecewise_1.isPiecewise(p1)) {
           return piecewise_1.mapPiecewiseValues(p1, (v) => derivative(v, p2));
         }
-        const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2));
+        const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2), regularAtZero);
         if (viaSpecial !== void 0) {
           return viaSpecial;
         }
@@ -20940,7 +20974,12 @@
         return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(-2)), deriv);
       }
       function dbesselj(p1, p2) {
-        return dbessel(besselj_1.besselj, defs_1.cadr(p1), defs_1.caddr(p1), p2);
+        const [n, x] = [defs_1.cadr(p1), defs_1.caddr(p1)];
+        if (regularAtZero && is_1.isposint(n)) {
+          const neighbours = add_1.subtract(besselj_1.besselj(x, add_1.subtract(n, defs_1.Constants.one)), besselj_1.besselj(x, add_1.add(n, defs_1.Constants.one)));
+          return multiply_1.multiply(multiply_1.multiply(bignum_1.rational(1, 2), derivative(x, p2)), neighbours);
+        }
+        return dbessel(besselj_1.besselj, n, x, p2);
       }
       function dbessely(p1, p2) {
         return dbessel(bessely_1.bessely, defs_1.cadr(p1), defs_1.caddr(p1), p2);
@@ -30713,13 +30752,13 @@ FACTOR=${p8}`);
         try {
           return regularTaylor(F, X, k, A, (f) => byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A)));
         } catch (e) {
-          const hasLog = find_1.Find(F, symbol_1.usr_symbol("Ei")) || find_1.Find(F, symbol_1.usr_symbol("Ci"));
+          const hasLog = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci"), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f));
           const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
           if (q !== void 0) {
             return q;
           }
           try {
-            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A), derivative_1.regularDerivative);
           } catch (_) {
             throw e;
           }
@@ -30736,11 +30775,11 @@ FACTOR=${p8}`);
         return value;
       }
       var mayJump = (F) => !!find_1.Find(F, symbol_1.symbol(defs_1.SGN)) || !!find_1.Find(F, symbol_1.symbol(defs_1.ABS));
-      function regularTaylor(F, X, k, A, valueAtA) {
+      function regularTaylor(F, X, k, A, valueAtA, derive = derivative_1.derivative) {
         let p5 = defs_1.Constants.one;
         let temp = regularValue(valueAtA(F));
         for (let i = 1; i <= k; i++) {
-          F = derivative_1.derivative(F, X);
+          F = derive(F, X);
           if (is_1.isZeroAtomOrTensor(F)) {
             break;
           }
@@ -30749,7 +30788,7 @@ FACTOR=${p8}`);
           temp = add_1.add(temp, multiply_1.divide(multiply_1.multiply(arg1a, p5), factorial_1.factorial(bignum_1.integer(i))));
         }
         if (k > 0 && mayJump(F)) {
-          regularValue(valueAtA(derivative_1.derivative(F, X)));
+          regularValue(valueAtA(derive(F, X)));
         }
         return temp;
       }
@@ -30757,7 +30796,7 @@ FACTOR=${p8}`);
         let i = 0;
         return () => {
           const c = multiply_1.divide(regularValue(eval_1.Eval(subst_1.subst(F, X, A))), factorial_1.factorial(bignum_1.integer(i)));
-          F = derivative_1.derivative(F, X);
+          F = derivative_1.regularDerivative(F, X);
           i++;
           return c;
         };

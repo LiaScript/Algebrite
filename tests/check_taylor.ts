@@ -7,7 +7,6 @@ import { compileJs, randomNumbers, setup_test, test } from '../test-harness';
 
 // the calls without a result; a line fails as soon as there is one
 const UNSOLVED = [
-  'taylor(lambertw(x),x,3,0)',
   'taylor(sqrt(1-cos(x^2)),x,2,0)',
   'taylor(floor(x),x,2,1/2)',
 ];
@@ -99,7 +98,9 @@ setup_test(() => {
     ['tan(x)', 2, 'pi/2'], ['1/sin(x)', 2, 'pi'], ['1/cos(x)', 2, 'pi/2'], ['1/tan(x)', 3], ['1/tanh(x)', 3], ['sin(x)/x^4', 1], ['1/arctan(x)', 2], ['1/(x*sin(x))', 2],
     // derivatives that are 0/0 at the point
     ['cos(sqrt(abs(x)))', 0], ['x*abs(x)', 1], ['abs(x)^3', 2], ['log(x)*(x-1)/(x-1)', 2, '1'], ['sqrt((1-cos(x))/x^2)', 2], ['exp(-1/x^2)', 3], ['piecewise(x^3,x<0,x^4)', 2], ['piecewise(sin(x),x<1,x)', 3, '1/2'],
-    ['lambertw(x)', 3], ['sqrt(1-cos(x^2))', 2], ['floor(x)', 2, '1/2'],
+    ['lambertw(x)', 3], ['lambertw(x)', 6], ['lambertw(sin(x))', 3], ['lambertw(x)', 2, '1'], ['x/lambertw(x)', 3], ['(lambertw(x)-x)/x^2', 2], ['1/lambertw(x)', 2],
+    ['besselj(0,x)', 5], ['besselj(1,x)', 5], ['besselj(3,2*x)', 5], ['besselj(0,sqrt(abs(x)))', 0], ['besselj(1,x)/x', 4], ['1/besselj(1,x)', 3], ['(1-besselj(0,x))/x^2', 3], ['besselj(0,x-1)', 3, '1'], ['besselj(1,x)', 3, '2'],
+    ['sqrt(1-cos(x^2))', 2], ['floor(x)', 2, '1/2'],
   ];
   list.forEach(([f, n, a]) => checkTaylor(f, n, a));
   const none: [string, number, string?][] = [

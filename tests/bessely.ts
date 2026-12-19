@@ -64,3 +64,30 @@ run_test([
   'd(bessely(0,x),x)',
   '-bessely(1,x)',
 ]);
+
+// a pole: x*bessely(1,x) goes to -2/pi, not to 0
+run_test([
+  'bessely(1,0)',
+  'Stop: bessely: x must be positive',
+]);
+
+// limits at the pole, checked with mpmath
+run_test([
+  'limit(x*bessely(1,x),x,0)',
+  '-2/pi',
+
+  'limit(x*bessely(0,x),x,0)',
+  '0',
+
+  'limit(x^3*bessely(3,x),x,0,1)',
+  '-16/pi',
+
+  'limit(bessely(0,x)/log(x),x,0,1)',
+  '2/pi',
+
+  'limit(besselj(1,x)*bessely(1,x),x,0)',
+  '-1/pi',
+
+  'limit(bessely(1,x),x,0,1)',
+  '-inf',
+]);

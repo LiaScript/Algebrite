@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.derivative = exports.Eval_derivative = void 0;
+exports.derivative = exports.regularDerivative = exports.Eval_derivative = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -125,6 +125,20 @@ function evalDerivative(p1) {
     }
     return F; // final result
 }
+// The derivative for work at a point where J_n'(x) = J_(n-1)(x)-n/x*J_n(x)
+// and W'(x) = W(x)/(x*(1+W(x))) are 0/0: the same in a form without 1/x.
+let regularAtZero = false;
+function regularDerivative(p1, p2) {
+    const previous = regularAtZero;
+    regularAtZero = true;
+    try {
+        return derivative(p1, p2);
+    }
+    finally {
+        regularAtZero = previous;
+    }
+}
+exports.regularDerivative = regularDerivative;
 function derivative(p1, p2) {
     const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
     if (q) {
@@ -237,7 +251,7 @@ function d_scalar_scalar_1(p1, p2) {
     if (piecewise_1.isPiecewise(p1)) {
         return piecewise_1.mapPiecewiseValues(p1, (v) => derivative(v, p2));
     }
-    const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2));
+    const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2), regularAtZero);
     if (viaSpecial !== undefined) {
         return viaSpecial;
     }
@@ -409,7 +423,12 @@ function derfc(p1, p2) {
 // besselj(n, x) and bessely(n, x): J0' = -J1, Jn' = J(n-1) - n/x*Jn, and the
 // same for Y
 function dbesselj(p1, p2) {
-    return dbessel(besselj_1.besselj, defs_1.cadr(p1), defs_1.caddr(p1), p2);
+    const [n, x] = [defs_1.cadr(p1), defs_1.caddr(p1)];
+    if (regularAtZero && is_1.isposint(n)) {
+        const neighbours = add_1.subtract(besselj_1.besselj(x, add_1.subtract(n, defs_1.Constants.one)), besselj_1.besselj(x, add_1.add(n, defs_1.Constants.one)));
+        return multiply_1.multiply(multiply_1.multiply(bignum_1.rational(1, 2), derivative(x, p2)), neighbours);
+    }
+    return dbessel(besselj_1.besselj, n, x, p2);
 }
 function dbessely(p1, p2) {
     return dbessel(bessely_1.bessely, defs_1.cadr(p1), defs_1.caddr(p1), p2);

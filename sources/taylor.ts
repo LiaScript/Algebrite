@@ -1,11 +1,11 @@
-import { ABS, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, SGN, TAYLOR, U } from '../runtime/defs';
+import { ABS, BESSELY, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, SGN, TAYLOR, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
 import { evalAtValue, evalRest } from './at';
 import { integer, nativeInt } from './bignum';
-import { derivative } from './derivative';
+import { derivative, regularDerivative } from './derivative';
 import { Eval } from './eval';
 import { factorial } from './factorial';
 import { zzfloat } from './float';
@@ -62,15 +62,15 @@ function taylor(F: U, X: U, N: U, A: U): U {
   } catch (e) {
     // not analytic at A: a removable singularity or a pole still has a
     // (Laurent) series, from dividing numerator and denominator series
-    // Ei and Ci have a logarithm there, no series
-    const hasLog = Find(F, usr_symbol('Ei')) || Find(F, usr_symbol('Ci'));
+    // these have a logarithm there, no series
+    const hasLog = [usr_symbol('Ei'), usr_symbol('Ci'), symbol(BESSELY)].some((f) => Find(F, f));
     const q = quotientSeries(hasLog ? F : regularizePoles(F, X, A), X, k, A);
     if (q !== undefined) {
       return q;
     }
     // Si(x), cos(sqrt(x)): analytic, but the derivatives are quotients 0/0
     try {
-      return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+      return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A), regularDerivative);
     } catch (_) {
       throw e;
     }
@@ -93,11 +93,11 @@ function regularValue(value: U): U {
 
 const mayJump = (F: U) => !!Find(F, symbol(SGN)) || !!Find(F, symbol(ABS));
 
-function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U): U {
+function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U, derive = derivative): U {
   let p5: U = Constants.one;
   let temp = regularValue(valueAtA(F)); // F: f(a)
   for (let i = 1; i <= k; i++) {
-    F = derivative(F, X); // F: f = f'
+    F = derive(F, X); // F: f = f'
 
     if (isZeroAtomOrTensor(F)) {
       break;
@@ -110,7 +110,7 @@ function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U): U {
     temp = add(temp, divide(multiply(arg1a, p5), factorial(integer(i))));
   }
   if (k > 0 && mayJump(F)) {
-    regularValue(valueAtA(derivative(F, X)));
+    regularValue(valueAtA(derive(F, X)));
   }
   return temp;
 }
@@ -120,7 +120,7 @@ function coefficients(F: U, X: U, A: U): () => U {
   let i = 0;
   return () => {
     const c = divide(regularValue(Eval(subst(F, X, A))), factorial(integer(i)));
-    F = derivative(F, X);
+    F = regularDerivative(F, X);
     i++;
     return c;
   };

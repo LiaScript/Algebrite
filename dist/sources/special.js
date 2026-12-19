@@ -84,8 +84,9 @@ function special(name, x) {
     }
     return call(name, x);
 }
-// d/dX of a special function call, undefined for anything else
-function specialDerivative(p, dx) {
+// d/dX of a special function call, undefined for anything else. atZero: see
+// regularDerivative
+function specialDerivative(p, dx, atZero) {
     const head = defs_1.car(p);
     if (!defs_1.iscons(p) || !('printname' in head)) {
         return undefined;
@@ -95,6 +96,9 @@ function specialDerivative(p, dx) {
         return multiply_1.multiply(multiply_1.multiply(p, call('digamma', defs_1.cadr(p))), dx(defs_1.cadr(p)));
     }
     if (name === 'lambertw') {
+        if (atZero) {
+            return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
+        }
         return multiply_1.multiply(multiply_1.divide(p, multiply_1.multiply(defs_1.cadr(p), add_1.add(defs_1.Constants.one, p))), dx(defs_1.cadr(p)));
     }
     const f = exports.SPECIAL[name];

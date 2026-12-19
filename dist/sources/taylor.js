@@ -60,15 +60,15 @@ function taylor(F, X, N, A) {
     catch (e) {
         // not analytic at A: a removable singularity or a pole still has a
         // (Laurent) series, from dividing numerator and denominator series
-        // Ei and Ci have a logarithm there, no series
-        const hasLog = find_1.Find(F, symbol_1.usr_symbol('Ei')) || find_1.Find(F, symbol_1.usr_symbol('Ci'));
+        // these have a logarithm there, no series
+        const hasLog = [symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci'), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f));
         const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
         if (q !== undefined) {
             return q;
         }
         // Si(x), cos(sqrt(x)): analytic, but the derivatives are quotients 0/0
         try {
-            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A));
+            return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A), derivative_1.regularDerivative);
         }
         catch (_) {
             throw e;
@@ -88,11 +88,11 @@ function regularValue(value) {
     return value;
 }
 const mayJump = (F) => !!find_1.Find(F, symbol_1.symbol(defs_1.SGN)) || !!find_1.Find(F, symbol_1.symbol(defs_1.ABS));
-function regularTaylor(F, X, k, A, valueAtA) {
+function regularTaylor(F, X, k, A, valueAtA, derive = derivative_1.derivative) {
     let p5 = defs_1.Constants.one;
     let temp = regularValue(valueAtA(F)); // F: f(a)
     for (let i = 1; i <= k; i++) {
-        F = derivative_1.derivative(F, X); // F: f = f'
+        F = derive(F, X); // F: f = f'
         if (is_1.isZeroAtomOrTensor(F)) {
             break;
         }
@@ -102,7 +102,7 @@ function regularTaylor(F, X, k, A, valueAtA) {
         temp = add_1.add(temp, multiply_1.divide(multiply_1.multiply(arg1a, p5), factorial_1.factorial(bignum_1.integer(i))));
     }
     if (k > 0 && mayJump(F)) {
-        regularValue(valueAtA(derivative_1.derivative(F, X)));
+        regularValue(valueAtA(derive(F, X)));
     }
     return temp;
 }
@@ -111,7 +111,7 @@ function coefficients(F, X, A) {
     let i = 0;
     return () => {
         const c = multiply_1.divide(regularValue(eval_1.Eval(subst_1.subst(F, X, A))), factorial_1.factorial(bignum_1.integer(i)));
-        F = derivative_1.derivative(F, X);
+        F = derivative_1.regularDerivative(F, X);
         i++;
         return c;
     };

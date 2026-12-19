@@ -358,3 +358,18 @@ run_test([
   'limit(x,x,0,1,2)',
   'Stop: limit: expected 3 to 4 arguments, got 5',
 ]);
+
+// besselj and lambertw at 0, values from their series
+run_test([
+  'limit(besselj(1,x)/x,x,0)',
+  '1/2',
+
+  'limit((1-besselj(0,x))/x^2,x,0)',
+  '1/4',
+
+  'limit((lambertw(x)-x)/x^2,x,0)',
+  '-1',
+
+  'limit(d(lambertw(x),x,2),x,0)',
+  '-2',
+]);

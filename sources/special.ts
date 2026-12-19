@@ -111,8 +111,9 @@ function special(name: string, x: U): U {
   return call(name, x);
 }
 
-// d/dX of a special function call, undefined for anything else
-export function specialDerivative(p: U, dx: (q: U) => U): U | undefined {
+// d/dX of a special function call, undefined for anything else. atZero: see
+// regularDerivative
+export function specialDerivative(p: U, dx: (q: U) => U, atZero: boolean): U | undefined {
   const head = car(p);
   if (!iscons(p) || !('printname' in head)) {
     return undefined;
@@ -122,6 +123,9 @@ export function specialDerivative(p: U, dx: (q: U) => U): U | undefined {
     return multiply(multiply(p, call('digamma', cadr(p))), dx(cadr(p)));
   }
   if (name === 'lambertw') {
+    if (atZero) {
+      return multiply(divide(exponential(negate(p)), add(Constants.one, p)), dx(cadr(p)));
+    }
     return multiply(divide(p, multiply(cadr(p), add(Constants.one, p))), dx(cadr(p)));
   }
   const f = SPECIAL[name];

@@ -123,3 +123,29 @@ run_test([
   'taylor(abs(x),x,3)',
   'Stop: taylor: the function has no Taylor series there',
 ]);
+
+// Bessel and Lambert W: their derivatives are printed as quotients that are
+// 0/0 at 0. Coefficients checked with mpmath.
+run_test([
+  'taylor(besselj(0,x),x,8)',
+  '1/147456*x^8-1/2304*x^6+1/64*x^4-1/4*x^2+1',
+
+  'taylor(besselj(3,x),x,7)',
+  '1/30720*x^7-1/768*x^5+1/48*x^3',
+
+  'taylor(besselj(0,sqrt(x)),x,3)',
+  '-1/2304*x^3+1/64*x^2-1/4*x+1',
+
+  'taylor(lambertw(x),x,5)',
+  '125/24*x^5-8/3*x^4+3/2*x^3-x^2+x',
+
+  'taylor(lambertw(a*x),x,3)',
+  '3/2*a^3*x^3-a^2*x^2+a*x',
+
+  // the printed form stays
+  'd(besselj(1,x),x)',
+  'besselj(0,x)-besselj(1,x)/x',
+
+  'd(lambertw(x),x)',
+  'lambertw(x)/(x+x*lambertw(x))',
+]);

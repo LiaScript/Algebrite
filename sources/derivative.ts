@@ -58,7 +58,7 @@ import { Eval } from './eval';
 import { guess } from './guess';
 import { hermite } from './hermite';
 import { integral } from './integral';
-import { isZeroAtomOrTensor } from './is';
+import { isposint, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { divide, inverse, multiply, multiply_all, negate } from './multiply';
@@ -172,6 +172,19 @@ function evalDerivative(p1: U): U {
   }
 
   return F; // final result
+}
+
+// The derivative for work at a point where J_n'(x) = J_(n-1)(x)-n/x*J_n(x)
+// and W'(x) = W(x)/(x*(1+W(x))) are 0/0: the same in a form without 1/x.
+let regularAtZero = false;
+export function regularDerivative(p1: U, p2: U): U {
+  const previous = regularAtZero;
+  regularAtZero = true;
+  try {
+    return derivative(p1, p2);
+  } finally {
+    regularAtZero = previous;
+  }
 }
 
 export function derivative(p1: U, p2: U): U {
@@ -293,7 +306,7 @@ function d_scalar_scalar_1(p1: U, p2: Sym): U {
     return mapPiecewiseValues(p1, (v) => derivative(v, p2));
   }
 
-  const viaSpecial = specialDerivative(p1, (q) => derivative(q, p2));
+  const viaSpecial = specialDerivative(p1, (q) => derivative(q, p2), regularAtZero);
   if (viaSpecial !== undefined) {
     return viaSpecial;
   }
@@ -548,7 +561,12 @@ function derfc(p1: U, p2: Sym): U {
 // besselj(n, x) and bessely(n, x): J0' = -J1, Jn' = J(n-1) - n/x*Jn, and the
 // same for Y
 function dbesselj(p1: U, p2: Sym): U {
-  return dbessel(besselj, cadr(p1), caddr(p1), p2);
+  const [n, x] = [cadr(p1), caddr(p1)];
+  if (regularAtZero && isposint(n)) {
+    const neighbours = subtract(besselj(x, subtract(n, Constants.one)), besselj(x, add(n, Constants.one)));
+    return multiply(multiply(rational(1, 2), derivative(x, p2)), neighbours);
+  }
+  return dbessel(besselj, n, x, p2);
 }
 
 function dbessely(p1: U, p2: Sym): U {
