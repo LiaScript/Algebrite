@@ -1059,7 +1059,7 @@ run_test([
 
   // 3 from -2 to 1
   'solve(abs(x-1)+abs(x+2)=3,x)',
-  'Stop: solve: infinitely many solutions',
+  'and(x>=-2,x<=1)',
 
   'solve(abs(abs(x)-2)<1,x)',
   'or(and(x>-3,x<-1),and(x>1,x<3))',
@@ -1086,7 +1086,43 @@ run_test([
   '[1,2]',
 
   'solve(piecewise(x,x<0,1)=1,x)',
+  'x>=0',
+
+  // an interval and a single solution
+  'solve(piecewise(1,x<1,x-2)=1,x)',
+  'or(x<1,x==3)',
+
+  'solve((max(x,1)-1)*(x-3)=0,x)',
+  'or(x<=1,x==3)',
+
+  'solve(min(x^2,4)=4,x)',
+  'or(x<=-2,x>=2)',
+
+  // only where log(x) and sqrt(x) are real
+  'solve(max(log(x),0)=0,x)',
+  'and(x>0,x<=1)',
+
+  'solve(max(sqrt(x),2)=2,x)',
+  'and(x>=0,x<=4)',
+
+  'solve(piecewise(0,x<0,sin(x),x<10,1)=0,x)',
+  'or(x<=0,x==pi,x==2*pi,x==3*pi)',
+
+  // every x
+  'solve(abs(x)=max(x,-x),x)',
   'Stop: solve: infinitely many solutions',
+
+  'assume(x,positive)',
+  '',
+
+  'solve(max(x,1)=1,x)',
+  'and(x>0,x<=1)',
+
+  'solve(max(x-3,-1)=-1,x)',
+  'and(x>0,x<=2)',
+
+  'forget(x)',
+  '',
 
   'solve(piecewise(x^2,x<0,x+1)>4,x)',
   'or(x<-2,x>3)',

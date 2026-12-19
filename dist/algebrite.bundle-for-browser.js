@@ -15679,7 +15679,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveEquation = exports.solveWithFamily = void 0;
+      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -15758,7 +15758,7 @@
         return candidates.filter((c) => holds(E, x, c));
       }
       exports.solveEquation = solveEquation;
-      function solveCases(E, x, depth) {
+      function solveCases(E, x, depth, beside = false) {
         const own = piecewise_1.hasPiecewise(E);
         if (!own && fourier_1.hasTrig(E, x)) {
           return void 0;
@@ -15772,6 +15772,9 @@
         for (const { lo, hi, forms } of pieces) {
           for (const f of forms) {
             if (is_1.isZeroAtomOrTensor(simplify_1.simplify(f))) {
+              if (beside && forms.length === 1) {
+                continue;
+              }
               return line && forms.length === 1 ? run_1.stop("solve: infinitely many solutions") : cannot(x);
             }
             if (find_1.Find(f, x)) {
@@ -15781,6 +15784,7 @@
         }
         return candidates.filter((c) => (defs_1.isdouble(float_1.zzfloat(c)) || assume_1.hasSymbol(c)) && holds(E, x, c) && isDecided(E, x, c));
       }
+      exports.solveCases = solveCases;
       function isDecided(E, x, c) {
         const v = eval_1.Eval(subst_1.subst(E, x, c));
         const open = piecewise_1.openCondition(v);
@@ -16675,7 +16679,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
+      exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -17117,6 +17121,22 @@
         const [less, greater] = strict ? [defs_1.TESTLT, defs_1.TESTGT] : [defs_1.TESTLE, defs_1.TESTGE];
         return outside ? list_1.makeList(symbol_1.symbol(defs_1.OR), list_1.makeList(symbol_1.symbol(less), x, r1), list_1.makeList(symbol_1.symbol(greater), x, r2)) : list_1.makeList(symbol_1.symbol(defs_1.AND), list_1.makeList(symbol_1.symbol(greater), x, r1), list_1.makeList(symbol_1.symbol(less), x, r2));
       }
+      function solveIntervals(E, x) {
+        const line = piecewise_1.piecesOfLine(E, x);
+        const flat = (line ? line.pieces : []).filter(({ forms }) => forms.length === 1 && is_1.isZeroAtomOrTensor(simplify_1.simplify(forms[0])));
+        const points = flat.length ? solve_transcendental_1.solveCases(E, x, 0, true) : void 0;
+        if (!points || points.some((p) => Number.isNaN(toNumber(p)))) {
+          return void 0;
+        }
+        const pts = sortedCuts([{ zeros: points, others: line.cuts }]);
+        const holdsAt = (v) => !assume_1.violatesAssumptions(v, x) && (isAmong(v, points) || flat.some(({ lo, hi }) => toNumber(v) > lo && toNumber(v) < hi));
+        const result = joinPieces(x, pts, segmentsOfLine(pts, holdsAt));
+        if (result === defs_1.Constants.zero) {
+          run_1.stop(`solve: no solution satisfies the assumptions about ${x}`);
+        }
+        return result === defs_1.Constants.one ? void 0 : result;
+      }
+      exports.solveIntervals = solveIntervals;
       function solveStep(E, x) {
         const ks = solve_transcendental_1.kernels(E, x);
         const k = ks[0];
@@ -17240,6 +17260,7 @@
         p.tail().forEach((el) => domainArgs(el, x, acc));
         return acc;
       }
+      exports.domainArgs = domainArgs;
     }
   });
 
@@ -21708,6 +21729,7 @@
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var rationalize_1 = require_rationalize();
+      var solve_inequality_1 = require_solve_inequality();
       var subst_1 = require_subst();
       var NAME = "piecewise";
       var USAGE = "value1, condition1, ..., [default]";
@@ -21924,10 +21946,25 @@
           if (cuts === void 0) {
             continue;
           }
+          for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
+            for (const u of fourier_1.realZeros(g, X) || []) {
+              const { d } = float_1.zzfloat(u);
+              if (!cuts.some((c) => c.d === d)) {
+                cuts.push({ u, d });
+              }
+            }
+          }
+          cuts.sort((a, b) => a.d - b.d);
           const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
           const pieces = bounds.slice(1).map((hi, i) => {
             const at = bignum_1.double(inside(bounds[i], hi));
-            return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+            let isComplex = false;
+            const forms = resolvePiecewiseAll(q, (c) => {
+              const truth = truthAt(c, X, at);
+              isComplex = isComplex || truth === void 0 && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at)));
+              return truth;
+            });
+            return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
           });
           if (pieces.every(({ forms }) => forms !== void 0)) {
             return {
@@ -29225,6 +29262,10 @@ FACTOR=${p8}`);
         const step = solve_inequality_1.solveStep(POLY1, X1);
         if (step) {
           return step;
+        }
+        const intervals = solve_inequality_1.solveIntervals(POLY1, X1);
+        if (intervals) {
+          return intervals;
         }
         const family = integerOfFamily(p1, POLY1);
         const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);

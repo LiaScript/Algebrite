@@ -87,6 +87,10 @@ function solve(p1) {
     if (step) {
         return step;
     }
+    const intervals = solve_inequality_1.solveIntervals(POLY1, X1);
+    if (intervals) {
+        return intervals;
+    }
     const family = integerOfFamily(p1, POLY1);
     const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);
     if (sols.length === 0) {

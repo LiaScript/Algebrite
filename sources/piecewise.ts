@@ -33,7 +33,7 @@ import { Find } from '../runtime/find';
 import { stop } from '../runtime/run';
 import { get_binding, symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
-import { isReal } from './assume';
+import { hasSymbol, isReal } from './assume';
 import { absval } from './abs';
 import { denominator } from './denominator';
 import { double, rational } from './bignum';
@@ -48,6 +48,7 @@ import { checkArgCount, equal } from './misc';
 import { multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
+import { domainArgs } from './solve_inequality';
 import { subst } from './subst';
 
 /* piecewise =====================================================================
@@ -330,10 +331,26 @@ export function piecesOfLine(p: U, X: U): Line | undefined {
     if (cuts === undefined) {
       continue;
     }
+    // the ends of the real domain: log(x) has no value at 0
+    for (const g of hasTrig(p, X) ? [] : domainArgs(p, X)) {
+      for (const u of realZeros(g, X) || []) {
+        const { d } = zzfloat(u) as Double;
+        if (!cuts.some((c) => c.d === d)) {
+          cuts.push({ u, d });
+        }
+      }
+    }
+    cuts.sort((a, b) => a.d - b.d);
     const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
     const pieces = bounds.slice(1).map((hi, i) => {
       const at = double(inside(bounds[i], hi));
-      return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+      let isComplex = false; // log(-1) > 0 is neither true nor false
+      const forms = resolvePiecewiseAll(q, (c) => {
+        const truth = truthAt(c, X, at);
+        isComplex = isComplex || (truth === undefined && !hasSymbol(Eval(subst(c, X, at))));
+        return truth;
+      });
+      return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
     });
     if (pieces.every(({ forms }) => forms !== undefined)) {
       return {

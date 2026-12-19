@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveEquation = exports.solveWithFamily = void 0;
+exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -97,8 +97,9 @@ exports.solveEquation = solveEquation;
 // of the line, and the solutions that hold in E itself. The break points are
 // candidates, too: piecewise(5,x==2,x) = 5. Without break points on the line
 // (a parameter) every branch of a piecewise is tried everywhere. undefined
-// when the kernels of E have to do: abs(x-a), abs(sin(x)).
-function solveCases(E, x, depth) {
+// when the kernels of E have to do: abs(x-a), abs(sin(x)). Where E vanishes on
+// a whole piece it stops, or with `beside` gives the other solutions.
+function solveCases(E, x, depth, beside = false) {
     const own = piecewise_1.hasPiecewise(E);
     if (!own && fourier_1.hasTrig(E, x)) {
         return undefined;
@@ -114,6 +115,9 @@ function solveCases(E, x, depth) {
     for (const { lo, hi, forms } of pieces) {
         for (const f of forms) {
             if (is_1.isZeroAtomOrTensor(simplify_1.simplify(f))) {
+                if (beside && forms.length === 1) {
+                    continue;
+                }
                 return line && forms.length === 1 ? run_1.stop('solve: infinitely many solutions') : cannot(x);
             }
             if (find_1.Find(f, x)) {
@@ -123,6 +127,7 @@ function solveCases(E, x, depth) {
     }
     return candidates.filter((c) => (defs_1.isdouble(float_1.zzfloat(c)) || assume_1.hasSymbol(c)) && holds(E, x, c) && isDecided(E, x, c));
 }
+exports.solveCases = solveCases;
 // holds() keeps what it cannot decide. A number must be a solution for every
 // value of the parameters, abs(0) = a is none, and a solution that depends on
 // a condition (4 in piecewise(x,x<a,x^2) = 4) is not returned without it.

@@ -21,6 +21,7 @@ const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
+const solve_inequality_1 = require("./solve_inequality");
 const subst_1 = require("./subst");
 /* piecewise =====================================================================
 
@@ -278,10 +279,26 @@ function piecesOfLine(p, X) {
         if (cuts === undefined) {
             continue;
         }
+        // the ends of the real domain: log(x) has no value at 0
+        for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
+            for (const u of fourier_1.realZeros(g, X) || []) {
+                const { d } = float_1.zzfloat(u);
+                if (!cuts.some((c) => c.d === d)) {
+                    cuts.push({ u, d });
+                }
+            }
+        }
+        cuts.sort((a, b) => a.d - b.d);
         const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
         const pieces = bounds.slice(1).map((hi, i) => {
             const at = bignum_1.double(inside(bounds[i], hi));
-            return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+            let isComplex = false; // log(-1) > 0 is neither true nor false
+            const forms = resolvePiecewiseAll(q, (c) => {
+                const truth = truthAt(c, X, at);
+                isComplex = isComplex || (truth === undefined && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at))));
+                return truth;
+            });
+            return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
         });
         if (pieces.every(({ forms }) => forms !== undefined)) {
             return {

@@ -163,8 +163,9 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
 // of the line, and the solutions that hold in E itself. The break points are
 // candidates, too: piecewise(5,x==2,x) = 5. Without break points on the line
 // (a parameter) every branch of a piecewise is tried everywhere. undefined
-// when the kernels of E have to do: abs(x-a), abs(sin(x)).
-function solveCases(E: U, x: U, depth: number): U[] | undefined {
+// when the kernels of E have to do: abs(x-a), abs(sin(x)). Where E vanishes on
+// a whole piece it stops, or with `beside` gives the other solutions.
+export function solveCases(E: U, x: U, depth: number, beside = false): U[] | undefined {
   const own = hasPiecewise(E);
   if (!own && hasTrig(E, x)) {
     return undefined;
@@ -180,6 +181,9 @@ function solveCases(E: U, x: U, depth: number): U[] | undefined {
   for (const { lo, hi, forms } of pieces) {
     for (const f of forms) {
       if (isZeroAtomOrTensor(simplify(f))) {
+        if (beside && forms.length === 1) {
+          continue;
+        }
         return line && forms.length === 1 ? stop('solve: infinitely many solutions') : cannot(x);
       }
       if (Find(f, x)) {

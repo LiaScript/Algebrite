@@ -49,7 +49,7 @@ import {
 import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
-import { solveInequalities, solveInequality, solveStep } from './solve_inequality';
+import { solveInequalities, solveInequality, solveIntervals, solveStep } from './solve_inequality';
 import { holds, solveEquation, solveWithFamily, tidySolutions } from './solve_transcendental';
 import { subst } from './subst';
 import { guess } from './guess';
@@ -117,6 +117,10 @@ function solve(p1: U): U {
   const step = solveStep(POLY1, X1);
   if (step) {
     return step;
+  }
+  const intervals = solveIntervals(POLY1, X1);
+  if (intervals) {
+    return intervals;
   }
   const family = integerOfFamily(p1, POLY1);
   const sols = tidySolutions(solveWithFamily(POLY1, X1, family), family);

@@ -90,9 +90,17 @@ function checkRandomEquation(left: string, right: string) {
     }
     const f = compile(`${left}-(${right})`);
     const points = grid(-20, 20, 16000);
-    const flat = points.filter((x) => Math.abs(f(x)) < 1e-11).length > 3;
-    t.is(flat, /infinitely many/.test(result), result);
-    if (flat) {
+    const isZero = (x: number) => Math.abs(f(x)) < 1e-11;
+    const flat = points.filter(isZero).length;
+    if (flat > 3) {
+      // whole intervals, as a condition; a message when it is the whole line
+      t.is(flat === points.length, /infinitely many/.test(result), result);
+      if (flat < points.length) {
+        const condition = compile(result);
+        [...points, -3, -2, -1, 0, 1, 2, 3].forEach((x) =>
+          t.is(isZero(x), !!condition(x), `at x = ${x}: ${result}`)
+        );
+      }
       return;
     }
     t.is(false, /Stop(?!: solve: no solution)/.test(result), result);

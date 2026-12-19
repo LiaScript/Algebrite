@@ -680,7 +680,7 @@ run_test([
 
   // x = x from 0 to 1
   'solve(max(x,x^2)=x,x)',
-  'Stop: solve: infinitely many solutions',
+  'and(x>=0,x<=1)',
 
   // -2 = -2 nowhere, since sin(x) > -2
   'solve(max(sin(x),-2)=-2,x)',

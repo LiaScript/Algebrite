@@ -54,7 +54,7 @@ import { isinteger, isone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
-import { exactRoots, kernels, solveEquation, solveWithFamily } from './solve_transcendental';
+import { exactRoots, kernels, solveCases, solveEquation, solveWithFamily } from './solve_transcendental';
 import { subst } from './subst';
 
 // solve(lhs < rhs, x) for a real x: the line is cut at the real roots of
@@ -614,6 +614,29 @@ function quadraticWithParameters(op: U, E: U, x: U): U | undefined {
     : makeList(symbol(AND), makeList(symbol(greater), x, r1), makeList(symbol(less), x, r2));
 }
 
+// E = 0 where abs, max or piecewise make E vanish on whole intervals, as a
+// condition: max(x,1) = 1 for x <= 1. undefined when there is none, when E is
+// 0 everywhere and when a single solution has no place on the line.
+export function solveIntervals(E: U, x: U): U | undefined {
+  const line = piecesOfLine(E, x);
+  const flat = (line ? line.pieces : []).filter(
+    ({ forms }) => forms.length === 1 && isZeroAtomOrTensor(simplify(forms[0]))
+  );
+  const points = flat.length ? solveCases(E, x, 0, true) : undefined;
+  if (!points || points.some((p) => Number.isNaN(toNumber(p)))) {
+    return undefined;
+  }
+  const pts = sortedCuts([{ zeros: points, others: line!.cuts }]);
+  const holdsAt = (v: U) =>
+    !violatesAssumptions(v, x) &&
+    (isAmong(v, points) || flat.some(({ lo, hi }) => toNumber(v) > lo && toNumber(v) < hi));
+  const result = joinPieces(x, pts, segmentsOfLine(pts, holdsAt));
+  if (result === Constants.zero) {
+    stop(`solve: no solution satisfies the assumptions about ${x}`);
+  }
+  return result === Constants.one ? undefined : result;
+}
+
 // E = 0 for a polynomial E in one floor(g), ceiling(g), round(g) or sgn(g):
 // the x where g lies in the interval of each root. undefined: other shape.
 export function solveStep(E: U, x: U): U | undefined {
@@ -748,7 +771,7 @@ function hasTrig(p: U, x: U): boolean {
 
 // what vanishes at the ends of the real domain: arguments of log and of even
 // radicals that contain x, u-1 and u+1 for arcsin(u)
-function domainArgs(p: U, x: U, acc: U[] = []): U[] {
+export function domainArgs(p: U, x: U, acc: U[] = []): U[] {
   if (!iscons(p)) {
     return acc;
   }

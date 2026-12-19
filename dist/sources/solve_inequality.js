@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
+exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -529,6 +529,26 @@ function quadraticWithParameters(op, E, x) {
         ? list_1.makeList(symbol_1.symbol(defs_1.OR), list_1.makeList(symbol_1.symbol(less), x, r1), list_1.makeList(symbol_1.symbol(greater), x, r2))
         : list_1.makeList(symbol_1.symbol(defs_1.AND), list_1.makeList(symbol_1.symbol(greater), x, r1), list_1.makeList(symbol_1.symbol(less), x, r2));
 }
+// E = 0 where abs, max or piecewise make E vanish on whole intervals, as a
+// condition: max(x,1) = 1 for x <= 1. undefined when there is none, when E is
+// 0 everywhere and when a single solution has no place on the line.
+function solveIntervals(E, x) {
+    const line = piecewise_1.piecesOfLine(E, x);
+    const flat = (line ? line.pieces : []).filter(({ forms }) => forms.length === 1 && is_1.isZeroAtomOrTensor(simplify_1.simplify(forms[0])));
+    const points = flat.length ? solve_transcendental_1.solveCases(E, x, 0, true) : undefined;
+    if (!points || points.some((p) => Number.isNaN(toNumber(p)))) {
+        return undefined;
+    }
+    const pts = sortedCuts([{ zeros: points, others: line.cuts }]);
+    const holdsAt = (v) => !assume_1.violatesAssumptions(v, x) &&
+        (isAmong(v, points) || flat.some(({ lo, hi }) => toNumber(v) > lo && toNumber(v) < hi));
+    const result = joinPieces(x, pts, segmentsOfLine(pts, holdsAt));
+    if (result === defs_1.Constants.zero) {
+        run_1.stop(`solve: no solution satisfies the assumptions about ${x}`);
+    }
+    return result === defs_1.Constants.one ? undefined : result;
+}
+exports.solveIntervals = solveIntervals;
 // E = 0 for a polynomial E in one floor(g), ceiling(g), round(g) or sgn(g):
 // the x where g lies in the interval of each root. undefined: other shape.
 function solveStep(E, x) {
@@ -682,3 +702,4 @@ function domainArgs(p, x, acc = []) {
     p.tail().forEach((el) => domainArgs(el, x, acc));
     return acc;
 }
+exports.domainArgs = domainArgs;
