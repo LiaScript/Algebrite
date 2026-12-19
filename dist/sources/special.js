@@ -96,6 +96,9 @@ function specialDerivative(p, dx, atZero) {
         return multiply_1.multiply(multiply_1.multiply(p, call('digamma', defs_1.cadr(p))), dx(defs_1.cadr(p)));
     }
     if (name === 'lambertw') {
+        if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
+            return undefined; // the branch is an integer
+        }
         if (atZero) {
             return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
         }

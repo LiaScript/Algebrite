@@ -203,3 +203,61 @@ run_test([
   'hermite(x,3)',
   'hermite(x,3)',
 ]);
+
+// other names for the same function, with exact values where there are some
+run_test([
+  // cos(pi/3) = 1/2, sin(pi/6) = 1/2, tan(pi/4) = 1
+  '[acos(1/2),asin(1/2),atan(1)]',
+  '[1/3*pi,1/6*pi,1/4*pi]',
+
+  '[acosh(1),arcosh(1),asinh(0),arsinh(0),atanh(0),artanh(0)]',
+  '[0,0,0,0,0,0]',
+
+  '[acosh(x),arcosh(x)]',
+  '[arccosh(x),arccosh(x)]',
+
+  '[asinh(x),arsinh(x),atanh(x),artanh(x)]',
+  '[arcsinh(x),arcsinh(x),arctanh(x),arctanh(x)]',
+
+  'average(1,2,6)',
+  '3',
+
+  '[ceil(5/2),sign(-3),fact(5),nCr(5,2)]',
+  '[3,-1,120,10]',
+
+  'conjugate(2+3*i)',
+  '2-3*i',
+
+  'degree(x^3+x,x)',
+  '3',
+
+  'determinant([[1,2],[3,4]])',
+  '-2',
+
+  'inverse([[2,0],[0,4]])',
+  '[[1/2,0],[0,1/4]]',
+
+  // N^2 = 0: exp(N) = 1+N
+  '[expm([[0,1],[0,0]]),matrixexp([[0,1],[0,0]])]',
+  '[[[1,1],[0,1]],[[1,1],[0,1]]]',
+
+  'integrate(x^2,x)',
+  '1/3*x^3',
+
+  // ambiguous between n and n-1
+  'std([1,2,3])',
+  'Stop: std: use ssd (sample, n-1) or sd (population, n)',
+
+  'stddev(1,2,3)',
+  'Stop: stddev: use ssd (sample, n-1) or sd (population, n)',
+
+  'stdev(1,2,3)',
+  'Stop: stdev: use ssd (sample, n-1) or sd (population, n)',
+
+  // a definition of the user's own wins
+  'std(x)=x^2',
+  '',
+
+  'std(3)',
+  '9',
+]);

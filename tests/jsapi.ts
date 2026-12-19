@@ -73,3 +73,10 @@ test('latex output keeps subscripts', (t) => {
   t.is('$$\\sum_{k=1}^{n}{\\frac{1}{k}}$$', Algebrite.run('sum(1/k,k,1,n)', true)[1]);
   t.is('$$a\\_b$$', Algebrite.run('a_b', true)[1]);
 });
+
+// component(a,i,j) is a[i,j]
+test('component', (t) => {
+  t.is('6', Algebrite.component([5, 6, 7], 2).toString());
+  t.is('2', Algebrite.component([[1, 2], [3, 4]], 1, 2).toString());
+  t.is('[3,4]', Algebrite.component([[1, 2], [3, 4]], 2).toString());
+});

@@ -223,16 +223,17 @@ function d_scalar_scalar_1(p1, p2) {
             return dabs(p1, p2);
         case symbol_1.symbol(defs_1.SGN):
             return dsgn(p1, p2);
+        // no closed form when the order depends on p2
         case symbol_1.symbol(defs_1.HERMITE):
-            return dhermite(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dhermite(p1, p2);
         case symbol_1.symbol(defs_1.ERF):
             return derf(p1, p2);
         case symbol_1.symbol(defs_1.ERFC):
             return derfc(p1, p2);
         case symbol_1.symbol(defs_1.BESSELJ):
-            return dbesselj(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
         case symbol_1.symbol(defs_1.BESSELY):
-            return dbessely(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
         default:
         // pass through
     }

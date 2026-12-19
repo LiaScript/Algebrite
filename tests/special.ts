@@ -504,3 +504,28 @@ run_test([
   'float(log(0))',
   '-inf',
 ]);
+
+// Bernoulli numbers with B1 = -1/2, values from SymPy
+run_test([
+  '[bernoulli(0),bernoulli(1),bernoulli(2),bernoulli(3),bernoulli(4)]',
+  '[1,-1/2,1/6,0,-1/30]',
+
+  '[bernoulli(10),bernoulli(12),bernoulli(31)]',
+  '[5/66,-691/2730,0]',
+
+  'bernoulli(50)',
+  '495057205241079648212477525/66',
+
+  'bernoulli(4.0)',
+  '-1/30',
+
+  // sum(k^4, k=1..n) from Bernoulli numbers: 1+16+81+256 = 354
+  'sum(binomial(5,j)*(-1)^j*bernoulli(j)*4^(5-j),j,0,4)/5',
+  '354',
+
+  '[bernoulli(n),bernoulli(-1),bernoulli(1/2)]',
+  '[bernoulli(n),bernoulli(-1),bernoulli(1/2)]',
+
+  'bernoulli()',
+  'Stop: bernoulli: expected 1 argument, got 0',
+]);

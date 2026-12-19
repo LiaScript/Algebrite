@@ -275,16 +275,17 @@ function d_scalar_scalar_1(p1: U, p2: Sym): U {
       return dabs(p1, p2);
     case symbol(SGN):
       return dsgn(p1, p2);
+    // no closed form when the order depends on p2
     case symbol(HERMITE):
-      return dhermite(p1, p2);
+      return Find(cadr(p1), p2) ? dfunction(p1, p2) : dhermite(p1, p2);
     case symbol(ERF):
       return derf(p1, p2);
     case symbol(ERFC):
       return derfc(p1, p2);
     case symbol(BESSELJ):
-      return dbesselj(p1, p2);
+      return Find(cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
     case symbol(BESSELY):
-      return dbessely(p1, p2);
+      return Find(cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
     default:
     // pass through
   }

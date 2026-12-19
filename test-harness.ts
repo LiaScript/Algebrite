@@ -212,9 +212,21 @@ export function run_value_test(cases: [string, number][], open: RegExp, toleranc
   );
 }
 
+// the integral of f from 0 to b, Gauss-Legendre with 3 points on 100 pieces
+function area(f: (u: number) => number, b: number): number {
+  const h = b / 200;
+  const r = h * Math.sqrt(0.6);
+  let sum = 0;
+  for (let k = 1; k < 200; k += 2) {
+    sum += 5 * f(k * h - r) + 8 * f(k * h) + 5 * f(k * h + r);
+  }
+  return (sum * h) / 9;
+}
+
 const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
 const JS: { [name: string]: unknown } = {
   ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
+  log: (t: number, base = Math.E) => log(t) / log(base),
   arcsin: Math.asin,
   arccos: Math.acos,
   arctan: Math.atan,
@@ -224,6 +236,7 @@ const JS: { [name: string]: unknown } = {
   ceiling: Math.ceil,
   round: (t: number) => Math.floor(t + 0.5),
   sgn: Math.sign,
+  dirac: (t: number) => (t ? 0 : NaN), // beside the impulse
   mod: (a: number, b: number) => ((a % b) + b) % b,
   // Newton for w*exp(w) = t; branch -1 starts below w = -1
   lambertw: (t: number, branch = 0) => {
@@ -239,6 +252,11 @@ const JS: { [name: string]: unknown } = {
     const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
     return angles.reduce((sum, u) => sum + cos(n * u - t * sin(u)), 0) / 60;
   },
+  erf: (t: number) => (2 / sqrt(Math.PI)) * area((u) => exp(-u * u), t),
+  erfc: (t: number) => 1 - (2 / sqrt(Math.PI)) * area((u) => exp(-u * u), t),
+  Si: (t: number) => area((u) => sin(u) / u, t),
+  fresnels: (t: number) => area((u) => sin((Math.PI * u * u) / 2), t),
+  fresnelc: (t: number) => area((u) => cos((Math.PI * u * u) / 2), t),
   pi: Math.PI,
   e: Math.E,
   and: (...c: unknown[]) => c.every(Boolean),

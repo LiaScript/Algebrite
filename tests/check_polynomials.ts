@@ -1,10 +1,11 @@
 import { run } from '../runtime/run';
 import { add, compile, Complex, inverse, mul, scale, size } from '../test-complex';
-import { randomNumbers, setup_test, test } from '../test-harness';
+import { compileJs, randomNumbers, setup_test, test } from '../test-harness';
 
 // roots and nroots against the zeros of the polynomial computed outside of
-// Algebrite (Durand-Kerner), and groebner against a Buchberger algorithm of
-// its own modulo a prime. The random polynomials are the same in every run.
+// Algebrite (Durand-Kerner), groebner against a Buchberger algorithm of its
+// own modulo a prime, resultant against the determinant of the Sylvester
+// matrix at whole numbers, in big integers. The random polynomials are the same in every run.
 
 // ---------------------------------------------------------------- roots
 
@@ -258,4 +259,80 @@ setup_test(() => {
       checkGroebner(repeat(int(2, 3), () => randomTerms(['x', 'y', 'z'], int(2, 3), 2)), ['x', 'y', 'z'], name)
     );
   });
+});
+
+// ------------------------------------------------------------- resultant
+
+// Bareiss: every division is exact
+function determinant(M: bigint[][]): bigint {
+  const zero = BigInt(0);
+  let [sign, last] = [BigInt(1), BigInt(1)];
+  for (let k = 0; k < M.length - 1; k++) {
+    const i = M.findIndex((row, j) => j >= k && row[k] !== zero);
+    if (i < 0) {
+      return zero;
+    }
+    if (i > k) {
+      [M[i], M[k]] = [M[k], M[i]];
+      sign = -sign;
+    }
+    for (let r = k + 1; r < M.length; r++) {
+      M[r] = M[r].map((x, j) => (x * M[k][k] - M[r][k] * M[k][j]) / last);
+    }
+    last = M[k][k];
+  }
+  return sign * (M.length ? M[M.length - 1][M.length - 1] : BigInt(1));
+}
+
+// rows with the coefficients from the highest, first those of f
+function sylvester(f: number[], g: number[]): bigint[][] {
+  const [m, n] = [f.length - 1, g.length - 1];
+  const rows = (c: number[], count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      Array.from({ length: m + n }, (_, j) => BigInt(c[c.length - 1 - (j - i)] ?? 0))
+    );
+  return [...rows(f, n), ...rows(g, m)];
+}
+
+// coefficients from the lowest, with the parameters a and b
+function checkResultant(f: string[], g: string[], common = '1') {
+  const P = (c: string[]) => `(${common})*(${c.map((k, j) => `(${k})*x^${j}`).join('+')})`;
+  const call = `resultant(${P(f)},${P(g)},x)`;
+  test(call, (t) => {
+    const output = run(call) as string;
+    t.is(false, /Stop|nil|x/.test(output), output);
+    if (common !== '1') {
+      t.is('0', output);
+      return;
+    }
+    const R = compileJs(output, ['a', 'b']);
+    [[0, 0], [1, 2], [-2, 1], [3, -1], [2, 5], [-3, -4]].forEach(([a, b]) => {
+      const values = (c: string[]) => c.map((k) => compileJs(k, ['a', 'b'])(a, b) as number);
+      const expected = Number(determinant(sylvester(values(f), values(g))));
+      const error = Math.abs(R(a, b) - expected);
+      t.is(true, error <= 1e-9 * Math.max(1, Math.abs(expected)), `${R(a, b)}, not ${expected} at ${a}, ${b}: ${output}`);
+    });
+  });
+}
+
+setup_test(() => {
+  const list: [string[], string[]][] = [
+    [['-a', '1'], ['-b', '1']], // a-b: the sign for odd degrees
+    [['-a', '1'], ['b', '0', '0', '1']],
+    [['1', 'b', 'a'], ['b', '2*a']],
+    [['a', 'b', '1'], ['b', 'a', '1']],
+    [['b', 'a', '0', '1'], ['a', '0', '3']],
+    [['5'], ['a', '1', 'b']],
+    [['a', '1', 'b'], ['b']],
+    [['a'], ['b']],
+    [['1', '0', 'a', '0', '1'], ['b', '1', '0', '0', '2']],
+  ];
+  list.forEach(([f, g]) => checkResultant(f, g));
+  // the leading coefficient is never the zero polynomial
+  const coefficient = () => pick(['0', '1', '-2', '3', 'a', '-b', 'a+b', 'a*b', '2*a-1', 'b^2']);
+  const polynomial = (degree: number) => [...repeat(degree, coefficient), pick(['1', '-2', 'a', 'b+1', 'a*b'])];
+  const number = (degree: number) => [...repeat(degree, () => `${int(-5, 5)}`), `${int(1, 4)}`];
+  repeat(40, () => checkResultant(polynomial(int(0, 3)), polynomial(int(0, 3))));
+  repeat(15, () => checkResultant(number(int(2, 6)), number(int(2, 6))));
+  repeat(10, () => checkResultant(number(int(1, 3)), polynomial(int(1, 2)), pick(['x-a', 'x^2+b*x+1', 'a*x+b', 'x+3'])));
 });

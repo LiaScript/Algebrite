@@ -1946,3 +1946,12 @@ nodejs_test(
     ],
     entry_point = ":tests/check_polynomials.ts",
 )
+
+nodejs_test(
+    name = "test_check_derivatives",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/check_derivatives.ts",
+)

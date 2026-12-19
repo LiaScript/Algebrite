@@ -8301,6 +8301,9 @@
           return multiply_1.multiply(multiply_1.multiply(p, call("digamma", defs_1.cadr(p))), dx(defs_1.cadr(p)));
         }
         if (name === "lambertw") {
+          if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
+            return void 0;
+          }
           if (atZero) {
             return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
           }
@@ -20824,15 +20827,15 @@
           case symbol_1.symbol(defs_1.SGN):
             return dsgn(p1, p2);
           case symbol_1.symbol(defs_1.HERMITE):
-            return dhermite(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dhermite(p1, p2);
           case symbol_1.symbol(defs_1.ERF):
             return derf(p1, p2);
           case symbol_1.symbol(defs_1.ERFC):
             return derfc(p1, p2);
           case symbol_1.symbol(defs_1.BESSELJ):
-            return dbesselj(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
           case symbol_1.symbol(defs_1.BESSELY):
-            return dbessely(p1, p2);
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
           default:
         }
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL)) {

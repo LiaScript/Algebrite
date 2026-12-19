@@ -123,6 +123,9 @@ export function specialDerivative(p: U, dx: (q: U) => U, atZero: boolean): U | u
     return multiply(multiply(p, call('digamma', cadr(p))), dx(cadr(p)));
   }
   if (name === 'lambertw') {
+    if (!isZeroAtomOrTensor(dx(caddr(p)))) {
+      return undefined; // the branch is an integer
+    }
     if (atZero) {
       return multiply(divide(exponential(negate(p)), add(Constants.one, p)), dx(cadr(p)));
     }

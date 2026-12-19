@@ -356,3 +356,22 @@ run_test([
   'd()',
   'Stop: d: expected at least 1 argument, got 0',
 ]);
+
+// with respect to the order there is no closed form: the call stays, it is
+// not 0
+run_test([
+  'd(besselj(y,x),y)',
+  'd(besselj(y,x),y)',
+
+  'd(bessely(y,x*y),y)',
+  'd(bessely(y,x*y),y)',
+
+  'd(hermite(y,x),y)',
+  'd(hermite(y,x),y)',
+
+  'd(lambertw(x,y),y)',
+  'd(lambertw(x,y),y)',
+
+  'd(besselj(n,x*y),y)',
+  '-n*besselj(n,x*y)/y+x*besselj(-1+n,x*y)',
+]);
