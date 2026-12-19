@@ -15,6 +15,7 @@ import {
   cadr,
   car,
   cdr,
+  CEILING,
   Constants,
   COS,
   COSH,
@@ -22,6 +23,7 @@ import {
   ERF,
   ERFC,
   FACTORIAL,
+  FLOOR,
   HERMITE,
   INTEGRAL,
   isadd,
@@ -35,6 +37,7 @@ import {
   MULTIPLY,
   NIL,
   POWER,
+  ROUND,
   SECRETX,
   SGN,
   SIN,
@@ -72,7 +75,7 @@ import { simplify } from './simplify';
 import { sine } from './sin';
 import { ysinh } from './sinh';
 import { subst } from './subst';
-import { d_scalar_tensor, d_tensor_scalar, d_tensor_tensor } from './tensor';
+import { copy_tensor, d_scalar_tensor, d_tensor_scalar, d_tensor_tensor } from './tensor';
 import { mapQuantity } from './quantity';
 
 // derivative
@@ -174,7 +177,25 @@ function evalDerivative(p1: U): U {
     }
   }
 
-  return F; // final result
+  return besideJumps(F); // final result
+}
+
+// The slope of floor(u), ceiling(u) and round(u) is 0 beside the jumps.
+// derivative() itself leaves d(floor(x),x): a 0 there would mean a constant.
+export function besideJumps(p: U): U {
+  const replaced = (q: U): U =>
+    !iscons(q)
+      ? q
+      : car(q) === symbol(DERIVATIVE) && [FLOOR, CEILING, ROUND].some((f) => car(cadr(q)) === symbol(f))
+      ? Constants.zero
+      : makeList(...[...q].map(replaced));
+  if (istensor(p)) {
+    p = copy_tensor(p);
+    p.tensor.elem = p.tensor.elem.map(besideJumps);
+    return p;
+  }
+  const r = replaced(p);
+  return equal(r, p) ? p : Eval(r);
 }
 
 // The derivative for work at a point where J_n'(x) = J_(n-1)(x)-n/x*J_n(x)

@@ -160,7 +160,22 @@ function definite(F, X, A, B) {
     F = realExponentialIntegrals(F, X);
     const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
     const sides = (side) => (dir ? [side * dir] : [-1, 1]);
-    const atBounds = (G) => [limit_1.limit(G, X, B, sides(-1)), limit_1.limit(G, X, A, sides(1))];
+    // with floor(x) in it the antiderivative is continuous, its terms are not
+    const atBound = (G, P, side) => {
+        if (fourier_1.steps(integrand, X).length && !find_1.Find(P, symbol_1.symbol(defs_1.INF))) {
+            try {
+                const value = eval_1.Eval(subst_1.subst(G, X, P));
+                if (!find_1.Find(value, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero))) {
+                    return value;
+                }
+            }
+            catch (e) {
+                run_1.check_esc_flag(); // 1/0
+            }
+        }
+        return limit_1.limit(G, X, P, sides(side));
+    };
+    const atBounds = (G) => [atBound(G, B, -1), atBound(G, A, 1)];
     let arg1, arg2;
     try {
         [arg1, arg2] = atBounds(F);

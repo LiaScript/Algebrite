@@ -678,6 +678,60 @@ function checkKinks(f: string, a: string, b: string, antiderivative = true) {
   );
 }
 
+// the same with floor, ceiling and round, which jump at multiples of cell only
+function checkSteps(f: string, a: string, b: string, cell = 1 / 12) {
+  setup_test(() =>
+    test(`steps: ${f} from ${a} to ${b}`, (t) => {
+      run('e=exp(1)');
+      const value = (s: string, x = 0) => compileJs(s, ['x'])(x) as number;
+      const js = compileJs(f, ['x']);
+      const between = (from: number, to: number) => {
+        const ends = [from, to];
+        for (let k = Math.ceil(from / cell); k * cell < to; k++) {
+          ends.push(k * cell);
+        }
+        ends.sort((u, v) => u - v);
+        // no jump between two ends, the midpoints never meet one
+        let sum = 0;
+        for (let i = 0; i + 1 < ends.length; i++) {
+          const h = (ends[i + 1] - ends[i]) / 100;
+          for (let k = 0; k < 100; k++) {
+            sum += js(ends[i] + (k + 0.5) * h) * h;
+          }
+        }
+        return sum;
+      };
+      const check = (found: number, from: number, to: number, message: string) => {
+        const expected = between(from, to);
+        t.is(true, Math.abs(found - expected) < 1e-5 * Math.max(1, Math.abs(expected)), `${found}, not ${expected}: ${message}`);
+      };
+      const [lo, hi] = [value(a), value(b)];
+      const F = run(`integral(${f},x)`) as string;
+      t.is(false, /Stop|nil|integral/.test(F), F);
+      [0.07, 0.21, 0.48, 0.83, 1].forEach((s) => {
+        const x = lo + s * (hi - lo);
+        check(value(F, x) - value(F, lo), lo, x, F);
+      });
+      const D = run(`defint(${f},x,${a},${b})`) as string;
+      t.is(false, /Stop|nil|defint/.test(D), D);
+      check(value(D), lo, hi, D);
+      const G = run(`defint(${f},x,${a},c)`) as string; // F(c)-F(a)
+      t.is(false, /Stop|nil|defint/.test(G), G);
+      check(compileJs(G, ['c'])(hi) as number, lo, hi, G);
+    })
+  );
+}
+
+[
+  'floor(x)', 'ceiling(x)', 'round(x)', 'floor(-x)', 'ceiling(1/2-3*x)', 'round(1-2*x)', 'x*floor(x)', 'x-floor(x)', '(x-floor(x))^2', 'floor(2*x+1/2)*x^2',
+  'floor(x)*ceiling(x)*x', 'floor(x)*floor(-x)', 'floor(x)^2*round(x-1/2)', 'floor(x)+floor(x/2)', 'x*round(x/3)-ceiling(x)/2',
+  '2^floor(x)', '(-1)^floor(x)', '(-1)^floor(2*x)*x', 'exp(x)*floor(x)', 'exp(floor(x)-x)', 'sin(x)*floor(x)', 'cos(3*x)*round(x)', 'sin(floor(x))', 'sin(x-floor(x))',
+  'abs(x-floor(x)-1/2)', 'sgn(x-floor(x)-1/3)', 'floor(x)*cos(x)*exp(-x)',
+].forEach((f) => checkSteps(f, '-5/2', '10/3'));
+['(-1)^floor(x/pi)*sin(x)', '(-1)^round(x/pi)*cos(x)', 'floor(2*x/pi)*cos(x)'].forEach((f) => checkSteps(f, '-5', '8', Math.PI / 12));
+// more jumps than defint cuts at
+['floor(x)', 'x-floor(x)', 'exp(-x/100)*floor(x)', '(-1)^floor(x)*x'].forEach((f) => checkSteps(f, '-1/2', '250'));
+
 const random = randomNumbers(20261222);
 const pick = <T>(of: T[]): T => of[Math.floor(random() * of.length)];
 // no irreducible cubics between them: Cardano's formula has complex parts

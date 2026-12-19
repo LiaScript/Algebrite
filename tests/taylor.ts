@@ -148,4 +148,10 @@ run_test([
 
   'd(lambertw(x),x)',
   'lambertw(x)/(x+x*lambertw(x))',
+
+  // at a jump and beside it
+  'taylor(floor(x),x,2,1)',
+  'Stop: taylor: the function has no Taylor series there',
+  'taylor(x*floor(x),x,2,5/2)',
+  '2*x',
 ]);

@@ -901,8 +901,25 @@ run_test([
 
   // functions without table entries
 
+  // continuous: x*N-N*(N+1)/2 for N = floor(x)
   'integral(floor(x),x)',
+  '(-1/2+x-1/2*floor(x))*floor(x)',
+
+  'integral(floor(a*x),x)',
+  '(-1/2+a*x-1/2*floor(a*x))*floor(a*x)/a',
+
+  'integral((-1)^floor(x/pi)*sin(x),x)',
+  '2*floor(x/pi)-(-1)^(floor(x/pi))*cos(x)',
+
+  // different slopes, and u not linear
+  'integral(floor(x)*floor(x/2),x)',
   'Stop: integral: sorry, could not find a solution',
+
+  'integral(floor(x^2),x)',
+  'Stop: integral: sorry, could not find a solution',
+
+  'integral(f(x)*floor(x),x)',
+  'integral(f(x)*floor(x),x)',
 
   // d/dx x*abs(x)/2 = abs(x)/2 + x*sgn(x)/2 = abs(x)
   'integral(abs(x),x)',

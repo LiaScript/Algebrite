@@ -1,16 +1,17 @@
-import { ABS, BESSELY, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, SGN, TAYLOR, U } from '../runtime/defs';
+import { ABS, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, ROUND, SGN, TAYLOR, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
 import { evalAtValue, evalRest } from './at';
-import { integer, nativeInt } from './bignum';
+import { integer, nativeInt, rational } from './bignum';
 import { derivative, regularDerivative } from './derivative';
 import { Eval } from './eval';
 import { factorial } from './factorial';
 import { zzfloat } from './float';
 import { guess } from './guess';
-import { isone, isZeroAtomOrTensor } from './is';
+import { steps } from './fourier';
+import { isinteger, isone, isZeroAtomOrTensor } from './is';
 import { denominator } from './denominator';
 import { numerator } from './numerator';
 import { hasExtremum, hasPiecewise } from './piecewise';
@@ -96,6 +97,14 @@ const mayJump = (F: U) => !!Find(F, symbol(SGN)) || !!Find(F, symbol(ABS));
 
 function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U, derive = derivative): U {
   let p5: U = Constants.one;
+  // floor(x) at 1, round(x) at 1/2
+  const jumps = steps(F, X).map((p) => {
+    const u = Eval(subst(cadr(p), X, A));
+    return isinteger(car(p) === symbol(ROUND) ? add(u, rational(1, 2)) : u);
+  });
+  if (k > 0 && jumps.includes(true)) {
+    stop('taylor: the function has no Taylor series there');
+  }
   let temp = regularValue(valueAtA(F)); // F: f(a)
   for (let i = 1; i <= k; i++) {
     F = derive(F, X); // F: f = f'

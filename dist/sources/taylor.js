@@ -13,6 +13,7 @@ const eval_1 = require("./eval");
 const factorial_1 = require("./factorial");
 const float_1 = require("./float");
 const guess_1 = require("./guess");
+const fourier_1 = require("./fourier");
 const is_1 = require("./is");
 const denominator_1 = require("./denominator");
 const numerator_1 = require("./numerator");
@@ -91,6 +92,14 @@ function regularValue(value) {
 const mayJump = (F) => !!find_1.Find(F, symbol_1.symbol(defs_1.SGN)) || !!find_1.Find(F, symbol_1.symbol(defs_1.ABS));
 function regularTaylor(F, X, k, A, valueAtA, derive = derivative_1.derivative) {
     let p5 = defs_1.Constants.one;
+    // floor(x) at 1, round(x) at 1/2
+    const jumps = fourier_1.steps(F, X).map((p) => {
+        const u = eval_1.Eval(subst_1.subst(defs_1.cadr(p), X, A));
+        return is_1.isinteger(defs_1.car(p) === symbol_1.symbol(defs_1.ROUND) ? add_1.add(u, bignum_1.rational(1, 2)) : u);
+    });
+    if (k > 0 && jumps.includes(true)) {
+        run_1.stop('taylor: the function has no Taylor series there');
+    }
     let temp = regularValue(valueAtA(F)); // F: f(a)
     for (let i = 1; i <= k; i++) {
         F = derive(F, X); // F: f = f'

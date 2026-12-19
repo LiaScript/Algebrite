@@ -423,4 +423,18 @@ run_test([
 
   'clear(x)',
   '',
+
+  // 0 beside the jumps
+  'd(floor(x),x)',
+  '0',
+  'd(round(2*x)*x^2,x)',
+  '2*x*round(2*x)',
+  'd((-1)^floor(x/pi)*sin(x),x)',
+  '(-1)^(floor(x/pi))*cos(x)',
+  'd(integral(x*ceiling(x),x),x)-x*ceiling(x)',
+  'x-x*ceiling(x)+x*floor(x)',
+  'hessian(floor(x)*y^2,[x,y])',
+  '[[0,0],[0,2*floor(x)]]',
+  'div([x*floor(x),y,z])',
+  '2+floor(x)',
 ]);

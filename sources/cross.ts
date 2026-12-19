@@ -14,7 +14,7 @@ import { stop } from '../runtime/run';
 import { get_binding, symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { evalFreeThenAt } from './at';
-import { derivative } from './derivative';
+import { besideJumps, derivative } from './derivative';
 import { Eval } from './eval';
 import { makeList } from './list';
 import { multiply } from './multiply';
@@ -62,7 +62,7 @@ function ofField(p1: U, name: string, f: (a: U[], xyz: Sym[]) => U): U {
   const bound = xyz.filter((s) => get_binding(s) !== s);
   const v = withFreeVariables(bound, () => Eval(cadr(p1)));
   const a = vec3(v, name);
-  return a ? evalFreeThenAt(bound, () => f(a, xyz)) : makeList(symbol(name), v);
+  return a ? evalFreeThenAt(bound, () => besideJumps(f(a, xyz))) : makeList(symbol(name), v);
 }
 
 function vec3(p: U, name: string): U[] | undefined {

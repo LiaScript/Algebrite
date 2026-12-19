@@ -158,7 +158,7 @@ setup_test(() => {
   });
   [['mod(x,y)', 'x'], ['besselj(y,x)', 'y'], ['hermite(y,x*y)', 'y'], ['digamma(x)', 'x']].forEach(([f, v]) => checkD(f, [v]));
   // the second derivative needs the trigamma function
-  ['x!', '(2*x)!*y', '(x*y)!/x!', 'Gamma(x+y)', '(x+y)!/(x!*y!)', 'binomial(x,y)', 'binomial(x,2)'].forEach((f) => {
+  ['x!', '(2*x)!*y', '(x*y)!/x!', 'Gamma(x+y)', '(x+y)!/(x!*y!)', 'binomial(x,y)', 'binomial(x,2)', 'floor(3*x)*y', 'x*round(2*y)+ceiling(x+y)', '(-1)^floor(5*x)*sin(x*y)'].forEach((f) => {
     ['x', 'y'].forEach((v) => checkD(f, [v]));
     checkGradient(f, XYZ);
   });

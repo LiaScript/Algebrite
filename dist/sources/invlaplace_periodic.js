@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.repeated = void 0;
+exports.signsOut = exports.repeated = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
@@ -200,6 +200,7 @@ function signsOut(p) {
     }
     return list_1.makeList(...[...p].map(signsOut));
 }
+exports.signsOut = signsOut;
 // sin(w*t) with w*T = k*pi is (-1)^(k*n)*sin(w*u) for t = u-n*T
 function wholeTurns(h, t, u, T, n) {
     if (!defs_1.iscons(h)) {

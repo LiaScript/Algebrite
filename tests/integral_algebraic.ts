@@ -141,9 +141,9 @@ run_test([
   'defint(floor(x)*abs(x-3/2),x,0,3)',
   '9/4',
 
-  // unknown places of the jumps
+  // unknown places of the jumps: the continuous antiderivative
   'defint(floor(a*x),x,0,1)',
-  'defint(floor(a*x),x,0,1)',
+  'floor(a)-floor(a)/(2*a)-floor(a)^2/(2*a)',
 ]);
 
 // closed forms from 0 or -inf to inf

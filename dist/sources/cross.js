@@ -50,7 +50,7 @@ function ofField(p1, name, f) {
     const bound = xyz.filter((s) => symbol_1.get_binding(s) !== s);
     const v = symbol_1.withFreeVariables(bound, () => eval_1.Eval(defs_1.cadr(p1)));
     const a = vec3(v, name);
-    return a ? at_1.evalFreeThenAt(bound, () => f(a, xyz)) : list_1.makeList(symbol_1.symbol(name), v);
+    return a ? at_1.evalFreeThenAt(bound, () => derivative_1.besideJumps(f(a, xyz))) : list_1.makeList(symbol_1.symbol(name), v);
 }
 function vec3(p, name) {
     if (!defs_1.istensor(p)) {

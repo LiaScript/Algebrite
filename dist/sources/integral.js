@@ -10,6 +10,8 @@ const abs_1 = require("./abs");
 const add_1 = require("./add");
 const at_1 = require("./at");
 const assume_1 = require("./assume");
+const fourier_1 = require("./fourier");
+const integral_steps_1 = require("./integral_steps");
 const log_1 = require("./log");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
@@ -549,6 +551,13 @@ function integral(F, X, depth = 0) {
     if (piecewise_1.hasPiecewise(F)) {
         return piecewise_1.piecewiseIntegral(F, X) || list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
     }
+    // nothing below knows that floor(x) jumps
+    if (fourier_1.steps(F, X).length) {
+        const I = integral_steps_1.stepIntegral(F, X, depth);
+        if (I || !defs_1.isadd(F)) {
+            return I || openOrStop(F, X, depth);
+        }
+    }
     const real = integral_heuristic_1.realTrigReciprocal(F, X, depth);
     if (real !== undefined) {
         return real;
@@ -601,11 +610,7 @@ function integral(F, X, depth = 0) {
         }
         const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
         if (H === undefined) {
-            if (depth === 0 && hasUnknownFunction(F, X)) {
-                const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-                return multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), G, X));
-            }
-            run_1.stop('integral: sorry, could not find a solution');
+            return openOrStop(F, X, depth);
         }
         if (integral_heuristic_1.isFinalForm(H)) {
             return H;
@@ -616,6 +621,14 @@ function integral(F, X, depth = 0) {
     return eval_1.Eval(simplify_1.simplify(integ));
 }
 exports.integral = integral;
+// no antiderivative found
+function openOrStop(F, X, depth) {
+    if (depth === 0 && hasUnknownFunction(F, X)) {
+        const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
+        return multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), G, X));
+    }
+    return run_1.stop('integral: sorry, could not find a solution');
+}
 // f(x) with f neither a builtin nor defined, somewhere in F and dependent on
 // X: its integral stays integral(f(x),x). Only at the top (depth 0), since
 // for the heuristics such a part means that their way leads nowhere.

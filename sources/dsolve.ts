@@ -912,6 +912,9 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
   const s = usr_symbol('$s');
   // P(d/dx) t = 0
   const isHomogeneous = (t: U) => {
+    if (steps(t, x).length) {
+      return false; // floor(x)*cos(x) has another factor after each jump
+    }
     let d = t;
     let total: U = Constants.zero;
     for (const c of coeff(P, r)) {

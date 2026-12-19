@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.derivative = exports.regularDerivative = exports.Eval_derivative = void 0;
+exports.derivative = exports.regularDerivative = exports.besideJumps = exports.Eval_derivative = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -123,8 +123,25 @@ function evalDerivative(p1) {
             N = eval_1.Eval(defs_1.car(p1));
         }
     }
-    return F; // final result
+    return besideJumps(F); // final result
 }
+// The slope of floor(u), ceiling(u) and round(u) is 0 beside the jumps.
+// derivative() itself leaves d(floor(x),x): a 0 there would mean a constant.
+function besideJumps(p) {
+    const replaced = (q) => !defs_1.iscons(q)
+        ? q
+        : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(f))
+            ? defs_1.Constants.zero
+            : list_1.makeList(...[...q].map(replaced));
+    if (defs_1.istensor(p)) {
+        p = tensor_1.copy_tensor(p);
+        p.tensor.elem = p.tensor.elem.map(besideJumps);
+        return p;
+    }
+    const r = replaced(p);
+    return misc_1.equal(r, p) ? p : eval_1.Eval(r);
+}
+exports.besideJumps = besideJumps;
 // The derivative for work at a point where J_n'(x) = J_(n-1)(x)-n/x*J_n(x)
 // and W'(x) = W(x)/(x*(1+W(x))) are 0/0: the same in a form without 1/x.
 let regularAtZero = false;

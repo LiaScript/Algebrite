@@ -409,4 +409,15 @@ run_test([
   // no closed form for the point where they are equal
   'defint(max(x^5-x-1,0),x,0,2)',
   'defint(max(x^5-x-1,0),x,0,2)',
+
+  // steps with symbolic, many and infinitely many jumps: 1/(e-1)
+  'defint(floor(t),t,0,x)',
+  '-1/2*floor(x)-1/2*floor(x)^2+x*floor(x)',
+  'defint(floor(x),x,0,1000)',
+  '499500',
+  'simplify(defint(floor(x)*exp(-x),x,0,inf)-1/(exp(1)-1))',
+  '0',
+  // a jump on the bound
+  'defint(round(x),x,-5/2,c)-defint(round(x),x,-5/2,-1)-defint(round(x),x,-1,c)',
+  '0',
 ]);

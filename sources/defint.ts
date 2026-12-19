@@ -199,7 +199,21 @@ export function definite(F: U, X: U, A: U, B: U): U {
   F = realExponentialIntegrals(F, X);
   const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
   const sides = (side: number) => (dir ? [side * dir] : [-1, 1]);
-  const atBounds = (G: U) => [limit(G, X, B, sides(-1)), limit(G, X, A, sides(1))];
+  // with floor(x) in it the antiderivative is continuous, its terms are not
+  const atBound = (G: U, P: U, side: number) => {
+    if (steps(integrand, X).length && !Find(P, symbol(INF))) {
+      try {
+        const value = Eval(subst(G, X, P));
+        if (!Find(value, makeList(symbol(LOG), Constants.zero))) {
+          return value;
+        }
+      } catch (e) {
+        check_esc_flag(); // 1/0
+      }
+    }
+    return limit(G, X, P, sides(side));
+  };
+  const atBounds = (G: U) => [atBound(G, B, -1), atBound(G, A, 1)];
   let arg1: U, arg2: U;
   try {
     [arg1, arg2] = atBounds(F);

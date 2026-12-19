@@ -221,7 +221,7 @@ function sumOver(g: U, n: U, N: U): U {
 
 // (-1)^(1+x) = -(-1)^x, so that the copies of both half periods of
 // abs(sin(t)) come together
-function signsOut(p: U): U {
+export function signsOut(p: U): U {
   if (!iscons(p)) {
     return p;
   }

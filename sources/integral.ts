@@ -34,6 +34,8 @@ import { abs } from './abs';
 import { add } from './add';
 import { evalAtValue } from './at';
 import { isPositive, isReal } from './assume';
+import { steps } from './fourier';
+import { stepIntegral } from './integral_steps';
 import { logarithm } from './log';
 import { double, nativeInt } from './bignum';
 import { derivative } from './derivative';
@@ -607,6 +609,14 @@ export function integral(F: U, X: U, depth = 0): U {
     return piecewiseIntegral(F, X) || makeList(symbol(INTEGRAL), F, X);
   }
 
+  // nothing below knows that floor(x) jumps
+  if (steps(F, X).length) {
+    const I = stepIntegral(F, X, depth);
+    if (I || !isadd(F)) {
+      return I || openOrStop(F, X, depth);
+    }
+  }
+
   const real = realTrigReciprocal(F, X, depth);
   if (real !== undefined) {
     return real;
@@ -659,11 +669,7 @@ export function integral(F: U, X: U, depth = 0): U {
     }
     const H = heuristicIntegral(F, X, depth);
     if (H === undefined) {
-      if (depth === 0 && hasUnknownFunction(F, X)) {
-        const [c, G] = ismultiply(F) ? partition(F, X) : [Constants.one, F];
-        return multiply(c, makeList(symbol(INTEGRAL), G, X));
-      }
-      stop('integral: sorry, could not find a solution');
+      return openOrStop(F, X, depth);
     }
     if (isFinalForm(H)) {
       return H;
@@ -672,6 +678,15 @@ export function integral(F: U, X: U, depth = 0): U {
   }
   // polish then normalize
   return Eval(simplify(integ));
+}
+
+// no antiderivative found
+function openOrStop(F: U, X: U, depth: number): U {
+  if (depth === 0 && hasUnknownFunction(F, X)) {
+    const [c, G] = ismultiply(F) ? partition(F, X) : [Constants.one, F];
+    return multiply(c, makeList(symbol(INTEGRAL), G, X));
+  }
+  return stop('integral: sorry, could not find a solution');
 }
 
 // f(x) with f neither a builtin nor defined, somewhere in F and dependent on
