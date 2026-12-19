@@ -49,7 +49,7 @@ import {
 import { matrix, rowReduce } from './rref';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
-import { solveInequalities, solveInequality, solveIntervals, solveStep } from './solve_inequality';
+import { solveInequalities, solveInequality, solveIntervals, solveStep, solveStepIntervals } from './solve_inequality';
 import { holds, solveEquation, solveWithFamily, tidySolutions } from './solve_transcendental';
 import { subst } from './subst';
 import { guess } from './guess';
@@ -113,16 +113,16 @@ function solve(p1: U): U {
   if (ispolyexpandedform(POLY1, X1)) {
     return keepAssumedRoots(roots(POLY1, X1), X1, 'solve');
   }
+  const family = integerOfFamily(p1, POLY1);
   // floor(x) = 2 holds on an interval
   const step = solveStep(POLY1, X1);
   if (step) {
     return step;
   }
-  const intervals = solveIntervals(POLY1, X1);
+  const intervals = solveStepIntervals(POLY1, X1, family) || solveIntervals(POLY1, X1);
   if (intervals) {
     return intervals;
   }
-  const family = integerOfFamily(p1, POLY1);
   const sols = tidySolutions(solveWithFamily(POLY1, X1, family), family);
   if (sols.length === 0) {
     stop('solve: no solution');

@@ -634,6 +634,86 @@ run_test([
   'solve(floor(x)^2=4,x)',
   'or(and(x>=-2,x<-1),and(x>=2,x<3))',
 
+  // floor, ceiling, round beside x, see solve_steps.ts
+  'solve(x+floor(x)=5/2,x)',
+  '3/2',
+
+  'solve(x+floor(x)=3/2,x)',
+  'Stop: solve: no solution',
+
+  'solve(x*floor(x)=10,x)',
+  '10/3',
+
+  'solve(x-floor(x)=1/2,x)',
+  '1/2',
+
+  'solve(x-floor(x)=1/2,x,n)',
+  '1/2+n',
+
+  'solve(floor(x)=ceiling(x),x,n)',
+  'n',
+
+  'solve(x^2-5*floor(x)+6=0,x)',
+  '[2,3]',
+
+  'solve(x+floor(x)=1000001/2,x)',
+  '500001/2',
+
+  'solve(floor(x+floor(x)/2)=4,x)',
+  'and(x>=3,x<7/2)',
+
+  'solve(floor(x)=floor(2*x),x)',
+  'and(x>=-1/2,x<1/2)',
+
+  'solve(floor(x)*(x-5/2)=0,x)',
+  'or(and(x>=0,x<1),x==5/2)',
+
+  'solve(floor(x)+ceiling(-x)=0,x)',
+  'Stop: solve: infinitely many solutions',
+
+  'solve(mod(x,3)+mod(x,2)=5/2,x)',
+  '[5/4,9/4,15/4,19/4]',
+
+  'solve(exp(mod(x,1))=2,x,n)',
+  'n+log(2)',
+
+  'solve(floor(x)<2,x)',
+  'x<2',
+
+  'solve(floor(x)>=5/2,x)',
+  'x>=3',
+
+  'solve(round(x)<=2,x)',
+  'x<5/2',
+
+  'solve(floor(x^2)<3,x)',
+  'and(x>-3^(1/2),x<3^(1/2))',
+
+  'solve(floor(exp(x))<3,x)',
+  'x<log(3)',
+
+  'solve(1/floor(x)>1/3,x)',
+  'and(x>=1,x<3)',
+
+  'solve(x+floor(x)<5/2,x)',
+  'x<3/2',
+
+  'solve(x-floor(x)<1/2,x,n)',
+  'and(x>=n,x<1/2+n)',
+
+  'solve(mod(x,3)>1,x)',
+  'and(x>1,x<3)',
+
+  'solve(mod(x,pi)<1,x,n)',
+  'and(x>=n*pi,x<1+n*pi)',
+
+  'solve([mod(x,3)<1,x>0,x<10],x)',
+  'or(and(x>0,x<1),and(x>=3,x<4),and(x>=6,x<7),and(x>=9,x<10))',
+
+  // a leading coefficient that may be 0: no bound for the solutions
+  'solve(x*mod(x,1)=1,x)',
+  'Stop: solve: cannot solve the equation for x, try nsolve',
+
   'solve(floor(x)=5/2,x)',
   'Stop: solve: no solution',
 

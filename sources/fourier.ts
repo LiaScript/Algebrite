@@ -61,6 +61,7 @@ import { isZeroAtomOrTensor } from './is';
 import { laplace, linear } from './laplace';
 import { makeList } from './list';
 import { equal, exponential } from './misc';
+import { modAsFloor } from './mod';
 import { divide, multiply, negate } from './multiply';
 import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
@@ -243,6 +244,10 @@ export function zeros(u: U, x: U, a: U, b: U): U[] | null {
 // the real solutions of u = 0 as exact values; null when solve fails or a
 // solution is neither a real number nor a complex one (other symbols)
 export function realZeros(u: U, x: U): U[] | null {
+  // floor(x)-1/2 changes its sign without a zero, mod(x,2)-1 has infinitely many
+  if (steps(modAsFloor(u, x), x).length) {
+    return null;
+  }
   let sols: U[];
   try {
     sols = solveEquation(u, x);

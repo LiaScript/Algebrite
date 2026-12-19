@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
+exports.tidySolutions = exports.holds = exports.exactRoots = exports.isResidueEquation = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -25,6 +25,7 @@ const gcd_1 = require("./gcd");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const piecewise_1 = require("./piecewise");
@@ -34,6 +35,7 @@ const rationalize_1 = require("./rationalize");
 const roots_1 = require("./roots");
 const simplify_1 = require("./simplify");
 const solve_inequality_1 = require("./solve_inequality");
+const solve_steps_1 = require("./solve_steps");
 const subst_1 = require("./subst");
 const MAX_DEPTH = 6;
 // the integer symbol of solve(eq, x, n): sin and cos solutions get
@@ -72,6 +74,11 @@ function solveEquation(E, x, depth = 0) {
     }
     if (depth > MAX_DEPTH) {
         cannot(x);
+    }
+    // deeper the equation may have been multiplied by a denominator
+    const bySteps = depth === 0 && isResidueEquation(E, x) ? residues(E, x) : solveWithSteps(E, x);
+    if (bySteps !== undefined) {
+        return bySteps;
     }
     if (piecewise_1.hasExtremum(E, x) && !piecewise_1.hasPiecewise(E)) {
         return solveCases(E, x, depth) || solveExtrema(E, x, depth);
@@ -121,7 +128,7 @@ function solveCases(E, x, depth, beside = false) {
                 return line && forms.length === 1 ? run_1.stop('solve: infinitely many solutions') : cannot(x);
             }
             if (find_1.Find(f, x)) {
-                candidates.push(...(line && fourier_1.hasTrig(f, x) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1)));
+                candidates.push(...(line && (fourier_1.hasTrig(f, x) || solve_steps_1.stepPeriod(mod_1.modAsFloor(f, x), x)) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1)));
             }
         }
     }
@@ -155,7 +162,8 @@ function trigZeros(f, x, lo, hi) {
 // solutions that hold in E itself
 function solveExtrema(E, x, depth) {
     const b = piecewise_1.extremaBranches(E, x);
-    if (!b) {
+    // x-floor(x) as a branch has solutions in every period
+    if (!b || fourier_1.steps(mod_1.modAsFloor(E, x), x).length) {
         return cannot(x);
     }
     const isZero = (f) => is_1.isZeroAtomOrTensor(simplify_1.simplify(f));
@@ -276,7 +284,7 @@ function solveInKernel(E, x, depth) {
         return lambert;
     }
     if (kinds.includes('other')) {
-        return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
+        cannot(x);
     }
     const u = symbol_1.usr_symbol('solve_u');
     // several hyperbolic functions, or one next to exp(x): all as exp
@@ -332,45 +340,42 @@ function solveInKernel(E, x, depth) {
     return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
 }
 const MAX_RESIDUES = 10000;
-// E = 0 for one mod(g,m), g linear, with a remainder, a modulus or a
-// coefficient that is no integer: g = c + n*m over the reals. undefined for
-// any other shape, and for integers, see residues.
-function realRemainder(E, ks, x) {
-    const [k] = ks;
-    const [g, m] = [defs_1.cadr(k), defs_1.caddr(k)];
+// Only integers, also as the remainder, and x only inside of mod(g,m), g a
+// polynomial: taken as number theory, see residues. Anything else with mod is solved over the reals.
+function isResidueEquation(E, x) {
+    const integers = (p) => p === x || is_1.isinteger(p) || (defs_1.iscons(p) && p.tail().every(integers));
+    const ks = kernels(E, x);
+    const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
     const u = symbol_1.usr_symbol('solve_u');
-    const Eu = subst_1.subst(E, k, u);
-    if (ks.length !== 1 || defs_1.car(k) !== symbol_1.symbol(defs_1.MOD) || find_1.Find(m, x) || find_1.Find(Eu, x) || assume_1.hasSymbol(m)) {
+    return (find_1.Find(E, symbol_1.symbol(defs_1.MOD)) &&
+        integers(E) &&
+        !find_1.Find(rest, x) &&
+        ks.every((k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x)) &&
+        // 3*mod(x,2) = 1
+        (ks.length > 1 || exactRoots(subst_1.subst(E, ks[0], u), u).every(is_1.isinteger)));
+}
+exports.isResidueEquation = isResidueEquation;
+// E = 0 with floor, ceiling, round or mod of x, see stepCuts: the solutions
+// of one period, or all of them. undefined for any other shape.
+function solveWithSteps(equation, x) {
+    const E = mod_1.modAsFloor(equation, x);
+    const found = solve_steps_1.stepCuts(E, x);
+    if (!found) {
         return undefined;
     }
-    if (!is_1.ispolyexpandedform(g, x) || !is_1.ispolyexpandedform(Eu, u) || coeff_1.coeff(g, x).length !== 2) {
-        return undefined;
+    if (found.isFlat) {
+        return run_1.stop('solve: infinitely many solutions');
     }
-    const [b, a] = coeff_1.coeff(g, x);
-    const remainders = exactRoots(Eu, u);
-    if ([a, b, m, ...remainders].every(is_1.isinteger) || remainders.some((c) => assume_1.hasSymbol(c))) {
-        return undefined;
-    }
-    return remainders
-        .filter((c) => {
-        const part = toNumber(multiply_1.divide(c, m));
-        return part >= 0 && part < 1;
-    })
-        .map((c) => periodic(multiply_1.divide(add_1.subtract(c, b), a), multiply_1.divide(m, a)));
+    const { period } = found;
+    const end = period ? toNumber(period) - 1e-9 : Infinity;
+    const solutions = [...found.zeros, ...found.jumps].filter((c) => toNumber(c) < end && holds(E, x, c));
+    return period ? solutions.map((c) => periodic(c, period)) : solutions;
 }
 // E with x only inside of mod(g,m), g a polynomial with integer coefficients:
 // the integers x, as in number theory, also for mod(2*x,3) = 1 where x = 1/2
 // is a solution as well. Every residue of the common modulus is tried.
-// undefined for any other shape.
-function residues(E, ks, x) {
-    const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) &&
-        is_1.isinteger(defs_1.caddr(k)) &&
-        is_1.ispolyexpandedform(defs_1.cadr(k), x) &&
-        coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
-    const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
-    if (!ks.every(isMod) || find_1.Find(rest, x) || assume_1.hasSymbol(rest)) {
-        return undefined;
-    }
+function residues(E, x) {
+    const ks = kernels(E, x);
     const L = ks.reduce((l, k) => big_integer_1.default.lcm(l, defs_1.caddr(k).a), big_integer_1.default.one);
     if (L.greater(MAX_RESIDUES)) {
         return run_1.stop('solve: the modulus is too large');

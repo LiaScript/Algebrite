@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
+exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveStepIntervals = exports.solveInequalities = exports.solveInequality = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -14,6 +14,8 @@ const add_1 = require("./add");
 const assume_1 = require("./assume");
 const coeff_1 = require("./coeff");
 const derivative_1 = require("./derivative");
+const floor_1 = require("./floor");
+const fourier_1 = require("./fourier");
 const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const piecewise_1 = require("./piecewise");
@@ -23,11 +25,13 @@ const bignum_1 = require("./bignum");
 const cos_1 = require("./cos");
 const denominator_1 = require("./denominator");
 const eval_1 = require("./eval");
+const misc_1 = require("./misc");
 const float_1 = require("./float");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
+const solve_steps_1 = require("./solve_steps");
 const solve_transcendental_1 = require("./solve_transcendental");
 const subst_1 = require("./subst");
 // solve(lhs < rhs, x) for a real x: the line is cut at the real roots of
@@ -71,7 +75,7 @@ function solveInequalities(rels, x, n) {
     if (active.length === 0) {
         return defs_1.Constants.one;
     }
-    if (active.some(({ E }) => hasTrig(E, x))) {
+    if (active.some(({ E }) => repeats(E, x))) {
         return solvePeriodic(active, x, n);
     }
     const cutSets = active.map(({ E }) => cutsOnLine(E, x));
@@ -82,6 +86,13 @@ exports.solveInequalities = solveInequalities;
 // the zeros of the numerator of E, and every other cut (poles and the ends
 // of the real domain)
 function cutsOnLine(E, x) {
+    const own = cutsOfSteps(E, x, (p) => cutsOnLine(p, x));
+    if (own) {
+        if (solve_steps_1.stepPeriod(E, x) && !hasConstantSign(E, x)) {
+            run_1.stop('solve: infinitely many intervals, bound x on both sides');
+        }
+        return solve_steps_1.stepPeriod(E, x) ? { zeros: [], others: [] } : own;
+    }
     const line = piecewise_1.piecesOfLine(E, x);
     if (line) {
         return cutsOfCases(line, x, (p) => cutsOnLine(p, x));
@@ -89,6 +100,7 @@ function cutsOnLine(E, x) {
     if (piecewise_1.hasExtremum(E, x)) {
         return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
     }
+    noSteps(E, x);
     const R = rationalize_1.rationalize(E);
     return {
         zeros: realRoots(numerator_1.numerator(R), x),
@@ -155,18 +167,80 @@ function segmentsOfLine(pts, holdsAt) {
     }
     return segments;
 }
+// ---------------------------------------------------- floor, ceiling, round
+// The cuts of E with steps of x: floor(g) alone, also inside of other
+// functions and for any g, or what stepCuts knows. With a period they are
+// families. undefined for any other shape.
+function cutsOfSteps(E, x, cuts) {
+    const [k] = fourier_1.steps(E, x);
+    if (!k) {
+        return undefined;
+    }
+    const u = symbol_1.usr_symbol('solve_u');
+    const Eu = eval_1.Eval(subst_1.subst(E, k, u));
+    if (!find_1.Find(Eu, x) && !hasTrig(Eu, u)) {
+        // the sign changes beside a cut r of E as a function of the step
+        const { zeros, others } = cutsOnLine(Eu, u);
+        const half = defs_1.car(k) === symbol_1.symbol(defs_1.ROUND) ? bignum_1.rational(1, 2) : defs_1.Constants.zero;
+        const all = [...zeros, ...others].reduce((acc, r) => {
+            if (!(Math.abs(toNumber(r)) < 1e12)) {
+                run_1.stop('solve: cannot solve the inequality for ' + x);
+            }
+            const at = [-1, 0, 1].map((i) => add_1.add(floor_1.yfloor(r), add_1.add(bignum_1.integer(i), half)));
+            return acc.concat(at.filter((v) => !acc.some((w) => misc_1.equal(v, w))));
+        }, []);
+        const result = all.map((c) => cuts(add_1.subtract(defs_1.cadr(k), c)));
+        return { zeros: [], others: [].concat(...result.map((c) => [...c.zeros, ...c.others])) };
+    }
+    const found = solve_steps_1.stepCuts(E, x);
+    const { period } = found || {};
+    const family = (p) => (period ? add_1.add(p, multiply_1.multiply(period, copies())) : p);
+    return found && { zeros: found.zeros.map(family), others: found.jumps.map(family) };
+}
+// Steps that cutsOfSteps does not know: realRoots would miss the jumps.
+function noSteps(E, x) {
+    if (fourier_1.steps(E, x).length) {
+        run_1.stop('solve: cannot solve the inequality for ' + x);
+    }
+}
+function hasConstantSign(E, x) {
+    return [defs_1.TESTLT, defs_1.TESTGT].every((op) => defs_1.isNumericAtom(periodicPieces([{ op: symbol_1.symbol(op), E }], x, undefined)));
+}
+// E = 0 where E has steps and vanishes on whole intervals, as a condition:
+// floor(x) = floor(2*x) for 0 <= x < 1/2. undefined when there is none and when E is 0
+// everywhere.
+function solveStepIntervals(equation, x, n) {
+    const E = mod_1.modAsFloor(equation, x);
+    const [k] = fourier_1.steps(E, x);
+    if (!k || solve_transcendental_1.isResidueEquation(equation, x)) {
+        return undefined;
+    }
+    if (find_1.Find(subst_1.subst(E, k, symbol_1.usr_symbol('solve_u')), x) && !(solve_steps_1.stepCuts(E, x) || { isFlat: false }).isFlat) {
+        return undefined;
+    }
+    const result = solveInequalities([defs_1.TESTGE, defs_1.TESTLE].map((op) => list_1.makeList(symbol_1.symbol(op), E, defs_1.Constants.zero)), x, n);
+    if (result === defs_1.Constants.zero) {
+        run_1.stop('solve: no solution');
+    }
+    return result === defs_1.Constants.one ? undefined : result;
+}
+exports.solveStepIntervals = solveStepIntervals;
 // ------------------------------------------------------------- sin, cos, tan
-// Relations with sin, cos or tan of x. Alone they repeat with a period and
+// sin, cos, tan of x, or steps that repeat such as x-floor(x)
+function repeats(E, x) {
+    return hasTrig(E, x) || solve_steps_1.stepPeriod(E, x) !== undefined;
+}
+// Relations with sin, cos or tan of x, or with mod(x,m). Alone they repeat with a period and
 // the answer is that of one period, or with n all of them. Together with
 // relations that bound x, or with a known sign of x, every piece in the
 // bounded range is listed.
 function solvePeriodic(active, x, n) {
-    let trig = active.filter(({ E }) => hasTrig(E, x));
+    let trig = active.filter(({ E }) => repeats(E, x));
     const rest = active.filter((s) => !trig.includes(s));
     const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
     // always or never true: sin(x) < 2
     // x*sin(x) does not repeat
-    const mixed = (s) => find_1.Find(withoutTrig(s.E), x);
+    const mixed = (s) => !solve_steps_1.stepPeriod(s.E, x) && find_1.Find(withoutTrig(s.E), x);
     const alone = trig.map((s) => (mixed(s) ? undefined : periodicPieces([s], x, n)));
     if (alone.some((p) => p === defs_1.Constants.zero)) {
         return defs_1.Constants.zero;
@@ -212,7 +286,7 @@ function solvePeriodic(active, x, n) {
 }
 // The answer on the circle of one common period P: the true pieces, joined
 // across the end of the period, each moved to the copy whose middle is
-// closest to 0. With n the period is the smallest one of the answer and
+// closest to 0, or that starts in [0,P) when there are only steps. With n the period is the smallest one of the answer and
 // n*P is added to every bound.
 function periodicPieces(active, x, n) {
     let P = commonPeriod(active, x);
@@ -277,7 +351,10 @@ function periodicPieces(active, x, n) {
         }
         const lo = toNumber(twice[start >> 1]);
         const hi = toNumber(twice[(end + 1) >> 1]);
-        const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
+        // mod(x,3) > 1 from 1 to 3, as the solutions of mod(x,3) = 1
+        const shift = active.some(({ E }) => hasTrig(E, x))
+            ? -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9)
+            : -Math.floor(lo / period + 1e-9);
         const offset = multiply_1.multiply(P, n === undefined ? bignum_1.integer(shift) : add_1.add(bignum_1.integer(shift), n));
         const moved = twice.map((p) => add_1.add(p, offset));
         pieces.push({ at: lo + shift * period, condition: piece(x, moved, start + 1, end + 1) });
@@ -301,7 +378,8 @@ function distinctCuts(cutSets) {
         .reduce((acc, p) => (isAmong(p, acc) ? acc : [...acc, p]), [])
         .sort((a, b) => toNumber(a) - toNumber(b));
 }
-// The smallest common period of sin, cos (2*pi/c) and tan (pi/c) of c*x+d.
+// The smallest common period of sin, cos (2*pi/c) and tan (pi/c) of c*x+d and
+// of the steps.
 function commonPeriod(active, x) {
     const periods = [];
     const collect = (p) => {
@@ -322,7 +400,10 @@ function commonPeriod(active, x) {
         const full = defs_1.car(p) === symbol_1.symbol(defs_1.TAN) ? symbol_1.symbol(defs_1.PI) : multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
         periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
     };
-    active.forEach(({ E }) => collect(E));
+    active.forEach(({ E }) => {
+        const own = solve_steps_1.stepPeriod(E, x);
+        own ? periods.push(own) : collect(E);
+    });
     return commonMultiple(periods) || run_1.stop('solve: the inequality has no period');
 }
 // The smallest common multiple of positive ps, undefined when a ratio is
@@ -341,6 +422,10 @@ function commonMultiple(ps) {
 exports.commonMultiple = commonMultiple;
 // The cuts of E as families in an integer, every copy of them.
 function cutFamilies(E, x) {
+    const own = cutsOfSteps(E, x, (p) => cutFamilies(p, x));
+    if (own) {
+        return own;
+    }
     const line = piecewise_1.piecesOfLine(E, x);
     if (line) {
         return cutsOfCases(line, x, (p) => cutFamilies(p, x));
@@ -348,6 +433,7 @@ function cutFamilies(E, x) {
     if (piecewise_1.hasExtremum(E, x)) {
         return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
     }
+    noSteps(E, x);
     const R = rationalize_1.rationalize(E);
     const solved = (p) => periodicRoots(p, x);
     const tans = [];

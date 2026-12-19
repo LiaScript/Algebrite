@@ -23,6 +23,7 @@ const is_1 = require("./is");
 const laplace_1 = require("./laplace");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
@@ -194,6 +195,10 @@ exports.zeros = zeros;
 // the real solutions of u = 0 as exact values; null when solve fails or a
 // solution is neither a real number nor a complex one (other symbols)
 function realZeros(u, x) {
+    // floor(x)-1/2 changes its sign without a zero, mod(x,2)-1 has infinitely many
+    if (steps(mod_1.modAsFloor(u, x), x).length) {
+        return null;
+    }
     let sols;
     try {
         sols = solve_transcendental_1.solveEquation(u, x);

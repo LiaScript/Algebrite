@@ -46,7 +46,7 @@ import { derivative } from './derivative';
 import { Eval } from './eval';
 import { factorpoly } from './factorpoly';
 import { zzfloat } from './float';
-import { hasTrig } from './fourier';
+import { hasTrig, steps } from './fourier';
 import { gcd } from './gcd';
 import {
   iscomplexnumberdouble,
@@ -58,6 +58,7 @@ import {
 } from './is';
 import { makeList } from './list';
 import { equal, exponential, yyexpand } from './misc';
+import { modAsFloor } from './mod';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
 import { extremaBranches, hasExtremum, hasPiecewise, openCondition, piecesOfLine, resolvePiecewiseAll } from './piecewise';
@@ -67,6 +68,7 @@ import { rationalize } from './rationalize';
 import { rootsList } from './roots';
 import { simplify } from './simplify';
 import { zerosBetween } from './solve_inequality';
+import { stepCuts, stepPeriod } from './solve_steps';
 import { subst } from './subst';
 
 // Equations that are not polynomial in x: the expression is written as a
@@ -139,6 +141,11 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
   if (depth > MAX_DEPTH) {
     cannot(x);
   }
+  // deeper the equation may have been multiplied by a denominator
+  const bySteps = depth === 0 && isResidueEquation(E, x) ? residues(E, x) : solveWithSteps(E, x);
+  if (bySteps !== undefined) {
+    return bySteps;
+  }
   if (hasExtremum(E, x) && !hasPiecewise(E)) {
     return solveCases(E, x, depth) || solveExtrema(E, x, depth);
   }
@@ -187,7 +194,7 @@ export function solveCases(E: U, x: U, depth: number, beside = false): U[] | und
         return line && forms.length === 1 ? stop('solve: infinitely many solutions') : cannot(x);
       }
       if (Find(f, x)) {
-        candidates.push(...(line && hasTrig(f, x) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1)));
+        candidates.push(...(line && (hasTrig(f, x) || stepPeriod(modAsFloor(f, x), x)) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1)));
       }
     }
   }
@@ -225,7 +232,8 @@ function trigZeros(f: U, x: U, lo: number, hi: number): U[] {
 // solutions that hold in E itself
 function solveExtrema(E: U, x: U, depth: number): U[] {
   const b = extremaBranches(E, x);
-  if (!b) {
+  // x-floor(x) as a branch has solutions in every period
+  if (!b || steps(modAsFloor(E, x), x).length) {
     return cannot(x);
   }
   const isZero = (f: U) => isZeroAtomOrTensor(simplify(f));
@@ -351,7 +359,7 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
     return lambert;
   }
   if (kinds.includes('other')) {
-    return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
+    cannot(x);
   }
   const u = usr_symbol('solve_u');
 
@@ -409,47 +417,45 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
 
 const MAX_RESIDUES = 10000;
 
-// E = 0 for one mod(g,m), g linear, with a remainder, a modulus or a
-// coefficient that is no integer: g = c + n*m over the reals. undefined for
-// any other shape, and for integers, see residues.
-function realRemainder(E: U, ks: U[], x: U): U[] | undefined {
-  const [k] = ks;
-  const [g, m] = [cadr(k), caddr(k)];
+// Only integers, also as the remainder, and x only inside of mod(g,m), g a
+// polynomial: taken as number theory, see residues. Anything else with mod is solved over the reals.
+export function isResidueEquation(E: U, x: U): boolean {
+  const integers = (p: U): boolean => p === x || isinteger(p) || (iscons(p) && p.tail().every(integers));
+  const ks = kernels(E, x);
+  const rest = ks.reduce((acc, k) => subst(acc, k, Constants.zero), E);
   const u = usr_symbol('solve_u');
-  const Eu = subst(E, k, u);
-  if (ks.length !== 1 || car(k) !== symbol(MOD) || Find(m, x) || Find(Eu, x) || hasSymbol(m)) {
+  return (
+    Find(E, symbol(MOD)) &&
+    integers(E) &&
+    !Find(rest, x) &&
+    ks.every((k) => car(k) === symbol(MOD) && isinteger(caddr(k)) && ispolyexpandedform(cadr(k), x)) &&
+    // 3*mod(x,2) = 1
+    (ks.length > 1 || exactRoots(subst(E, ks[0], u), u).every(isinteger))
+  );
+}
+
+// E = 0 with floor, ceiling, round or mod of x, see stepCuts: the solutions
+// of one period, or all of them. undefined for any other shape.
+function solveWithSteps(equation: U, x: U): U[] | undefined {
+  const E = modAsFloor(equation, x);
+  const found = stepCuts(E, x);
+  if (!found) {
     return undefined;
   }
-  if (!ispolyexpandedform(g, x) || !ispolyexpandedform(Eu, u) || coeff(g, x).length !== 2) {
-    return undefined;
+  if (found.isFlat) {
+    return stop('solve: infinitely many solutions');
   }
-  const [b, a] = coeff(g, x);
-  const remainders = exactRoots(Eu, u);
-  if ([a, b, m, ...remainders].every(isinteger) || remainders.some((c) => hasSymbol(c))) {
-    return undefined;
-  }
-  return remainders
-    .filter((c) => {
-      const part = toNumber(divide(c, m));
-      return part >= 0 && part < 1;
-    })
-    .map((c) => periodic(divide(subtract(c, b), a), divide(m, a)));
+  const { period } = found;
+  const end = period ? toNumber(period) - 1e-9 : Infinity;
+  const solutions = [...found.zeros, ...found.jumps].filter((c) => toNumber(c) < end && holds(E, x, c));
+  return period ? solutions.map((c) => periodic(c, period)) : solutions;
 }
 
 // E with x only inside of mod(g,m), g a polynomial with integer coefficients:
 // the integers x, as in number theory, also for mod(2*x,3) = 1 where x = 1/2
 // is a solution as well. Every residue of the common modulus is tried.
-// undefined for any other shape.
-function residues(E: U, ks: U[], x: U): U[] | undefined {
-  const isMod = (k: U) =>
-    car(k) === symbol(MOD) &&
-    isinteger(caddr(k)) &&
-    ispolyexpandedform(cadr(k), x) &&
-    coeff(cadr(k), x).every(isinteger);
-  const rest = ks.reduce((acc, k) => subst(acc, k, Constants.zero), E);
-  if (!ks.every(isMod) || Find(rest, x) || hasSymbol(rest)) {
-    return undefined;
-  }
+function residues(E: U, x: U): U[] {
+  const ks = kernels(E, x);
   const L = ks.reduce((l, k) => bigInt.lcm(l, (caddr(k) as Num).a), bigInt.one);
   if (L.greater(MAX_RESIDUES)) {
     return stop('solve: the modulus is too large');

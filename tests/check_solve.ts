@@ -60,6 +60,83 @@ function checkCondition(args: string, question: string, range = 7) {
   });
 }
 
+// floor, ceiling, round and mod beside x: every jump is a multiple of 1/4, and
+// between two of them the left side is a polynomial of degree 2 at most
+function randomSteps(): string {
+  const g = () => pick(['x', 'x+1/2', '2*x', 'x/2', '-x', '2*x-1', 'x/2+1']);
+  const step = () =>
+    pick([
+      () => `floor(${g()})`,
+      () => `floor(${g()})`,
+      () => `ceiling(${g()})`,
+      () => `round(${g()})`,
+      () => `mod(${g()},${pick(['2', '3', '3/2'])})`,
+      () => `mod(${g()},${pick(['1', '2', '5/2'])})`,
+      () => `abs(mod(${g()},2)-1)`,
+    ])();
+  const c = () => pick(['', '', '2*', '-', '1/2*', '-3*']);
+  return pick([
+    () => `${c()}${step()}`,
+    () => `x+(${c()}${step()})`,
+    () => `x+(${c()}${step()})`,
+    () => `2*x-${step()}`,
+    () => `x^2+(${c()}${step()})`,
+    () => `x*${step()}`,
+    () => `${c()}${step()}+(${c()}${step()})`,
+    () => `${c()}${step()}+(${c()}${step()})`,
+    () => `x/2+${step()}-(${c()}${step()})`,
+  ])();
+}
+
+const UNSOLVED_STEPS = /cannot solve the|infinitely many/;
+let unsolvedSteps = 0;
+
+function checkRandomSteps(left: string, op: string, right: string) {
+  const question = `${left}${op}${right}`;
+  test(question, (t) => {
+    const result = solve(`${question},x,n`);
+    if (UNSOLVED_STEPS.test(result) || /does not contain the variable/.test(result)) {
+      unsolvedSteps++;
+      return;
+    }
+    t.is(false, /Stop(?!: solve: no solution)/.test(result), result);
+    const f = compile(`${left}-(${right})`);
+    const family = /(^|[^a-z])n([^a-z]|$)/.test(result) ? Array.from({ length: 161 }, (_, k) => k - 80) : [0];
+    const near = (x: number) => Math.abs(x) < 1e-9;
+    const sign: { [op: string]: (v: number) => boolean } = {
+      '=': near,
+      '<': (v) => v < 0 && !near(v),
+      '<=': (v) => v < 0 || near(v),
+      '>': (v) => v > 0 && !near(v),
+      '>=': (v) => v > 0 || near(v)
+    };
+    if (/[<>]|==|^[01]$/.test(result) && (op !== '=' || /[<>]/.test(result))) {
+      const holds = compile(result);
+      for (let k = -160; k <= 160; k++) {
+        t.is(sign[op](f(k / 16)), family.some((n) => !!holds(k / 16, n)), `at x = ${k / 16}: ${result}`);
+      }
+      return;
+    }
+    if (op !== '=') {
+      return t.is('a condition', result);
+    }
+    const solutions = /no solution/.test(result)
+      ? []
+      : result.replace(/^\[|\]$/g, '').split(/,(?![^(]*\))/).map(compile);
+    const all = ([] as number[]).concat(...solutions.map((s) => family.map((n) => s(0, n))));
+    all.forEach((x) => t.is(true, near(f(x)) || near(f(x + 1e-10)) || near(f(x - 1e-10)), `${x} of ${result} is no solution`));
+    const isFound = (x: number) => all.some((s) => Math.abs(s - x) < 1e-7);
+    for (let k = -80; k < 80; k++) {
+      // the parabola through three points of the piece, and the jump itself
+      const [u, v, w] = [1, 2, 3].map((i) => f((k + i / 4) / 4));
+      const [p, q] = [(u - 2 * v + w) / 2, (w - u) / 2];
+      const roots = near(p) ? [-v / q] : [1, -1].map((s) => (-q + s * Math.sqrt(q * q - 4 * p * v)) / (2 * p));
+      const inside = roots.filter((r) => Math.abs(r) < 2 - 1e-9).map((r) => (k + (2 + r) / 4) / 4);
+      [...inside, ...(near(f(k / 4)) ? [k / 4] : [])].forEach((x) => t.is(true, isFound(x), `${x} is missing in ${result}`));
+    }
+  });
+}
+
 // abs, max and piecewise of linear and quadratic terms in one another; the
 // same in every run
 const random = randomNumbers(20261219);
@@ -299,4 +376,14 @@ setup_test(() => {
     'max(sin(x),cos(x))<1/2',
     '1/2<sin(x)',
   ].forEach((q) => checkCondition(`${q},x,n`, q, 20));
+
+  const steps = Number(process.env.STEPS || 150);
+  for (let k = 0; k < steps; k++) {
+    const left = randomSteps();
+    // mod alone with integers is solved for integers only
+    const onlyMod = !/x/.test(left.replace(/mod\([^)]*\)/g, ''));
+    const right = pick(onlyMod ? ['1/2', '3/2', '5/2'] : ['0', '1/2', '1', '3/2', '2', '5/2', '-1', '4']);
+    checkRandomSteps(left, pick(['=', '=', '=', '<', '<=', '>', '>=']), right);
+  }
+  test('solved steps', (t) => t.is(true, unsolvedSteps < 0.15 * steps, `${unsolvedSteps} of ${steps}`));
 });

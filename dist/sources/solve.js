@@ -82,16 +82,16 @@ function solve(p1) {
     if (is_1.ispolyexpandedform(POLY1, X1)) {
         return roots_1.keepAssumedRoots(roots_1.roots(POLY1, X1), X1, 'solve');
     }
+    const family = integerOfFamily(p1, POLY1);
     // floor(x) = 2 holds on an interval
     const step = solve_inequality_1.solveStep(POLY1, X1);
     if (step) {
         return step;
     }
-    const intervals = solve_inequality_1.solveIntervals(POLY1, X1);
+    const intervals = solve_inequality_1.solveStepIntervals(POLY1, X1, family) || solve_inequality_1.solveIntervals(POLY1, X1);
     if (intervals) {
         return intervals;
     }
-    const family = integerOfFamily(p1, POLY1);
     const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);
     if (sols.length === 0) {
         run_1.stop('solve: no solution');

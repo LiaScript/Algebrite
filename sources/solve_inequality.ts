@@ -41,6 +41,8 @@ import { add, subtract } from './add';
 import { facts, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { derivative } from './derivative';
+import { yfloor } from './floor';
+import { steps } from './fourier';
 import { modAsFloor } from './mod';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { extremaBranches, hasExtremum, hasPiecewise, Line, piecesOfLine } from './piecewise';
@@ -50,12 +52,14 @@ import { double, integer, rational } from './bignum';
 import { cosine } from './cos';
 import { denominator } from './denominator';
 import { Eval } from './eval';
+import { equal } from './misc';
 import { zzfloat } from './float';
 import { isinteger, isone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
-import { exactRoots, kernels, solveCases, solveEquation, solveWithFamily } from './solve_transcendental';
+import { stepCuts, stepPeriod } from './solve_steps';
+import { exactRoots, isResidueEquation, kernels, solveCases, solveEquation, solveWithFamily } from './solve_transcendental';
 import { subst } from './subst';
 
 // solve(lhs < rhs, x) for a real x: the line is cut at the real roots of
@@ -104,7 +108,7 @@ export function solveInequalities(rels: U[], x: U, n?: U): U {
   if (active.length === 0) {
     return Constants.one;
   }
-  if (active.some(({ E }) => hasTrig(E, x))) {
+  if (active.some(({ E }) => repeats(E, x))) {
     return solvePeriodic(active, x, n);
   }
 
@@ -116,6 +120,13 @@ export function solveInequalities(rels: U[], x: U, n?: U): U {
 // the zeros of the numerator of E, and every other cut (poles and the ends
 // of the real domain)
 function cutsOnLine(E: U, x: U): Cuts {
+  const own = cutsOfSteps(E, x, (p) => cutsOnLine(p, x));
+  if (own) {
+    if (stepPeriod(E, x) && !hasConstantSign(E, x)) {
+      stop('solve: infinitely many intervals, bound x on both sides');
+    }
+    return stepPeriod(E, x) ? { zeros: [], others: [] } : own;
+  }
   const line = piecesOfLine(E, x);
   if (line) {
     return cutsOfCases(line, x, (p) => cutsOnLine(p, x));
@@ -123,6 +134,7 @@ function cutsOnLine(E: U, x: U): Cuts {
   if (hasExtremum(E, x)) {
     return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
   }
+  noSteps(E, x);
   const R = rationalize(E);
   return {
     zeros: realRoots(numerator(R), x),
@@ -203,20 +215,93 @@ function segmentsOfLine(pts: U[], holdsAt: (v: U) => boolean): boolean[] {
   return segments;
 }
 
+// ---------------------------------------------------- floor, ceiling, round
+
+// The cuts of E with steps of x: floor(g) alone, also inside of other
+// functions and for any g, or what stepCuts knows. With a period they are
+// families. undefined for any other shape.
+function cutsOfSteps(E: U, x: U, cuts: (p: U) => Cuts): Cuts | undefined {
+  const [k] = steps(E, x);
+  if (!k) {
+    return undefined;
+  }
+  const u = usr_symbol('solve_u');
+  const Eu = Eval(subst(E, k, u));
+  if (!Find(Eu, x) && !hasTrig(Eu, u)) {
+    // the sign changes beside a cut r of E as a function of the step
+    const { zeros, others } = cutsOnLine(Eu, u);
+    const half = car(k) === symbol(ROUND) ? rational(1, 2) : Constants.zero;
+    const all = [...zeros, ...others].reduce<U[]>((acc, r) => {
+      if (!(Math.abs(toNumber(r)) < 1e12)) {
+        stop('solve: cannot solve the inequality for ' + x);
+      }
+      const at = [-1, 0, 1].map((i) => add(yfloor(r), add(integer(i), half)));
+      return acc.concat(at.filter((v) => !acc.some((w) => equal(v, w))));
+    }, []);
+    const result = all.map((c) => cuts(subtract(cadr(k), c)));
+    return { zeros: [], others: ([] as U[]).concat(...result.map((c) => [...c.zeros, ...c.others])) };
+  }
+  const found = stepCuts(E, x);
+  const { period } = found || {};
+  const family = (p: U) => (period ? add(p, multiply(period, copies())) : p);
+  return found && { zeros: found.zeros.map(family), others: found.jumps.map(family) };
+}
+
+// Steps that cutsOfSteps does not know: realRoots would miss the jumps.
+function noSteps(E: U, x: U): void {
+  if (steps(E, x).length) {
+    stop('solve: cannot solve the inequality for ' + x);
+  }
+}
+
+function hasConstantSign(E: U, x: U): boolean {
+  return [TESTLT, TESTGT].every((op) =>
+    isNumericAtom(periodicPieces([{ op: symbol(op), E }], x, undefined))
+  );
+}
+
+// E = 0 where E has steps and vanishes on whole intervals, as a condition:
+// floor(x) = floor(2*x) for 0 <= x < 1/2. undefined when there is none and when E is 0
+// everywhere.
+export function solveStepIntervals(equation: U, x: U, n?: U): U | undefined {
+  const E = modAsFloor(equation, x);
+  const [k] = steps(E, x);
+  if (!k || isResidueEquation(equation, x)) {
+    return undefined;
+  }
+  if (Find(subst(E, k, usr_symbol('solve_u')), x) && !(stepCuts(E, x) || { isFlat: false }).isFlat) {
+    return undefined;
+  }
+  const result = solveInequalities(
+    [TESTGE, TESTLE].map((op) => makeList(symbol(op), E, Constants.zero)),
+    x,
+    n
+  );
+  if (result === Constants.zero) {
+    stop('solve: no solution');
+  }
+  return result === Constants.one ? undefined : result;
+}
+
 // ------------------------------------------------------------- sin, cos, tan
 
-// Relations with sin, cos or tan of x. Alone they repeat with a period and
+// sin, cos, tan of x, or steps that repeat such as x-floor(x)
+function repeats(E: U, x: U): boolean {
+  return hasTrig(E, x) || stepPeriod(E, x) !== undefined;
+}
+
+// Relations with sin, cos or tan of x, or with mod(x,m). Alone they repeat with a period and
 // the answer is that of one period, or with n all of them. Together with
 // relations that bound x, or with a known sign of x, every piece in the
 // bounded range is listed.
 function solvePeriodic(active: Side[], x: U, n: U | undefined): U {
-  let trig = active.filter(({ E }) => hasTrig(E, x));
+  let trig = active.filter(({ E }) => repeats(E, x));
   const rest = active.filter((s) => !trig.includes(s));
   const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
 
   // always or never true: sin(x) < 2
   // x*sin(x) does not repeat
-  const mixed = (s: Side) => Find(withoutTrig(s.E), x);
+  const mixed = (s: Side) => !stepPeriod(s.E, x) && Find(withoutTrig(s.E), x);
   const alone = trig.map((s) => (mixed(s) ? undefined : periodicPieces([s], x, n)));
   if (alone.some((p) => p === Constants.zero)) {
     return Constants.zero;
@@ -264,7 +349,7 @@ function solvePeriodic(active: Side[], x: U, n: U | undefined): U {
 
 // The answer on the circle of one common period P: the true pieces, joined
 // across the end of the period, each moved to the copy whose middle is
-// closest to 0. With n the period is the smallest one of the answer and
+// closest to 0, or that starts in [0,P) when there are only steps. With n the period is the smallest one of the answer and
 // n*P is added to every bound.
 function periodicPieces(active: Side[], x: U, n: U | undefined): U {
   let P = commonPeriod(active, x);
@@ -338,7 +423,10 @@ function periodicPieces(active: Side[], x: U, n: U | undefined): U {
     }
     const lo = toNumber(twice[start >> 1]);
     const hi = toNumber(twice[(end + 1) >> 1]);
-    const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
+    // mod(x,3) > 1 from 1 to 3, as the solutions of mod(x,3) = 1
+    const shift = active.some(({ E }) => hasTrig(E, x))
+      ? -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9)
+      : -Math.floor(lo / period + 1e-9);
     const offset = multiply(
       P,
       n === undefined ? integer(shift) : add(integer(shift), n)
@@ -368,7 +456,8 @@ function distinctCuts(cutSets: Cuts[]): U[] {
     .sort((a, b) => toNumber(a) - toNumber(b));
 }
 
-// The smallest common period of sin, cos (2*pi/c) and tan (pi/c) of c*x+d.
+// The smallest common period of sin, cos (2*pi/c) and tan (pi/c) of c*x+d and
+// of the steps.
 function commonPeriod(active: Side[], x: U): U {
   const periods: U[] = [];
   const collect = (p: U) => {
@@ -391,7 +480,10 @@ function commonPeriod(active: Side[], x: U): U {
     const full = car(p) === symbol(TAN) ? symbol(PI) : multiply(integer(2), symbol(PI));
     periods.push(divide(full, size < 0 ? negate(c) : c));
   };
-  active.forEach(({ E }) => collect(E));
+  active.forEach(({ E }) => {
+    const own = stepPeriod(E, x);
+    own ? periods.push(own) : collect(E);
+  });
   return commonMultiple(periods) || stop('solve: the inequality has no period');
 }
 
@@ -411,6 +503,10 @@ export function commonMultiple(ps: U[]): U | undefined {
 
 // The cuts of E as families in an integer, every copy of them.
 function cutFamilies(E: U, x: U): Cuts {
+  const own = cutsOfSteps(E, x, (p) => cutFamilies(p, x));
+  if (own) {
+    return own;
+  }
   const line = piecesOfLine(E, x);
   if (line) {
     return cutsOfCases(line, x, (p) => cutFamilies(p, x));
@@ -418,6 +514,7 @@ function cutFamilies(E: U, x: U): Cuts {
   if (hasExtremum(E, x)) {
     return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
   }
+  noSteps(E, x);
   const R = rationalize(E);
   const solved = (p: U) => periodicRoots(p, x);
   const tans: U[] = [];

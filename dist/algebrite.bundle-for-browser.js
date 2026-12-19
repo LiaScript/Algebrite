@@ -16028,7 +16028,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
+      exports.tidySolutions = exports.holds = exports.exactRoots = exports.isResidueEquation = exports.kernels = exports.solveCases = exports.solveEquation = exports.solveWithFamily = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -16050,6 +16050,7 @@
       var is_1 = require_is();
       var list_1 = require_list();
       var misc_1 = require_misc();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var piecewise_1 = require_piecewise();
@@ -16059,6 +16060,7 @@
       var roots_1 = require_roots();
       var simplify_1 = require_simplify();
       var solve_inequality_1 = require_solve_inequality();
+      var solve_steps_1 = require_solve_steps();
       var subst_1 = require_subst();
       var MAX_DEPTH = 6;
       var family;
@@ -16090,6 +16092,10 @@
         }
         if (depth > MAX_DEPTH) {
           cannot(x);
+        }
+        const bySteps = depth === 0 && isResidueEquation(E, x) ? residues(E, x) : solveWithSteps(E, x);
+        if (bySteps !== void 0) {
+          return bySteps;
         }
         if (piecewise_1.hasExtremum(E, x) && !piecewise_1.hasPiecewise(E)) {
           return solveCases(E, x, depth) || solveExtrema(E, x, depth);
@@ -16127,7 +16133,7 @@
               return line && forms.length === 1 ? run_1.stop("solve: infinitely many solutions") : cannot(x);
             }
             if (find_1.Find(f, x)) {
-              candidates.push(...line && fourier_1.hasTrig(f, x) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1));
+              candidates.push(...line && (fourier_1.hasTrig(f, x) || solve_steps_1.stepPeriod(mod_1.modAsFloor(f, x), x)) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1));
             }
           }
         }
@@ -16155,7 +16161,7 @@
       }
       function solveExtrema(E, x, depth) {
         const b = piecewise_1.extremaBranches(E, x);
-        if (!b) {
+        if (!b || fourier_1.steps(mod_1.modAsFloor(E, x), x).length) {
           return cannot(x);
         }
         const isZero = (f) => is_1.isZeroAtomOrTensor(simplify_1.simplify(f));
@@ -16254,7 +16260,7 @@
           return lambert;
         }
         if (kinds.includes("other")) {
-          return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
+          cannot(x);
         }
         const u = symbol_1.usr_symbol("solve_u");
         if (ks.length > 1 && kinds.some(isHyperbolic)) {
@@ -16304,33 +16310,30 @@
         return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
       }
       var MAX_RESIDUES = 1e4;
-      function realRemainder(E, ks, x) {
-        const [k] = ks;
-        const [g, m] = [defs_1.cadr(k), defs_1.caddr(k)];
-        const u = symbol_1.usr_symbol("solve_u");
-        const Eu = subst_1.subst(E, k, u);
-        if (ks.length !== 1 || defs_1.car(k) !== symbol_1.symbol(defs_1.MOD) || find_1.Find(m, x) || find_1.Find(Eu, x) || assume_1.hasSymbol(m)) {
-          return void 0;
-        }
-        if (!is_1.ispolyexpandedform(g, x) || !is_1.ispolyexpandedform(Eu, u) || coeff_1.coeff(g, x).length !== 2) {
-          return void 0;
-        }
-        const [b, a] = coeff_1.coeff(g, x);
-        const remainders = exactRoots(Eu, u);
-        if ([a, b, m, ...remainders].every(is_1.isinteger) || remainders.some((c) => assume_1.hasSymbol(c))) {
-          return void 0;
-        }
-        return remainders.filter((c) => {
-          const part = toNumber(multiply_1.divide(c, m));
-          return part >= 0 && part < 1;
-        }).map((c) => periodic(multiply_1.divide(add_1.subtract(c, b), a), multiply_1.divide(m, a)));
-      }
-      function residues(E, ks, x) {
-        const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x) && coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
+      function isResidueEquation(E, x) {
+        const integers = (p) => p === x || is_1.isinteger(p) || defs_1.iscons(p) && p.tail().every(integers);
+        const ks = kernels(E, x);
         const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
-        if (!ks.every(isMod) || find_1.Find(rest, x) || assume_1.hasSymbol(rest)) {
+        const u = symbol_1.usr_symbol("solve_u");
+        return find_1.Find(E, symbol_1.symbol(defs_1.MOD)) && integers(E) && !find_1.Find(rest, x) && ks.every((k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x)) && (ks.length > 1 || exactRoots(subst_1.subst(E, ks[0], u), u).every(is_1.isinteger));
+      }
+      exports.isResidueEquation = isResidueEquation;
+      function solveWithSteps(equation, x) {
+        const E = mod_1.modAsFloor(equation, x);
+        const found = solve_steps_1.stepCuts(E, x);
+        if (!found) {
           return void 0;
         }
+        if (found.isFlat) {
+          return run_1.stop("solve: infinitely many solutions");
+        }
+        const { period } = found;
+        const end = period ? toNumber(period) - 1e-9 : Infinity;
+        const solutions = [...found.zeros, ...found.jumps].filter((c) => toNumber(c) < end && holds(E, x, c));
+        return period ? solutions.map((c) => periodic(c, period)) : solutions;
+      }
+      function residues(E, x) {
+        const ks = kernels(E, x);
         const L = ks.reduce((l, k) => big_integer_1.default.lcm(l, defs_1.caddr(k).a), big_integer_1.default.one);
         if (L.greater(MAX_RESIDUES)) {
           return run_1.stop("solve: the modulus is too large");
@@ -17041,6 +17044,212 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/solve_steps.js
+  var require_solve_steps = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/solve_steps.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.stepPeriod = exports.stepCuts = void 0;
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var fourier_1 = require_fourier();
+      var is_1 = require_is();
+      var multiply_1 = require_multiply();
+      var simplify_1 = require_simplify();
+      var solve_inequality_1 = require_solve_inequality();
+      var solve_transcendental_1 = require_solve_transcendental();
+      var subst_1 = require_subst();
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var MAX_JUMPS = 200;
+      function stepCuts(E, x) {
+        const spread = withoutSteps(E, x);
+        if (!spread) {
+          return void 0;
+        }
+        const period = periodOf(spread, x);
+        const regions = period ? [[0, toNumber(period)]] : regionsOfZeros(spread.M, x);
+        if (!regions) {
+          return void 0;
+        }
+        const out = { zeros: [], jumps: [], isFlat: false, period };
+        return regions.every(([lo, hi]) => collect(E, x, lo, hi, out)) ? out : void 0;
+      }
+      exports.stepCuts = stepCuts;
+      function stepPeriod(E, x) {
+        const spread = withoutSteps(E, x);
+        return spread && periodOf(spread, x);
+      }
+      exports.stepPeriod = stepPeriod;
+      function innermost(E, x) {
+        return fourier_1.steps(E, x).find((k) => fourier_1.steps(defs_1.cadr(k), x).length === 0);
+      }
+      function withoutSteps(E, x) {
+        let M = E;
+        const args = [];
+        for (let k = innermost(M, x); k; k = innermost(M, x)) {
+          const g = defs_1.cadr(k);
+          const t = symbol_1.usr_symbol(REST + args.length);
+          args.push(g);
+          const value = defs_1.car(k) === symbol_1.symbol(defs_1.CEILING) ? add_1.add(g, t) : add_1.subtract(defs_1.car(k) === symbol_1.symbol(defs_1.ROUND) ? add_1.add(g, bignum_1.rational(1, 2)) : g, t);
+          M = eval_1.Eval(subst_1.subst(M, k, value));
+        }
+        return args.length ? { M, args } : void 0;
+      }
+      var REST = "solve_t";
+      function periodOf({ M, args }, x) {
+        if (find_1.Find(M, x)) {
+          return void 0;
+        }
+        const periods = [];
+        for (const g of args) {
+          const cs = is_1.ispolyexpandedform(g, x) ? coeff_1.coeff(g, x) : [];
+          const size = cs.length === 2 ? toNumber(cs[1]) : NaN;
+          if (Number.isNaN(size)) {
+            return void 0;
+          }
+          periods.push(multiply_1.divide(defs_1.Constants.one, size < 0 ? multiply_1.negate(cs[1]) : cs[1]));
+        }
+        return solve_inequality_1.commonMultiple(periods);
+      }
+      function regionsOfZeros(M, x) {
+        const cs = is_1.ispolyexpandedform(M, x) ? rangesOfCoefficients(M, x) : void 0;
+        if (!cs || cs.length < 2) {
+          return void 0;
+        }
+        const [a, b] = cs[cs.length - 1];
+        if (a <= 0 && b >= 0) {
+          return void 0;
+        }
+        const largest = Math.max(...cs.slice(0, -1).map(([p, q]) => Math.max(-p, q)));
+        const bound = 1 + largest / Math.min(Math.abs(a), Math.abs(b));
+        if (!(bound < 1e12)) {
+          return void 0;
+        }
+        const out = [];
+        const walk = (lo, hi) => {
+          run_1.check_esc_flag();
+          const [p, q] = rangeOfPolynomial(cs, [lo, hi]);
+          if (p > 0 || q < 0) {
+            return;
+          }
+          const last = out[out.length - 1];
+          if (hi - lo > 0.25) {
+            walk(lo, (lo + hi) / 2);
+            walk((lo + hi) / 2, hi);
+          } else if (last && last[1] === lo) {
+            last[1] = hi;
+          } else if (out.push([lo, hi]) > MAX_JUMPS) {
+            run_1.stop("solve: too many intervals");
+          }
+        };
+        walk(-bound, bound);
+        return out;
+      }
+      function collect(E, x, lo, hi, out) {
+        run_1.check_esc_flag();
+        const k = innermost(E, x);
+        if (!k) {
+          if (is_1.isZeroAtomOrTensor(simplify_1.simplify(E))) {
+            out.isFlat = true;
+            return true;
+          }
+          const zeros = find_1.Find(E, x) ? solve_inequality_1.zerosBetween(E, x, bignum_1.double(lo), bignum_1.double(hi)) : [];
+          return zeros !== null && out.zeros.push(...zeros) >= 0;
+        }
+        const jumps = jumpsBetween(k, x, lo, hi);
+        if (!jumps) {
+          return false;
+        }
+        out.jumps.push(...jumps);
+        if (out.jumps.length > 4 * MAX_JUMPS) {
+          run_1.stop("solve: too many intervals");
+        }
+        const bounds = [lo, ...jumps.map(toNumber).sort((a, b) => a - b), hi];
+        return bounds.slice(1).every((b, i) => {
+          const a = bounds[i];
+          if (b - a < 1e-9) {
+            return true;
+          }
+          const value = toNumber(subst_1.subst(k, x, bignum_1.double((a + b) / 2)));
+          return !Number.isNaN(value) && collect(eval_1.Eval(subst_1.subst(E, k, bignum_1.integer(value))), x, a, b, out);
+        });
+      }
+      function jumpsBetween(k, x, lo, hi) {
+        const g = defs_1.cadr(k);
+        const cs = is_1.ispolyexpandedform(g, x) ? rangesOfCoefficients(g, x) : void 0;
+        if (!cs) {
+          return void 0;
+        }
+        const shift = defs_1.car(k) === symbol_1.symbol(defs_1.ROUND) ? bignum_1.rational(1, 2) : defs_1.Constants.zero;
+        const [p, q] = rangeOfPolynomial(cs, [lo, hi]).map((v) => v - toNumber(shift));
+        const [from, to] = [Math.ceil(p), Math.floor(q)];
+        if (to - from > MAX_JUMPS) {
+          run_1.stop("solve: too many intervals");
+        }
+        const out = [];
+        for (let n = from; n <= to; n++) {
+          const at = solve_transcendental_1.exactRoots(add_1.subtract(g, add_1.add(bignum_1.integer(n), shift)), x);
+          out.push(...at.filter((u) => toNumber(u) >= lo - 1e-9 && toNumber(u) <= hi + 1e-9));
+        }
+        return out;
+      }
+      function rangesOfCoefficients(p, x) {
+        const cs = coeff_1.coeff(p, x).map(rangeOf);
+        return cs.every((c) => !Number.isNaN(c[0] + c[1])) ? cs : void 0;
+      }
+      function rangeOf(p) {
+        if (isRest(p)) {
+          return [0, 1];
+        }
+        if (defs_1.iscons(p) && hasRest(p)) {
+          if (defs_1.isadd(p)) {
+            return p.tail().map(rangeOf).reduce(plus);
+          }
+          if (defs_1.ismultiply(p)) {
+            return p.tail().map(rangeOf).reduce(times);
+          }
+          if (defs_1.car(p) === symbol_1.symbol(defs_1.ABS)) {
+            const [a, b] = rangeOf(defs_1.cadr(p));
+            return [Math.max(a, -b, 0), Math.max(-a, b)];
+          }
+          const n = toNumber(defs_1.caddr(p));
+          if (defs_1.ispower(p) && is_1.isinteger(defs_1.caddr(p)) && n > 0 && n < 100) {
+            const base = rangeOf(defs_1.cadr(p));
+            return Array.from({ length: n }, () => base).reduce(times);
+          }
+          return [NaN, NaN];
+        }
+        const v = toNumber(p);
+        return [v, v];
+      }
+      var isRest = (p) => !defs_1.iscons(p) && `${p}`.startsWith(REST);
+      function hasRest(p) {
+        return isRest(p) || defs_1.iscons(p) && p.tail().some(hasRest);
+      }
+      var plus = ([a, b], [c, d]) => [a + c, b + d];
+      function times([a, b], [c, d]) {
+        const all = [a * c, a * d, b * c, b * d];
+        return [Math.min(...all), Math.max(...all)];
+      }
+      function rangeOfPolynomial(cs, X) {
+        const [a, b] = [...cs].reverse().reduce((acc, c) => plus(times(acc, X), c));
+        const size = Math.max(Math.abs(X[0]), Math.abs(X[1]));
+        const pad = 1e-13 * cs.reduce((s, [p, q], i) => s + Math.max(-p, q) * Math.pow(size, i), 1);
+        return [a - pad, b + pad];
+      }
+      function toNumber(p) {
+        const f = float_1.zzfloat(p);
+        return defs_1.isdouble(f) ? f.d : NaN;
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/solve_inequality.js
   var require_solve_inequality = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/solve_inequality.js"(exports) {
@@ -17049,7 +17258,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
+      exports.domainArgs = exports.solveStep = exports.solveIntervals = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveStepIntervals = exports.solveInequalities = exports.solveInequality = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -17060,6 +17269,8 @@
       var assume_1 = require_assume();
       var coeff_1 = require_coeff();
       var derivative_1 = require_derivative();
+      var floor_1 = require_floor();
+      var fourier_1 = require_fourier();
       var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var piecewise_1 = require_piecewise();
@@ -17069,11 +17280,13 @@
       var cos_1 = require_cos();
       var denominator_1 = require_denominator();
       var eval_1 = require_eval();
+      var misc_1 = require_misc();
       var float_1 = require_float();
       var is_1 = require_is();
       var list_1 = require_list();
       var numerator_1 = require_numerator();
       var rationalize_1 = require_rationalize();
+      var solve_steps_1 = require_solve_steps();
       var solve_transcendental_1 = require_solve_transcendental();
       var subst_1 = require_subst();
       function solveInequality(rel, x, n) {
@@ -17106,7 +17319,7 @@
         if (active.length === 0) {
           return defs_1.Constants.one;
         }
-        if (active.some(({ E }) => hasTrig(E, x))) {
+        if (active.some(({ E }) => repeats(E, x))) {
           return solvePeriodic(active, x, n);
         }
         const cutSets = active.map(({ E }) => cutsOnLine(E, x));
@@ -17115,6 +17328,13 @@
       }
       exports.solveInequalities = solveInequalities;
       function cutsOnLine(E, x) {
+        const own = cutsOfSteps(E, x, (p) => cutsOnLine(p, x));
+        if (own) {
+          if (solve_steps_1.stepPeriod(E, x) && !hasConstantSign(E, x)) {
+            run_1.stop("solve: infinitely many intervals, bound x on both sides");
+          }
+          return solve_steps_1.stepPeriod(E, x) ? { zeros: [], others: [] } : own;
+        }
         const line = piecewise_1.piecesOfLine(E, x);
         if (line) {
           return cutsOfCases(line, x, (p) => cutsOnLine(p, x));
@@ -17122,6 +17342,7 @@
         if (piecewise_1.hasExtremum(E, x)) {
           return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
         }
+        noSteps(E, x);
         const R = rationalize_1.rationalize(E);
         return {
           zeros: realRoots(numerator_1.numerator(R), x),
@@ -17176,11 +17397,63 @@
         }
         return segments;
       }
+      function cutsOfSteps(E, x, cuts) {
+        const [k] = fourier_1.steps(E, x);
+        if (!k) {
+          return void 0;
+        }
+        const u = symbol_1.usr_symbol("solve_u");
+        const Eu = eval_1.Eval(subst_1.subst(E, k, u));
+        if (!find_1.Find(Eu, x) && !hasTrig(Eu, u)) {
+          const { zeros, others } = cutsOnLine(Eu, u);
+          const half = defs_1.car(k) === symbol_1.symbol(defs_1.ROUND) ? bignum_1.rational(1, 2) : defs_1.Constants.zero;
+          const all = [...zeros, ...others].reduce((acc, r) => {
+            if (!(Math.abs(toNumber(r)) < 1e12)) {
+              run_1.stop("solve: cannot solve the inequality for " + x);
+            }
+            const at = [-1, 0, 1].map((i) => add_1.add(floor_1.yfloor(r), add_1.add(bignum_1.integer(i), half)));
+            return acc.concat(at.filter((v) => !acc.some((w) => misc_1.equal(v, w))));
+          }, []);
+          const result = all.map((c) => cuts(add_1.subtract(defs_1.cadr(k), c)));
+          return { zeros: [], others: [].concat(...result.map((c) => [...c.zeros, ...c.others])) };
+        }
+        const found = solve_steps_1.stepCuts(E, x);
+        const { period } = found || {};
+        const family = (p) => period ? add_1.add(p, multiply_1.multiply(period, copies())) : p;
+        return found && { zeros: found.zeros.map(family), others: found.jumps.map(family) };
+      }
+      function noSteps(E, x) {
+        if (fourier_1.steps(E, x).length) {
+          run_1.stop("solve: cannot solve the inequality for " + x);
+        }
+      }
+      function hasConstantSign(E, x) {
+        return [defs_1.TESTLT, defs_1.TESTGT].every((op) => defs_1.isNumericAtom(periodicPieces([{ op: symbol_1.symbol(op), E }], x, void 0)));
+      }
+      function solveStepIntervals(equation, x, n) {
+        const E = mod_1.modAsFloor(equation, x);
+        const [k] = fourier_1.steps(E, x);
+        if (!k || solve_transcendental_1.isResidueEquation(equation, x)) {
+          return void 0;
+        }
+        if (find_1.Find(subst_1.subst(E, k, symbol_1.usr_symbol("solve_u")), x) && !(solve_steps_1.stepCuts(E, x) || { isFlat: false }).isFlat) {
+          return void 0;
+        }
+        const result = solveInequalities([defs_1.TESTGE, defs_1.TESTLE].map((op) => list_1.makeList(symbol_1.symbol(op), E, defs_1.Constants.zero)), x, n);
+        if (result === defs_1.Constants.zero) {
+          run_1.stop("solve: no solution");
+        }
+        return result === defs_1.Constants.one ? void 0 : result;
+      }
+      exports.solveStepIntervals = solveStepIntervals;
+      function repeats(E, x) {
+        return hasTrig(E, x) || solve_steps_1.stepPeriod(E, x) !== void 0;
+      }
       function solvePeriodic(active, x, n) {
-        let trig = active.filter(({ E }) => hasTrig(E, x));
+        let trig = active.filter(({ E }) => repeats(E, x));
         const rest = active.filter((s) => !trig.includes(s));
         const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
-        const mixed = (s) => find_1.Find(withoutTrig(s.E), x);
+        const mixed = (s) => !solve_steps_1.stepPeriod(s.E, x) && find_1.Find(withoutTrig(s.E), x);
         const alone = trig.map((s) => mixed(s) ? void 0 : periodicPieces([s], x, n));
         if (alone.some((p) => p === defs_1.Constants.zero)) {
           return defs_1.Constants.zero;
@@ -17274,7 +17547,7 @@
           }
           const lo = toNumber(twice[start >> 1]);
           const hi = toNumber(twice[end + 1 >> 1]);
-          const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
+          const shift = active.some(({ E }) => hasTrig(E, x)) ? -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9) : -Math.floor(lo / period + 1e-9);
           const offset = multiply_1.multiply(P, n === void 0 ? bignum_1.integer(shift) : add_1.add(bignum_1.integer(shift), n));
           const moved = twice.map((p) => add_1.add(p, offset));
           pieces.push({ at: lo + shift * period, condition: piece(x, moved, start + 1, end + 1) });
@@ -17310,7 +17583,10 @@
           const full = defs_1.car(p) === symbol_1.symbol(defs_1.TAN) ? symbol_1.symbol(defs_1.PI) : multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
           periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
         };
-        active.forEach(({ E }) => collect(E));
+        active.forEach(({ E }) => {
+          const own = solve_steps_1.stepPeriod(E, x);
+          own ? periods.push(own) : collect(E);
+        });
         return commonMultiple(periods) || run_1.stop("solve: the inequality has no period");
       }
       function commonMultiple(ps) {
@@ -17326,6 +17602,10 @@
       }
       exports.commonMultiple = commonMultiple;
       function cutFamilies(E, x) {
+        const own = cutsOfSteps(E, x, (p) => cutFamilies(p, x));
+        if (own) {
+          return own;
+        }
         const line = piecewise_1.piecesOfLine(E, x);
         if (line) {
           return cutsOfCases(line, x, (p) => cutFamilies(p, x));
@@ -17333,6 +17613,7 @@
         if (piecewise_1.hasExtremum(E, x)) {
           return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
         }
+        noSteps(E, x);
         const R = rationalize_1.rationalize(E);
         const solved = (p) => periodicRoots(p, x);
         const tans = [];
@@ -21217,6 +21498,7 @@
       var laplace_1 = require_laplace();
       var list_1 = require_list();
       var misc_1 = require_misc();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var piecewise_1 = require_piecewise();
       var power_1 = require_power();
@@ -21357,6 +21639,9 @@
       }
       exports.zeros = zeros;
       function realZeros(u, x) {
+        if (steps(mod_1.modAsFloor(u, x), x).length) {
+          return null;
+        }
         let sols;
         try {
           sols = solve_transcendental_1.solveEquation(u, x);
@@ -29599,15 +29884,15 @@ FACTOR=${p8}`);
         if (is_1.ispolyexpandedform(POLY1, X1)) {
           return roots_1.keepAssumedRoots(roots_1.roots(POLY1, X1), X1, "solve");
         }
+        const family = integerOfFamily(p1, POLY1);
         const step = solve_inequality_1.solveStep(POLY1, X1);
         if (step) {
           return step;
         }
-        const intervals = solve_inequality_1.solveIntervals(POLY1, X1);
+        const intervals = solve_inequality_1.solveStepIntervals(POLY1, X1, family) || solve_inequality_1.solveIntervals(POLY1, X1);
         if (intervals) {
           return intervals;
         }
-        const family = integerOfFamily(p1, POLY1);
         const sols = solve_transcendental_1.tidySolutions(solve_transcendental_1.solveWithFamily(POLY1, X1, family), family);
         if (sols.length === 0) {
           run_1.stop("solve: no solution");
