@@ -46,6 +46,7 @@ import { derivative } from './derivative';
 import { Eval } from './eval';
 import { factorpoly } from './factorpoly';
 import { zzfloat } from './float';
+import { hasTrig } from './fourier';
 import { gcd } from './gcd';
 import {
   iscomplexnumberdouble,
@@ -59,12 +60,13 @@ import { makeList } from './list';
 import { equal, exponential, yyexpand } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
-import { extremaBranches, hasExtremum } from './piecewise';
+import { extremaBranches, hasExtremum, hasPiecewise, openCondition, piecesOfLine, resolvePiecewiseAll } from './piecewise';
 import { power } from './power';
 import { divpoly } from './quotient';
 import { rationalize } from './rationalize';
 import { rootsList } from './roots';
 import { simplify } from './simplify';
+import { zerosBetween } from './solve_inequality';
 import { subst } from './subst';
 
 // Equations that are not polynomial in x: the expression is written as a
@@ -109,11 +111,12 @@ export function solveWithFamily(E: U, x: U, n: U | undefined): U[] {
   if (n === undefined) {
     return solveEquation(E, x);
   }
+  const outer = family;
   family = n;
   try {
     return withSign(n, 'integer', () => solveEquation(E, x));
   } finally {
-    family = undefined;
+    family = outer;
   }
 }
 
@@ -136,8 +139,8 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
   if (depth > MAX_DEPTH) {
     cannot(x);
   }
-  if (hasExtremum(E, x)) {
-    return solveExtrema(E, x, depth);
+  if (hasExtremum(E, x) && !hasPiecewise(E)) {
+    return solveCases(E, x, depth) || solveExtrema(E, x, depth);
   }
   const factors = factorsWith(E, x);
   if (factors.length > 1) {
@@ -145,11 +148,73 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
       .reduce<U[]>((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), [])
       .filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
   }
+  const byCases = solveCases(E, x, depth);
+  if (byCases !== undefined) {
+    return byCases;
+  }
   const R = rationalize(E);
   const candidates = isone(denominator(R))
     ? solveInKernel(E, x, depth)
     : solveEquation(numerator(R), x, depth + 1);
   return candidates.filter((c) => holds(E, x, c));
+}
+
+// piecewise, abs, sgn, min and max: the equation of the case that holds on each piece
+// of the line, and the solutions that hold in E itself. The break points are
+// candidates, too: piecewise(5,x==2,x) = 5. Without break points on the line
+// (a parameter) every branch of a piecewise is tried everywhere. undefined
+// when the kernels of E have to do: abs(x-a), abs(sin(x)).
+function solveCases(E: U, x: U, depth: number): U[] | undefined {
+  const own = hasPiecewise(E);
+  if (!own && hasTrig(E, x)) {
+    return undefined;
+  }
+  const line = piecesOfLine(E, x);
+  if (!line && !own) {
+    return undefined;
+  }
+  const pieces = line
+    ? line.pieces
+    : [{ lo: NaN, hi: NaN, forms: (resolvePiecewiseAll(E, () => undefined) || cannot(x)).map(Eval) }];
+  const candidates: U[] = line ? [...line.cuts] : [];
+  for (const { lo, hi, forms } of pieces) {
+    for (const f of forms) {
+      if (isZeroAtomOrTensor(simplify(f))) {
+        return line && forms.length === 1 ? stop('solve: infinitely many solutions') : cannot(x);
+      }
+      if (Find(f, x)) {
+        candidates.push(...(line && hasTrig(f, x) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1)));
+      }
+    }
+  }
+  return candidates.filter(
+    (c) => (isdouble(zzfloat(c)) || hasSymbol(c)) && holds(E, x, c) && isDecided(E, x, c)
+  );
+}
+
+// holds() keeps what it cannot decide. A number must be a solution for every
+// value of the parameters, abs(0) = a is none, and a solution that depends on
+// a condition (4 in piecewise(x,x<a,x^2) = 4) is not returned without it.
+function isDecided(E: U, x: U, c: U): boolean {
+  const v = Eval(subst(E, x, c));
+  const open = openCondition(v);
+  if (open) {
+    stop(`solve: the solution ${x}=${c} depends on ${open}`);
+  }
+  return hasSymbol(c) || !hasSymbol(v) || isZeroAtomOrTensor(simplify(v));
+}
+
+// all zeros on a piece of the line, not those of one period
+function trigZeros(f: U, x: U, lo: number, hi: number): U[] {
+  if (Number.isFinite(lo) && Number.isFinite(hi)) {
+    return zerosBetween(f, x, double(lo), double(hi)) || cannot(x);
+  }
+  const n = usr_symbol('n of the period');
+  const sols = solveWithFamily(f, x, n);
+  if (sols.some((s) => Find(s, n) && !notReal(s))) {
+    stop('solve: infinitely many solutions');
+  }
+  return sols;
 }
 
 // max(x,1) = 2: every argument in place of the max, x = 2 and 1 = 2, and the
@@ -270,7 +335,8 @@ function kind(k: U, x: U): Kind {
   };
   const f = car(k);
   const name = issymbol(f) ? f.printname : '';
-  return fns[name] && !Find(cadr(k), f) ? fns[name] : 'other';
+  // abs inside abs: abs(abs(x)-a) = 1 is solved from the outside
+  return fns[name] && (fns[name] === 'abs' || !Find(cadr(k), f)) ? fns[name] : 'other';
 }
 
 function solveInKernel(E: U, x: U, depth: number): U[] {

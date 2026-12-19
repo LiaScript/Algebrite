@@ -10,6 +10,7 @@ const bigfloat_1 = require("./bigfloat");
 const float_1 = require("./float");
 const is_1 = require("./is");
 const list_1 = require("./list");
+const piecewise_1 = require("./piecewise");
 const scan_1 = require("./scan");
 const PROPERTIES = {
     real: { real: true },
@@ -324,6 +325,12 @@ function powerFacts(base, exponent) {
 function functionFacts(p) {
     var _a, _b, _c;
     const f = defs_1.car(p);
+    // one of the arguments, one of the values
+    if (piecewise_1.isExtremum(p) || piecewise_1.isPiecewise(p)) {
+        const args = p.tail();
+        const values = piecewise_1.isExtremum(p) ? args : args.filter((_, i) => i % 2 === 0);
+        return values.every((v) => facts(v).real) ? { real: true } : {};
+    }
     const arg = facts(defs_1.cadr(p));
     if (f === symbol_1.symbol(defs_1.ABS)) {
         return (_a = close({ real: true, negative: false, zero: arg.zero })) !== null && _a !== void 0 ? _a : {};

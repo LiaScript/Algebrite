@@ -7,6 +7,7 @@ import {
   cadr,
   car,
   CEILING,
+  Cons,
   Constants,
   COS,
   COSH,
@@ -47,6 +48,7 @@ import { certifiedSign } from './bigfloat';
 import { zzfloat } from './float';
 import { isinteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
+import { isExtremum, isPiecewise } from './piecewise';
 import { build_tensor } from './scan';
 
 /* assume ==================================================================
@@ -381,6 +383,12 @@ function powerFacts(base: U, exponent: U): Facts {
 
 function functionFacts(p: U): Facts {
   const f = car(p);
+  // one of the arguments, one of the values
+  if (isExtremum(p) || isPiecewise(p)) {
+    const args = (p as Cons).tail();
+    const values = isExtremum(p) ? args : args.filter((_, i) => i % 2 === 0);
+    return values.every((v) => facts(v).real) ? { real: true } : {};
+  }
   const arg = facts(cadr(p));
   if (f === symbol(ABS)) {
     return close({ real: true, negative: false, zero: arg.zero }) ?? {};

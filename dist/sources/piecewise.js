@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -127,17 +127,31 @@ exports.mapPiecewise = mapPiecewise;
 function activeBranch(p, X, at) {
     const { pairs, otherwise } = branches(p);
     for (const [value, condition] of pairs) {
-        const c = evalCondition(subst_1.subst(condition, X, at));
-        if (!defs_1.isNumericAtom(c)) {
+        const c = truthAt(condition, X, at);
+        if (c === undefined) {
             return undefined;
         }
-        if (!is_1.isZeroAtomOrTensor(c)) {
+        if (c) {
             return value;
         }
     }
     return otherwise;
 }
 exports.activeBranch = activeBranch;
+function truthAt(condition, X, at) {
+    const c = evalCondition(subst_1.subst(condition, X, at));
+    return defs_1.isNumericAtom(c) ? !is_1.isZeroAtomOrTensor(c) : undefined;
+}
+// the first condition left open in p
+function openCondition(p) {
+    if (!defs_1.iscons(p)) {
+        return undefined;
+    }
+    return isPiecewise(p)
+        ? defs_1.caddr(p)
+        : p.tail().reduce((found, q) => found || openCondition(q), undefined);
+}
+exports.openCondition = openCondition;
 // p with every piecewise replaced by its branch at X = at
 function resolvePiecewise(p, X, at) {
     if (!defs_1.iscons(p)) {
@@ -194,6 +208,12 @@ exports.resolvePiecewiseAll = resolvePiecewiseAll;
 // one cannot be found.
 function breakPoints(p, X) {
     const cuts = [];
+    const cutAt = (u) => {
+        const { d } = float_1.zzfloat(u);
+        if (!cuts.some((c) => c.d === d)) {
+            cuts.push({ u, d });
+        }
+    };
     const walk = (q, inCondition) => {
         if (!defs_1.iscons(q) || !find_1.Find(q, X)) {
             return true;
@@ -214,12 +234,18 @@ function breakPoints(p, X) {
         if (!find_1.Find(g, X)) {
             return true;
         }
-        // min or max inside: where any two arguments are equal
-        const b = extremaBranches(g, X);
-        if (!b || fourier_1.hasTrig(g, X)) {
+        // piecewise inside: g may change its sign at a jump
+        const line = hasPiecewise(g) ? piecesOfLine(g, X) : { cuts: [], pieces: [{ forms: [g] }] };
+        if (!line || fourier_1.hasTrig(g, X)) {
             return false;
         }
-        for (const h of [...b.forms, ...b.differences]) {
+        line.cuts.forEach(cutAt);
+        // min or max inside: where any two arguments are equal
+        const bs = [].concat(...line.pieces.map((p) => p.forms)).map((f) => extremaBranches(f, X));
+        if (bs.some((b) => !b)) {
+            return false;
+        }
+        for (const h of [].concat(...bs.map((b) => [...b.forms, ...b.differences]))) {
             // x-1/x changes its sign at the pole, too
             const R = rationalize_1.rationalize(h);
             for (const r of [numerator_1.numerator(R), denominator_1.denominator(R)].filter((r) => find_1.Find(r, X))) {
@@ -227,12 +253,7 @@ function breakPoints(p, X) {
                 if (zeros === null) {
                     return false;
                 }
-                zeros.forEach((u) => {
-                    const { d } = float_1.zzfloat(u);
-                    if (!cuts.some((c) => c.d === d)) {
-                        cuts.push({ u, d });
-                    }
-                });
+                zeros.forEach(cutAt);
             }
         }
         return true;
@@ -250,6 +271,28 @@ function pieceAt(F, X, at) {
     const G = resolvePiecewise(F, X, bignum_1.double(at));
     return G === undefined ? undefined : eval_1.Eval(G);
 }
+function piecesOfLine(p, X) {
+    // p itself: abs(x-a) has no place on the line, but may stay in the forms
+    for (const q of [asPiecewise(p), p]) {
+        const cuts = hasPiecewise(q) ? breakPoints(q, X) : undefined;
+        if (cuts === undefined) {
+            continue;
+        }
+        const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+        const pieces = bounds.slice(1).map((hi, i) => {
+            const at = bignum_1.double(inside(bounds[i], hi));
+            return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+        });
+        if (pieces.every(({ forms }) => forms !== undefined)) {
+            return {
+                cuts: cuts.map((c) => c.u),
+                pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms.map(eval_1.Eval) }))
+            };
+        }
+    }
+    return undefined;
+}
+exports.piecesOfLine = piecesOfLine;
 // The integral of F from A to B (a and b as numbers, infinite allowed): the
 // interval is split at the break points and `definite` integrates the
 // active branch on every piece. undefined when the break points or the
@@ -324,6 +367,9 @@ exports.Eval_aspiecewise = Eval_aspiecewise;
 function asPiecewise(p) {
     if (!defs_1.iscons(p)) {
         return p;
+    }
+    if (isPiecewise(p)) {
+        return mapPiecewiseValues(p, asPiecewise);
     }
     const args = p.tail().map(asPiecewise);
     const [a] = args;

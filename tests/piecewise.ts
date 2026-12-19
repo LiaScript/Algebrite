@@ -1041,3 +1041,75 @@ run_test([
   'limit(piecewise(1,1/x>0,2),x,-inf)',
   '2',
 ]);
+
+// ---- solve: the case that holds on each piece of the line
+run_test([
+  'solve(abs(abs(x)-2)=1,x)',
+  '[-3,-1,1,3]',
+
+  'solve(abs(abs(abs(x)-3)-2)=1,x)',
+  '[-6,-4,-2,0,2,4,6]',
+
+  'solve(abs(abs(x)-a)=1,x)',
+  '[-1-a,1+a,1-a,-1+a]',
+
+  // the parts are 3 at least
+  'solve(abs(x-1)+abs(x+2)=-3,x)',
+  'Stop: solve: no solution',
+
+  // 3 from -2 to 1
+  'solve(abs(x-1)+abs(x+2)=3,x)',
+  'Stop: solve: infinitely many solutions',
+
+  'solve(abs(abs(x)-2)<1,x)',
+  'or(and(x>-3,x<-1),and(x>1,x<3))',
+
+  'solve(abs(x-1)+abs(x+2)<=3,x)',
+  'and(x>=-2,x<=1)',
+
+  'solve(sgn(x)*x=3,x)',
+  '[-3,3]',
+
+  // |2x+4| > |x+2| but at x = -2
+  'solve(max(abs(2*x+4),abs(x+2))=x+2,x)',
+  '-2',
+
+  // 2 and -3 lie in the other branch
+  'solve(piecewise(x^2,x<0,x+1)=4,x)',
+  '[-2,3]',
+
+  'solve(piecewise(x^2,x<0)=4,x)',
+  '-2',
+
+  // a single point has a value of its own
+  'solve(piecewise(1,x==2,x)=1,x)',
+  '[1,2]',
+
+  'solve(piecewise(x,x<0,1)=1,x)',
+  'Stop: solve: infinitely many solutions',
+
+  'solve(piecewise(x^2,x<0,x+1)>4,x)',
+  'or(x<-2,x>3)',
+
+  // the slope is 1 on both sides
+  'solve(piecewise(x,x<0,x+1)>1/2,x)',
+  'x>=0',
+
+  // the argument of abs jumps from 2 to -2 and has no zero
+  'solve(abs(piecewise(2,x<0,-2-x))=3,x)',
+  '1',
+
+  // every zero of the bounded piece, not those of one period
+  'solve(piecewise(sin(x),and(x>0,x<10),0)=1/2,x)',
+  '[1/6*pi,5/6*pi,13/6*pi,17/6*pi]',
+
+  'solve(piecewise(sin(x),x<0,x)=1/2,x)',
+  'Stop: solve: infinitely many solutions',
+
+  // 4 is a solution for a > 4 only
+  'solve(piecewise(x,x<a,x^2)=4,x)',
+  'Stop: solve: the solution x=4 depends on 4<a',
+
+  'solve(abs(x)=a,x)',
+  '[-a,a]',
+]);

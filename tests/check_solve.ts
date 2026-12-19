@@ -1,5 +1,5 @@
 import { run } from '../runtime/run';
-import { compileJs, setup_test, test } from '../test-harness';
+import { compileJs, randomNumbers, setup_test, test } from '../test-harness';
 
 // solve against the equation or inequality itself, evaluated as JavaScript
 // (not by Algebrite) on a grid: every solution fulfils it and none is missing.
@@ -60,7 +60,77 @@ function checkCondition(args: string, question: string, range = 7) {
   });
 }
 
+// abs, max and piecewise of linear and quadratic terms in one another; the
+// same in every run
+const random = randomNumbers(20261219);
+const pick = <T>(list: T[]): T => list[Math.floor(random() * list.length)];
+
+function randomCases(depth: number): string {
+  const c = () => pick([-3, -2, -1, 0, 1, 2, 3]);
+  const a = () => randomCases(depth - 1);
+  if (depth === 0) {
+    return pick([`(x+(${c()}))`, `(${c()}-x)`, `(2*x+(${c()}))`, `(x^2+(${c()}))`]);
+  }
+  return pick([
+    () => `abs(${a()}+(${c()}))`,
+    () => `abs(${a()}+(${c()}))`,
+    () => `(${a()}${pick(['+', '-'])}${a()})`,
+    () => `max(${a()},${a()})`,
+    () => `piecewise(${a()},x<${c()},${a()})`,
+    () => `piecewise(${a()},abs(x)<=${pick([1, 2, 3])},${a()},x>${c()},${a()})`,
+  ])();
+}
+
+function checkRandomEquation(left: string, right: string) {
+  const equation = `${left}=${right}`;
+  test(equation, (t) => {
+    const result = solve(`${equation},x`);
+    if (/does not contain the variable/.test(result)) {
+      return; // x cancels
+    }
+    const f = compile(`${left}-(${right})`);
+    const points = grid(-20, 20, 16000);
+    const flat = points.filter((x) => Math.abs(f(x)) < 1e-11).length > 3;
+    t.is(flat, /infinitely many/.test(result), result);
+    if (flat) {
+      return;
+    }
+    t.is(false, /Stop(?!: solve: no solution)/.test(result), result);
+    const solutions = /no solution/.test(result)
+      ? []
+      : result
+          .replace(/^\[|\]$/g, '')
+          .split(/,(?![^(]*\))/)
+          .filter((s) => !/(^|[^a-z])i([^a-z]|$)/.test(s))
+          .map((s) => compile(s)(0));
+    solutions.forEach((x) => t.is(true, Math.abs(f(x)) < 1e-8, `${x} of ${result} is no solution`));
+    const isFound = (x: number) => solutions.some((s) => Math.abs(s - x) < 1e-6);
+    [-3, -2, -1, 0, 1, 2, 3].forEach((x) => t.is(true, f(x) !== 0 || isFound(x), `${x} is missing in ${result}`));
+    points.slice(1).forEach((hi, k) => {
+      let lo = points[k];
+      if (f(lo) * f(hi) < 0) {
+        for (let i = 0; i < 40; i++) {
+          const mid = (lo + hi) / 2;
+          [lo, hi] = f(lo) * f(mid) <= 0 ? [lo, mid] : [mid, hi];
+        }
+        // a jump keeps its height
+        t.is(true, Math.abs(f(hi) - f(lo)) > 1e-6 || isFound(lo), `${lo} is missing in ${result}`);
+      }
+    });
+  });
+}
+
 setup_test(() => {
+  for (let i = 0; i < 150; i++) {
+    checkRandomEquation(randomCases(1 + (i % 3)), String(pick([0, 1, 2, 3, 'x', '2-x'])));
+    const q = `${randomCases(1 + (i % 3))}${pick(['<', '<=', '>', '>='])}${pick(['1', '2', 'x+1'])}`;
+    checkCondition(`${q},x`, q);
+  }
+
+  ['piecewise(sin(x),x<0,x)>1/2', 'abs(x-2)*sin(x)<0', 'piecewise(cos(x),abs(x)<3,x/4)>=0'].forEach((q) =>
+    checkCondition(`[${q},x>-6,x<6],x`, `and(${q},x>-6,x<6)`)
+  );
+
   [
     'sinh(x)=2',
     'cosh(x)=2',

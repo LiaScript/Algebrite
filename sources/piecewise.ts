@@ -165,15 +165,30 @@ export function mapPiecewise(p: U, f: (value: U) => U): U {
 export function activeBranch(p: U, X: U, at: U): U | undefined {
   const { pairs, otherwise } = branches(p);
   for (const [value, condition] of pairs) {
-    const c = evalCondition(subst(condition, X, at));
-    if (!isNumericAtom(c)) {
+    const c = truthAt(condition, X, at);
+    if (c === undefined) {
       return undefined;
     }
-    if (!isZeroAtomOrTensor(c)) {
+    if (c) {
       return value;
     }
   }
   return otherwise;
+}
+
+function truthAt(condition: U, X: U, at: U): boolean | undefined {
+  const c = evalCondition(subst(condition, X, at));
+  return isNumericAtom(c) ? !isZeroAtomOrTensor(c) : undefined;
+}
+
+// the first condition left open in p
+export function openCondition(p: U): U | undefined {
+  if (!iscons(p)) {
+    return undefined;
+  }
+  return isPiecewise(p)
+    ? caddr(p)
+    : p.tail().reduce<U | undefined>((found, q) => found || openCondition(q), undefined);
 }
 
 // p with every piecewise replaced by its branch at X = at
@@ -237,6 +252,12 @@ type Cut = { u: U; d: number };
 // one cannot be found.
 function breakPoints(p: U, X: U): Cut[] | undefined {
   const cuts: Cut[] = [];
+  const cutAt = (u: U) => {
+    const { d } = zzfloat(u) as Double;
+    if (!cuts.some((c) => c.d === d)) {
+      cuts.push({ u, d });
+    }
+  };
   const walk = (q: U, inCondition: boolean): boolean => {
     if (!iscons(q) || !Find(q, X)) {
       return true;
@@ -257,12 +278,18 @@ function breakPoints(p: U, X: U): Cut[] | undefined {
     if (!Find(g, X)) {
       return true;
     }
-    // min or max inside: where any two arguments are equal
-    const b = extremaBranches(g, X);
-    if (!b || hasTrig(g, X)) {
+    // piecewise inside: g may change its sign at a jump
+    const line = hasPiecewise(g) ? piecesOfLine(g, X) : { cuts: [], pieces: [{ forms: [g] }] };
+    if (!line || hasTrig(g, X)) {
       return false;
     }
-    for (const h of [...b.forms, ...b.differences]) {
+    line.cuts.forEach(cutAt);
+    // min or max inside: where any two arguments are equal
+    const bs = ([] as U[]).concat(...line.pieces.map((p) => p.forms)).map((f) => extremaBranches(f, X));
+    if (bs.some((b) => !b)) {
+      return false;
+    }
+    for (const h of ([] as U[]).concat(...bs.map((b) => [...b!.forms, ...b!.differences]))) {
       // x-1/x changes its sign at the pole, too
       const R = rationalize(h);
       for (const r of [numerator(R), denominator(R)].filter((r) => Find(r, X))) {
@@ -270,12 +297,7 @@ function breakPoints(p: U, X: U): Cut[] | undefined {
         if (zeros === null) {
           return false;
         }
-        zeros.forEach((u) => {
-          const { d } = zzfloat(u) as Double;
-          if (!cuts.some((c) => c.d === d)) {
-            cuts.push({ u, d });
-          }
-        });
+        zeros.forEach(cutAt);
       }
     }
     return true;
@@ -294,6 +316,33 @@ function inside(lo: number, hi: number): number {
 function pieceAt(F: U, X: U, at: number): U | undefined {
   const G = resolvePiecewise(F, X, double(at));
   return G === undefined ? undefined : Eval(G);
+}
+
+// The line cut at the break points of the piecewise, abs, sgn, min and max in
+// p, with the form of p on every open piece: none where no branch holds,
+// several when a condition depends on a parameter. undefined without a case
+// in p and when a break point cannot be found.
+export type Line = { cuts: U[]; pieces: { lo: number; hi: number; forms: U[] }[] };
+export function piecesOfLine(p: U, X: U): Line | undefined {
+  // p itself: abs(x-a) has no place on the line, but may stay in the forms
+  for (const q of [asPiecewise(p), p]) {
+    const cuts = hasPiecewise(q) ? breakPoints(q, X) : undefined;
+    if (cuts === undefined) {
+      continue;
+    }
+    const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+    const pieces = bounds.slice(1).map((hi, i) => {
+      const at = double(inside(bounds[i], hi));
+      return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+    });
+    if (pieces.every(({ forms }) => forms !== undefined)) {
+      return {
+        cuts: cuts.map((c) => c.u),
+        pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms!.map(Eval) }))
+      };
+    }
+  }
+  return undefined;
 }
 
 // The integral of F from A to B (a and b as numbers, infinite allowed): the
@@ -375,6 +424,9 @@ export function Eval_aspiecewise(p1: U): U {
 function asPiecewise(p: U): U {
   if (!iscons(p)) {
     return p;
+  }
+  if (isPiecewise(p)) {
+    return mapPiecewiseValues(p, asPiecewise);
   }
   const args = p.tail().map(asPiecewise);
   const [a] = args;

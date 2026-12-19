@@ -15696,6 +15696,7 @@
       var eval_1 = require_eval();
       var factorpoly_1 = require_factorpoly();
       var float_1 = require_float();
+      var fourier_1 = require_fourier();
       var gcd_1 = require_gcd();
       var is_1 = require_is();
       var list_1 = require_list();
@@ -15708,6 +15709,7 @@
       var rationalize_1 = require_rationalize();
       var roots_1 = require_roots();
       var simplify_1 = require_simplify();
+      var solve_inequality_1 = require_solve_inequality();
       var subst_1 = require_subst();
       var MAX_DEPTH = 6;
       var family;
@@ -15715,11 +15717,12 @@
         if (n === void 0) {
           return solveEquation(E, x);
         }
+        const outer = family;
         family = n;
         try {
           return assume_1.withSign(n, "integer", () => solveEquation(E, x));
         } finally {
-          family = void 0;
+          family = outer;
         }
       }
       exports.solveWithFamily = solveWithFamily;
@@ -15739,18 +15742,64 @@
         if (depth > MAX_DEPTH) {
           cannot(x);
         }
-        if (piecewise_1.hasExtremum(E, x)) {
-          return solveExtrema(E, x, depth);
+        if (piecewise_1.hasExtremum(E, x) && !piecewise_1.hasPiecewise(E)) {
+          return solveCases(E, x, depth) || solveExtrema(E, x, depth);
         }
         const factors = factorsWith(E, x);
         if (factors.length > 1) {
           return factors.reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), []).filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
+        }
+        const byCases = solveCases(E, x, depth);
+        if (byCases !== void 0) {
+          return byCases;
         }
         const R = rationalize_1.rationalize(E);
         const candidates = is_1.isone(denominator_1.denominator(R)) ? solveInKernel(E, x, depth) : solveEquation(numerator_1.numerator(R), x, depth + 1);
         return candidates.filter((c) => holds(E, x, c));
       }
       exports.solveEquation = solveEquation;
+      function solveCases(E, x, depth) {
+        const own = piecewise_1.hasPiecewise(E);
+        if (!own && fourier_1.hasTrig(E, x)) {
+          return void 0;
+        }
+        const line = piecewise_1.piecesOfLine(E, x);
+        if (!line && !own) {
+          return void 0;
+        }
+        const pieces = line ? line.pieces : [{ lo: NaN, hi: NaN, forms: (piecewise_1.resolvePiecewiseAll(E, () => void 0) || cannot(x)).map(eval_1.Eval) }];
+        const candidates = line ? [...line.cuts] : [];
+        for (const { lo, hi, forms } of pieces) {
+          for (const f of forms) {
+            if (is_1.isZeroAtomOrTensor(simplify_1.simplify(f))) {
+              return line && forms.length === 1 ? run_1.stop("solve: infinitely many solutions") : cannot(x);
+            }
+            if (find_1.Find(f, x)) {
+              candidates.push(...line && fourier_1.hasTrig(f, x) ? trigZeros(f, x, lo, hi) : solveEquation(f, x, depth + 1));
+            }
+          }
+        }
+        return candidates.filter((c) => (defs_1.isdouble(float_1.zzfloat(c)) || assume_1.hasSymbol(c)) && holds(E, x, c) && isDecided(E, x, c));
+      }
+      function isDecided(E, x, c) {
+        const v = eval_1.Eval(subst_1.subst(E, x, c));
+        const open = piecewise_1.openCondition(v);
+        if (open) {
+          run_1.stop(`solve: the solution ${x}=${c} depends on ${open}`);
+        }
+        return assume_1.hasSymbol(c) || !assume_1.hasSymbol(v) || is_1.isZeroAtomOrTensor(simplify_1.simplify(v));
+      }
+      function trigZeros(f, x, lo, hi) {
+        if (Number.isFinite(lo) && Number.isFinite(hi)) {
+          return solve_inequality_1.zerosBetween(f, x, bignum_1.double(lo), bignum_1.double(hi)) || cannot(x);
+        }
+        const n = symbol_1.usr_symbol("n of the period");
+        const sols = solveWithFamily(f, x, n);
+        if (sols.some((s) => find_1.Find(s, n) && !notReal(s))) {
+          run_1.stop("solve: infinitely many solutions");
+        }
+        return sols;
+      }
       function solveExtrema(E, x, depth) {
         const b = piecewise_1.extremaBranches(E, x);
         if (!b) {
@@ -15842,7 +15891,7 @@
         };
         const f = defs_1.car(k);
         const name = defs_1.issymbol(f) ? f.printname : "";
-        return fns[name] && !find_1.Find(defs_1.cadr(k), f) ? fns[name] : "other";
+        return fns[name] && (fns[name] === "abs" || !find_1.Find(defs_1.cadr(k), f)) ? fns[name] : "other";
       }
       function solveInKernel(E, x, depth) {
         const ks = kernels(E, x);
@@ -16691,6 +16740,10 @@
       }
       exports.solveInequalities = solveInequalities;
       function cutsOnLine(E, x) {
+        const line = piecewise_1.piecesOfLine(E, x);
+        if (line) {
+          return cutsOfCases(line, x, (p) => cutsOnLine(p, x));
+        }
         if (piecewise_1.hasExtremum(E, x)) {
           return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
         }
@@ -16898,6 +16951,10 @@
       }
       exports.commonMultiple = commonMultiple;
       function cutFamilies(E, x) {
+        const line = piecewise_1.piecesOfLine(E, x);
+        if (line) {
+          return cutsOfCases(line, x, (p) => cutFamilies(p, x));
+        }
         if (piecewise_1.hasExtremum(E, x)) {
           return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
         }
@@ -16965,6 +17022,19 @@
         const all = [...b.forms, ...b.differences].filter((p) => find_1.Find(p, x)).map(cuts);
         return { zeros: [], others: [].concat(...all.map((c) => [...c.zeros, ...c.others])) };
       }
+      function cutsOfCases(line, x, cuts) {
+        const result = { zeros: [], others: [...line.cuts] };
+        for (const { lo, hi, forms } of line.pieces) {
+          const isFamily = (u) => find_1.Find(u, copies());
+          const isInside = (u) => !isFamily(u) && toNumber(u) > lo && toNumber(u) < hi;
+          for (const f of forms.filter((f2) => find_1.Find(f2, x))) {
+            const { zeros, others } = cuts(f);
+            result.zeros.push(...zeros.filter(isInside));
+            result.others.push(...others.filter(isInside), ...[...zeros, ...others].filter(isFamily));
+          }
+        }
+        return result;
+      }
       function joinPieces(x, pts, segments) {
         const pieces = [];
         let start = -1;
@@ -16987,6 +17057,9 @@
       }
       exports.joinPieces = joinPieces;
       function linearWithParameters(op, E, x) {
+        if (piecewise_1.hasPiecewise(E)) {
+          return void 0;
+        }
         const slope = derivative_1.derivative(E, x);
         if (!find_1.Find(E, x) || find_1.Find(slope, x)) {
           return void 0;
@@ -21614,7 +21687,7 @@
     "bazel-out/k8-fastbuild/bin/sources/piecewise.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+      exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -21715,17 +21788,28 @@
       function activeBranch(p, X, at) {
         const { pairs, otherwise } = branches(p);
         for (const [value, condition] of pairs) {
-          const c = evalCondition(subst_1.subst(condition, X, at));
-          if (!defs_1.isNumericAtom(c)) {
+          const c = truthAt(condition, X, at);
+          if (c === void 0) {
             return void 0;
           }
-          if (!is_1.isZeroAtomOrTensor(c)) {
+          if (c) {
             return value;
           }
         }
         return otherwise;
       }
       exports.activeBranch = activeBranch;
+      function truthAt(condition, X, at) {
+        const c = evalCondition(subst_1.subst(condition, X, at));
+        return defs_1.isNumericAtom(c) ? !is_1.isZeroAtomOrTensor(c) : void 0;
+      }
+      function openCondition(p) {
+        if (!defs_1.iscons(p)) {
+          return void 0;
+        }
+        return isPiecewise(p) ? defs_1.caddr(p) : p.tail().reduce((found, q) => found || openCondition(q), void 0);
+      }
+      exports.openCondition = openCondition;
       function resolvePiecewise(p, X, at) {
         if (!defs_1.iscons(p)) {
           return p;
@@ -21775,6 +21859,12 @@
       exports.resolvePiecewiseAll = resolvePiecewiseAll;
       function breakPoints(p, X) {
         const cuts = [];
+        const cutAt = (u) => {
+          const { d } = float_1.zzfloat(u);
+          if (!cuts.some((c) => c.d === d)) {
+            cuts.push({ u, d });
+          }
+        };
         const walk = (q, inCondition) => {
           if (!defs_1.iscons(q) || !find_1.Find(q, X)) {
             return true;
@@ -21795,23 +21885,23 @@
           if (!find_1.Find(g, X)) {
             return true;
           }
-          const b = extremaBranches(g, X);
-          if (!b || fourier_1.hasTrig(g, X)) {
+          const line = hasPiecewise(g) ? piecesOfLine(g, X) : { cuts: [], pieces: [{ forms: [g] }] };
+          if (!line || fourier_1.hasTrig(g, X)) {
             return false;
           }
-          for (const h of [...b.forms, ...b.differences]) {
+          line.cuts.forEach(cutAt);
+          const bs = [].concat(...line.pieces.map((p2) => p2.forms)).map((f) => extremaBranches(f, X));
+          if (bs.some((b) => !b)) {
+            return false;
+          }
+          for (const h of [].concat(...bs.map((b) => [...b.forms, ...b.differences]))) {
             const R = rationalize_1.rationalize(h);
             for (const r of [numerator_1.numerator(R), denominator_1.denominator(R)].filter((r2) => find_1.Find(r2, X))) {
               const zeros = fourier_1.realZeros(r, X);
               if (zeros === null) {
                 return false;
               }
-              zeros.forEach((u) => {
-                const { d } = float_1.zzfloat(u);
-                if (!cuts.some((c) => c.d === d)) {
-                  cuts.push({ u, d });
-                }
-              });
+              zeros.forEach(cutAt);
             }
           }
           return true;
@@ -21828,6 +21918,27 @@
         const G = resolvePiecewise(F, X, bignum_1.double(at));
         return G === void 0 ? void 0 : eval_1.Eval(G);
       }
+      function piecesOfLine(p, X) {
+        for (const q of [asPiecewise(p), p]) {
+          const cuts = hasPiecewise(q) ? breakPoints(q, X) : void 0;
+          if (cuts === void 0) {
+            continue;
+          }
+          const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+          const pieces = bounds.slice(1).map((hi, i) => {
+            const at = bignum_1.double(inside(bounds[i], hi));
+            return { lo: bounds[i], hi, forms: resolvePiecewiseAll(q, (c) => truthAt(c, X, at)) };
+          });
+          if (pieces.every(({ forms }) => forms !== void 0)) {
+            return {
+              cuts: cuts.map((c) => c.u),
+              pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms.map(eval_1.Eval) }))
+            };
+          }
+        }
+        return void 0;
+      }
+      exports.piecesOfLine = piecesOfLine;
       function piecewiseDefint(F, X, [A, a], [B, b], definite) {
         if (a > b) {
           const reversed = piecewiseDefint(F, X, [B, b], [A, a], definite);
@@ -21891,6 +22002,9 @@
       function asPiecewise(p) {
         if (!defs_1.iscons(p)) {
           return p;
+        }
+        if (isPiecewise(p)) {
+          return mapPiecewiseValues(p, asPiecewise);
         }
         const args = p.tail().map(asPiecewise);
         const [a] = args;
@@ -24970,6 +25084,7 @@ FACTOR=${p8}`);
       var float_1 = require_float();
       var is_1 = require_is();
       var list_1 = require_list();
+      var piecewise_1 = require_piecewise();
       var scan_1 = require_scan();
       var PROPERTIES = {
         real: { real: true },
@@ -25237,6 +25352,11 @@ FACTOR=${p8}`);
       function functionFacts(p) {
         var _a, _b, _c;
         const f = defs_1.car(p);
+        if (piecewise_1.isExtremum(p) || piecewise_1.isPiecewise(p)) {
+          const args = p.tail();
+          const values = piecewise_1.isExtremum(p) ? args : args.filter((_, i) => i % 2 === 0);
+          return values.every((v) => facts(v).real) ? { real: true } : {};
+        }
         const arg = facts(defs_1.cadr(p));
         if (f === symbol_1.symbol(defs_1.ABS)) {
           return (_a = close({ real: true, negative: false, zero: arg.zero })) !== null && _a !== void 0 ? _a : {};

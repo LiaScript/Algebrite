@@ -42,7 +42,7 @@ import { facts, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { derivative } from './derivative';
 import { divide, multiply, multiply_all, negate } from './multiply';
-import { extremaBranches, hasExtremum } from './piecewise';
+import { extremaBranches, hasExtremum, hasPiecewise, Line, piecesOfLine } from './piecewise';
 import { power } from './power';
 import { simplify } from './simplify';
 import { double, integer, rational } from './bignum';
@@ -115,6 +115,10 @@ export function solveInequalities(rels: U[], x: U, n?: U): U {
 // the zeros of the numerator of E, and every other cut (poles and the ends
 // of the real domain)
 function cutsOnLine(E: U, x: U): Cuts {
+  const line = piecesOfLine(E, x);
+  if (line) {
+    return cutsOfCases(line, x, (p) => cutsOnLine(p, x));
+  }
   if (hasExtremum(E, x)) {
     return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
   }
@@ -406,6 +410,10 @@ export function commonMultiple(ps: U[]): U | undefined {
 
 // The cuts of E as families in an integer, every copy of them.
 function cutFamilies(E: U, x: U): Cuts {
+  const line = piecesOfLine(E, x);
+  if (line) {
+    return cutsOfCases(line, x, (p) => cutFamilies(p, x));
+  }
   if (hasExtremum(E, x)) {
     return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
   }
@@ -488,6 +496,22 @@ function cutsOfExtrema(E: U, x: U, cuts: (p: U) => Cuts): Cuts {
   return { zeros: [], others: ([] as U[]).concat(...all.map((c) => [...c.zeros, ...c.others])) };
 }
 
+// piecewise, abs, sgn, min and max: the break points and the cuts of every
+// form on its own piece; the copy 0 of a family has no place there
+function cutsOfCases(line: Line, x: U, cuts: (p: U) => Cuts): Cuts {
+  const result: Cuts = { zeros: [], others: [...line.cuts] };
+  for (const { lo, hi, forms } of line.pieces) {
+    const isFamily = (u: U) => Find(u, copies());
+    const isInside = (u: U) => !isFamily(u) && toNumber(u) > lo && toNumber(u) < hi;
+    for (const f of forms.filter((f) => Find(f, x))) {
+      const { zeros, others } = cuts(f);
+      result.zeros.push(...zeros.filter(isInside));
+      result.others.push(...others.filter(isInside), ...[...zeros, ...others].filter(isFamily));
+    }
+  }
+  return result;
+}
+
 // The runs of true segments as conditions on x: even indices are the open
 // intervals (2*j is the one below pts[j]), odd indices 2*j+1 are pts[j].
 // One piece, or(...) of several, 1 for the whole line, 0 for nothing.
@@ -517,6 +541,9 @@ export function joinPieces(x: U, pts: U[], segments: boolean[]): U {
 // E is not of that shape or has no parameters; stops when the sign of s is
 // not known.
 function linearWithParameters(op: U, E: U, x: U): U | undefined {
+  if (hasPiecewise(E)) {
+    return undefined; // x and x+1 have the same slope
+  }
   const slope = derivative(E, x);
   if (!Find(E, x) || Find(slope, x)) {
     return undefined;
