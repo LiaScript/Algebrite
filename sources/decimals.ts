@@ -20,7 +20,7 @@ import {
   TESTLT,
   U
 } from '../runtime/defs';
-import { symbol } from '../runtime/symbol';
+import { get_binding, symbol } from '../runtime/symbol';
 import { bignum_float, rational } from './bignum';
 import { Eval } from './eval';
 import { zzfloat } from './float';
@@ -107,11 +107,28 @@ export function fractionsToDecimals(p: U): U {
   return iscons(p) ? makeList(...[...p].map(fractionsToDecimals)) : p;
 }
 
-// The decimal number that d is printed as, without the rounding error of
-// 0.1+0.2 = 0.30000000000000004.
-function decimalToRational(d: number): Num {
+// The variables of p that are bound to a decimal number, replaced by it
+export function withBoundDecimals(p: U): U {
+  if (issymbol(p)) {
+    const value = get_binding(p);
+    return isdouble(value) ? value : p;
+  }
+  return iscons(p) ? makeList(car(p), ...p.tail().map(withBoundDecimals)) : p;
+}
+
+// a number with all the digits of a double, float(1/3): rounded, not typed
+export const hasRounded = (p: U): boolean =>
+  isdouble(p) ? cleaned(p.d).toExponential().split('e')[0].replace(/\D/g, '').length > 15 : iscons(p) && p.tail().some(hasRounded);
+
+// without the rounding error of 0.1+0.2 = 0.30000000000000004
+function cleaned(d: number): number {
   const short = Number(d.toPrecision(14));
-  const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+  return Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+}
+
+// The decimal number that d is printed as
+function decimalToRational(d: number): Num {
+  const clean = cleaned(d);
   const [mantissa, exponent] = clean.toExponential().split('e');
   const [whole, digits = ''] = mantissa.split('.');
   const shift = Number(exponent) - digits.length;

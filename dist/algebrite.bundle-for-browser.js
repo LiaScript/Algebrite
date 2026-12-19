@@ -17642,6 +17642,9 @@ FACTOR=${p8}`);
       function onFractions(test, p1) {
         const op = defs_1.car(p1).printname;
         const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
+        if (!sides.some(assume_1.hasSymbol) && sides.some(decimals_1.hasDouble) && !sides.some(is_1.hasOutOfRange)) {
+          return decimalTest(test, op, p1.tail(), sides);
+        }
         const exact = sides.some(is_1.hasOutOfRange) ? p1.tail().map(eval_1.exactValue) : [];
         const isExact = exact.length === 2 && exact.every((p) => p);
         if (!isExact && !hasDecimals(sides)) {
@@ -17653,6 +17656,21 @@ FACTOR=${p8}`);
           return result;
         }
         return misc_1.equal(result, list_1.makeList(defs_1.car(p1), lhs, rhs)) ? list_1.makeList(defs_1.car(p1), ...sides) : list_1.makeList(defs_1.car(result), ...result.tail().map(float_1.zzfloat));
+      }
+      function decimalTest(test, op, args, sides) {
+        const exact = args.map(decimals_1.withBoundDecimals).some(decimals_1.hasRounded) ? [] : args.map(eval_1.exactValue);
+        if (exact.length === 2 && exact.every((p) => p)) {
+          const result = defs_1.noFloats(test, op, exact[0], exact[1]);
+          if (!defs_1.iscons(result)) {
+            return result;
+          }
+        }
+        const doubles = sides.map(float_1.zzfloat);
+        if (doubles.every(defs_1.isNumericAtomOrTensor)) {
+          const [lhs, rhs] = doubles.map(decimals_1.decimalsToFractions);
+          return defs_1.noFloats(test, op, lhs, rhs);
+        }
+        return test(op, sides[0], sides[1]);
       }
       var hasDecimals = (sides) => sides.some(assume_1.hasSymbol) && (defs_1.defs.evaluatingAsFloats || sides.some(is_1.isfloating));
       function relation(name, lhs, rhs) {
@@ -25847,7 +25865,7 @@ FACTOR=${p8}`);
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.fractionsToDecimals = exports.decimalsToFractions = exports.hasDouble = exports.withDecimals = exports.withFractions = void 0;
+      exports.hasRounded = exports.withBoundDecimals = exports.fractionsToDecimals = exports.decimalsToFractions = exports.hasDouble = exports.withDecimals = exports.withFractions = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var symbol_1 = require_symbol();
@@ -25919,9 +25937,22 @@ FACTOR=${p8}`);
         return defs_1.iscons(p) ? list_1.makeList(...[...p].map(fractionsToDecimals)) : p;
       }
       exports.fractionsToDecimals = fractionsToDecimals;
-      function decimalToRational(d) {
+      function withBoundDecimals(p) {
+        if (defs_1.issymbol(p)) {
+          const value = symbol_1.get_binding(p);
+          return defs_1.isdouble(value) ? value : p;
+        }
+        return defs_1.iscons(p) ? list_1.makeList(defs_1.car(p), ...p.tail().map(withBoundDecimals)) : p;
+      }
+      exports.withBoundDecimals = withBoundDecimals;
+      var hasRounded = (p) => defs_1.isdouble(p) ? cleaned(p.d).toExponential().split("e")[0].replace(/\D/g, "").length > 15 : defs_1.iscons(p) && p.tail().some(exports.hasRounded);
+      exports.hasRounded = hasRounded;
+      function cleaned(d) {
         const short = Number(d.toPrecision(14));
-        const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+        return Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+      }
+      function decimalToRational(d) {
+        const clean = cleaned(d);
         const [mantissa, exponent] = clean.toExponential().split("e");
         const [whole, digits = ""] = mantissa.split(".");
         const shift = Number(exponent) - digits.length;
@@ -26214,7 +26245,7 @@ FACTOR=${p8}`);
           return !defs_1.isNumericAtom(v) || Math.abs(bignum_1.nativeDouble(v)) <= 1e4;
         };
         const isPure = (q) => !defs_1.iscons(q) || pure.includes(defs_1.car(q)) && q.tail().every(isPure) && (defs_1.car(q) !== symbol_1.symbol(defs_1.POWER) || isSmall(defs_1.caddr(q)));
-        const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : void 0;
+        const exact = isPure(p) ? decimals_1.decimalsToFractions(decimals_1.withBoundDecimals(p)) : void 0;
         return exact && !is_1.isfloating(exact) ? exact : void 0;
       }
       function Eval_sym(p1) {

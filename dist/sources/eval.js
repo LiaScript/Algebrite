@@ -120,7 +120,7 @@ function withoutDecimals(p) {
         return !defs_1.isNumericAtom(v) || Math.abs(bignum_1.nativeDouble(v)) <= 1e4;
     };
     const isPure = (q) => !defs_1.iscons(q) || (pure.includes(defs_1.car(q)) && q.tail().every(isPure) && (defs_1.car(q) !== symbol_1.symbol(defs_1.POWER) || isSmall(defs_1.caddr(q))));
-    const exact = isPure(p) ? decimals_1.decimalsToFractions(p) : undefined;
+    const exact = isPure(p) ? decimals_1.decimalsToFractions(decimals_1.withBoundDecimals(p)) : undefined;
     return exact && !is_1.isfloating(exact) ? exact : undefined;
 }
 function Eval_sym(p1) {

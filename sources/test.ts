@@ -13,6 +13,7 @@ import {
   Cons,
   iscons,
   isdouble,
+  isNumericAtomOrTensor,
   isrational,
   MSIGN,
   NIL,
@@ -30,7 +31,7 @@ import {
 } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
-import { decimalsToFractions } from './decimals';
+import { decimalsToFractions, hasDouble, hasRounded, withBoundDecimals } from './decimals';
 import { compare_numbers } from './bignum';
 import { Eval, exactValue } from './eval';
 import { zzfloat } from './float';
@@ -155,6 +156,9 @@ function Eval_relation(p1: U) {
 function onFractions(test: (op: string, lhs: U, rhs: U) => U, p1: U): U {
   const op = (car(p1) as Sym).printname;
   const sides = [Eval(cadr(p1)), Eval(caddr(p1))];
+  if (!sides.some(hasSymbol) && sides.some(hasDouble) && !sides.some(hasOutOfRange)) {
+    return decimalTest(test, op, (p1 as Cons).tail(), sides);
+  }
   // 10^400 and 2.0*10^399 are both inf as doubles, 1/10^400 is 0.0
   const exact = sides.some(hasOutOfRange) ? (p1 as Cons).tail().map(exactValue) : [];
   const isExact = exact.length === 2 && exact.every((p) => p);
@@ -169,6 +173,25 @@ function onFractions(test: (op: string, lhs: U, rhs: U) => U, p1: U): U {
   return equal(result, makeList(car(p1), lhs, rhs))
     ? makeList(car(p1), ...sides)
     : makeList(car(result), ...result.tail().map(zzfloat));
+}
+
+// 0.1+0.2 == 0.3 holds: both sides with fractions, when their numbers are
+// typed ones. float(1/3) == 1/3 holds, too: what is rounded already is
+// compared with all sides as doubles, less the last rounding error.
+function decimalTest(test: (op: string, lhs: U, rhs: U) => U, op: string, args: U[], sides: U[]): U {
+  const exact = args.map(withBoundDecimals).some(hasRounded) ? [] : args.map(exactValue);
+  if (exact.length === 2 && exact.every((p) => p)) {
+    const result = noFloats(test, op, exact[0], exact[1]);
+    if (!iscons(result)) {
+      return result;
+    }
+  }
+  const doubles = sides.map(zzfloat);
+  if (doubles.every(isNumericAtomOrTensor)) {
+    const [lhs, rhs] = doubles.map(decimalsToFractions);
+    return noFloats(test, op, lhs, rhs);
+  }
+  return test(op, sides[0], sides[1]);
 }
 
 const hasDecimals = (sides: U[]): boolean =>

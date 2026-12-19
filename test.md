@@ -1497,7 +1497,7 @@ solve([sin(x)=y,x=y],[x,y])     # sin(x) is not a polynomial
 | Function | Description |
 |---|---|
 | `and(a, b, ...)`, `or(a, b, ...)`, `not(a)` | Logical AND / OR / NOT, `1` or `0` |
-| `testeq`, `testgt`, `testge`, `testlt`, `testle` | `1`/`0` comparisons: equal, greater/less (than or equal) |
+| `testeq`, `testgt`, `testge`, `testlt`, `testle` | `1`/`0` comparisons: equal, greater/less (than or equal); decimal numbers are compared as fractions, `0.1+0.2==0.3` is `1` |
 | `test(cond, then, else)` | Returns `then` if `cond` is true, `else` otherwise |
 | `if(c1, v1, c2, v2, ..., else)` | The same as `test`, under its usual name |
 | `map(f, list)` | Applies the function `f` to every element |

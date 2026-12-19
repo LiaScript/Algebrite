@@ -1030,9 +1030,9 @@ run_test([
   'L=[0.5*x+y==1,x-y==0.5]\nsolve(L,[x,y])',
   '[1.0,0.5]',
 
-  // numbers alone are compared as doubles
+  // numbers alone as fractions, too
   '0.1+0.2==0.3',
-  '0',
+  '1',
 
   '0.5==1/2',
   '1',

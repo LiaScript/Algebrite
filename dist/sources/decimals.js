@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fractionsToDecimals = exports.decimalsToFractions = exports.hasDouble = exports.withDecimals = exports.withFractions = void 0;
+exports.hasRounded = exports.withBoundDecimals = exports.fractionsToDecimals = exports.decimalsToFractions = exports.hasDouble = exports.withDecimals = exports.withFractions = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const symbol_1 = require("../runtime/symbol");
@@ -89,11 +89,26 @@ function fractionsToDecimals(p) {
     return defs_1.iscons(p) ? list_1.makeList(...[...p].map(fractionsToDecimals)) : p;
 }
 exports.fractionsToDecimals = fractionsToDecimals;
-// The decimal number that d is printed as, without the rounding error of
-// 0.1+0.2 = 0.30000000000000004.
-function decimalToRational(d) {
+// The variables of p that are bound to a decimal number, replaced by it
+function withBoundDecimals(p) {
+    if (defs_1.issymbol(p)) {
+        const value = symbol_1.get_binding(p);
+        return defs_1.isdouble(value) ? value : p;
+    }
+    return defs_1.iscons(p) ? list_1.makeList(defs_1.car(p), ...p.tail().map(withBoundDecimals)) : p;
+}
+exports.withBoundDecimals = withBoundDecimals;
+// a number with all the digits of a double, float(1/3): rounded, not typed
+const hasRounded = (p) => defs_1.isdouble(p) ? cleaned(p.d).toExponential().split('e')[0].replace(/\D/g, '').length > 15 : defs_1.iscons(p) && p.tail().some(exports.hasRounded);
+exports.hasRounded = hasRounded;
+// without the rounding error of 0.1+0.2 = 0.30000000000000004
+function cleaned(d) {
     const short = Number(d.toPrecision(14));
-    const clean = Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+    return Math.abs(short - d) <= 5e-16 * Math.abs(d) ? short : d;
+}
+// The decimal number that d is printed as
+function decimalToRational(d) {
+    const clean = cleaned(d);
     const [mantissa, exponent] = clean.toExponential().split('e');
     const [whole, digits = ''] = mantissa.split('.');
     const shift = Number(exponent) - digits.length;

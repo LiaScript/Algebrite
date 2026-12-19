@@ -244,3 +244,48 @@ run_test([
   '1.0/(0.5-0.5)',
   'Stop: divide by zero',
 ]);
+
+// decimal numbers are compared as the fractions they were typed as
+run_test([
+  '[0.1+0.2==0.3,0.1+0.2>0.3,0.1+0.2<=0.3,0.1+0.2!=0.3]',
+  '[1,0,1,0]',
+
+  '[0.1*3==0.3,1.1^2==1.21,100.1-100==0.1,0.7+0.1>=0.8]',
+  '[1,1,1,1]',
+
+  '[0.33==1/3,3.14==pi,0.3<0.30000000001]',
+  '[0,0,1]',
+
+  '[sqrt(2.0)^2==2,exp(0.5)^2==exp(1),sin(0.5)^2+cos(0.5)^2==1]',
+  '[1,1,1]',
+
+  // the same double
+  '[10.0^20+1==10^20,10.0^20+1>10^20]',
+  '[0,1]',
+
+  '[0.1+0.2,1]==[0.3,1]',
+  '1',
+
+  'test(0.1+0.2=0.3,yes,no)',
+  'yes',
+
+  // out of variables, also when the sum is rounded already
+  'a=0.1',
+  '',
+
+  'b=a+0.2',
+  '',
+
+  '[a+0.2==0.3,b==0.3,b>0.3]',
+  '[1,1,0]',
+
+  // what float() rounded equals the number it came from
+  'a=float(1/3)',
+  '',
+
+  '[a==1/3,a>1/3,3*a==1,float(1/3)==1/3,float(pi)==pi]',
+  '[1,0,1,1,1]',
+
+  'erf(0.5)>erf(0.4)',
+  '1',
+]);

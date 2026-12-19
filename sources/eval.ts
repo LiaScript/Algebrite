@@ -55,7 +55,7 @@ import {
 } from '../runtime/symbol';
 import { boundToValue } from './at';
 import { convert_rational_to_double, double, integer, nativeDouble, nativeInt, rational } from './bignum';
-import { decimalsToFractions } from './decimals';
+import { decimalsToFractions, withBoundDecimals } from './decimals';
 import { define_user_function } from './define';
 import { det } from './det';
 import { divisors } from './divisors';
@@ -168,7 +168,7 @@ function withoutDecimals(p: U): U | undefined {
   };
   const isPure = (q: U): boolean =>
     !iscons(q) || (pure.includes(car(q) as Sym) && q.tail().every(isPure) && (car(q) !== symbol(POWER) || isSmall(caddr(q))));
-  const exact = isPure(p) ? decimalsToFractions(p) : undefined;
+  const exact = isPure(p) ? decimalsToFractions(withBoundDecimals(p)) : undefined;
   return exact && !isfloating(exact) ? exact : undefined;
 }
 

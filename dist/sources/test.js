@@ -118,6 +118,9 @@ function Eval_relation(p1) {
 function onFractions(test, p1) {
     const op = defs_1.car(p1).printname;
     const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
+    if (!sides.some(assume_1.hasSymbol) && sides.some(decimals_1.hasDouble) && !sides.some(is_1.hasOutOfRange)) {
+        return decimalTest(test, op, p1.tail(), sides);
+    }
     // 10^400 and 2.0*10^399 are both inf as doubles, 1/10^400 is 0.0
     const exact = sides.some(is_1.hasOutOfRange) ? p1.tail().map(eval_1.exactValue) : [];
     const isExact = exact.length === 2 && exact.every((p) => p);
@@ -132,6 +135,24 @@ function onFractions(test, p1) {
     return misc_1.equal(result, list_1.makeList(defs_1.car(p1), lhs, rhs))
         ? list_1.makeList(defs_1.car(p1), ...sides)
         : list_1.makeList(defs_1.car(result), ...result.tail().map(float_1.zzfloat));
+}
+// 0.1+0.2 == 0.3 holds: both sides with fractions, when their numbers are
+// typed ones. float(1/3) == 1/3 holds, too: what is rounded already is
+// compared with all sides as doubles, less the last rounding error.
+function decimalTest(test, op, args, sides) {
+    const exact = args.map(decimals_1.withBoundDecimals).some(decimals_1.hasRounded) ? [] : args.map(eval_1.exactValue);
+    if (exact.length === 2 && exact.every((p) => p)) {
+        const result = defs_1.noFloats(test, op, exact[0], exact[1]);
+        if (!defs_1.iscons(result)) {
+            return result;
+        }
+    }
+    const doubles = sides.map(float_1.zzfloat);
+    if (doubles.every(defs_1.isNumericAtomOrTensor)) {
+        const [lhs, rhs] = doubles.map(decimals_1.decimalsToFractions);
+        return defs_1.noFloats(test, op, lhs, rhs);
+    }
+    return test(op, sides[0], sides[1]);
 }
 const hasDecimals = (sides) => sides.some(assume_1.hasSymbol) && (defs_1.defs.evaluatingAsFloats || sides.some(is_1.isfloating));
 function relation(name, lhs, rhs) {
