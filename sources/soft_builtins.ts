@@ -32,7 +32,8 @@ import {
   Eval_lambertw,
   evalChebyshev,
   evalSpecial,
-  SPECIAL
+  SPECIAL,
+  Eval_polygamma
 } from './special';
 import { Eval_test } from './test';
 import { Eval_bernoulli, Eval_zeta } from './zeta';
@@ -92,6 +93,7 @@ export function softBuiltin(name: string): ((p1: U) => U) | undefined {
       fourierseries: Eval_fourierseries,
       fibonacci: Eval_fibonacci,
       harmonic: Eval_harmonic,
+      polygamma: Eval_polygamma,
       totient: Eval_totient,
       powermod: Eval_powermod,
       nextprime: Eval_nextprime,

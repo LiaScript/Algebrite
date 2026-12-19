@@ -15,6 +15,7 @@ const is_1 = require("./is");
 const list_1 = require("./list");
 const multiply_1 = require("./multiply");
 const tensor_1 = require("./tensor");
+const special_1 = require("./special");
 const zeta_1 = require("./zeta");
 const GUARD = 25;
 const MAX_ATTEMPTS = 6; // the precision doubles each time
@@ -296,6 +297,56 @@ class Fixed {
         }
         return psi;
     }
+    // polygamma(n,z), see special.ts, by the same steps as digamma
+    polygamma(n, z) {
+        if (z.isZero() || z.isNegative()) {
+            if (z.mod(this.S).isZero()) {
+                throw new Error(POLE);
+            }
+            const a = this.mul(this.pi(), z);
+            const c = this.div(this.cos(a), this.sin(a));
+            let cot = special_1.cotDerivative(n).reduceRight((sum, q) => this.mul(sum, c).add(this.S.multiply(q)), big_integer_1.default.zero);
+            for (let i = 0; i <= n; i++) {
+                cot = this.mul(cot, this.pi());
+            }
+            const mirrored = this.polygamma(n, this.S.subtract(z));
+            return (n % 2 ? mirrored.negate() : mirrored).subtract(cot);
+        }
+        const inversePower = (w, k) => {
+            const v = this.div(this.S, w);
+            let p = this.S;
+            for (let i = 0; i < k; i++) {
+                p = this.mul(p, v);
+            }
+            return p;
+        };
+        let w = z;
+        let shift = big_integer_1.default.zero;
+        const target = this.S.multiply(Math.max(10, this.P) + n);
+        while (w.lt(target)) {
+            run_1.check_esc_flag();
+            shift = shift.add(inversePower(w, n + 1));
+            w = w.add(this.S);
+        }
+        let r = big_integer_1.default.one; // (2k+n-1)!/(2k)!
+        for (let k = 2; k < n; k++) {
+            r = r.multiply(k);
+        }
+        let sum = shift.add(inversePower(w, n + 1).divide(2)).multiply(r).multiply(n);
+        const v2 = inversePower(w, 2);
+        let vPow = inversePower(w, n); // w^(-2k-n)
+        for (let k = 0; k < 2000; k++) {
+            const B = zeta_1.bernoulliNumber(2 * k);
+            const term = vPow.multiply(r).multiply(B.a).divide(B.b);
+            if (term.isZero()) {
+                break;
+            }
+            sum = sum.add(term);
+            vPow = this.mul(vPow, v2);
+            r = r.multiply((2 * k + n) * (2 * k + n + 1)).divide((2 * k + 1) * (2 * k + 2));
+        }
+        return n % 2 ? sum : sum.negate();
+    }
     eulerGamma() {
         return this.digamma(this.S).negate();
     }
@@ -519,6 +570,13 @@ function evaluate(p, f) {
             }
             case 'digamma':
                 return f.digamma(x());
+            case 'polygamma': {
+                const n = bignum_1.nativeInt(defs_1.cadr(p));
+                if (!(n > 0 && n <= 100)) {
+                    break;
+                }
+                return f.polygamma(n, evaluate(defs_1.caddr(p), f));
+            }
             case 'harmonic': {
                 // zeta(2)*x-zeta(3)*x^2+... near 0, where the two digammas cancel
                 const h = x();

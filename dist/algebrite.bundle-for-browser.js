@@ -3110,650 +3110,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/bigfloat.js
-  var require_bigfloat = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/bigfloat.js"(exports) {
-      "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.certifiedFloor = exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var multiply_1 = require_multiply();
-      var tensor_1 = require_tensor();
-      var zeta_1 = require_zeta();
-      var GUARD = 25;
-      var MAX_ATTEMPTS = 6;
-      var POLE = "pole at this precision";
-      exports.MAX_DIGITS = 1e3;
-      var Fixed = class {
-        constructor(P, maxDigits = 1e7) {
-          this.P = P;
-          this.maxDigits = maxDigits;
-          this.S = big_integer_1.default(10).pow(P);
-        }
-        checkSize(digits, max = this.maxDigits) {
-          if (!(digits <= Math.min(max, this.maxDigits))) {
-            throw new Error("out of reach");
-          }
-        }
-        fromRatio(a, b) {
-          return a.multiply(this.S).divide(b);
-        }
-        fromNumber(d) {
-          const [mant, exp = "0"] = String(d).toLowerCase().split("e");
-          const [int, frac = ""] = mant.replace("-", "").split(".");
-          const digits = big_integer_1.default(int + frac);
-          const e = parseInt(exp, 10) - frac.length + this.P;
-          const value = e >= 0 ? digits.multiply(big_integer_1.default(10).pow(e)) : digits.divide(big_integer_1.default(10).pow(-e));
-          return d < 0 ? value.negate() : value;
-        }
-        toNumber(a) {
-          const s = a.abs().toString();
-          const e = s.length - Math.min(s.length, 17) - this.P;
-          return (a.isNegative() ? -1 : 1) * Number(`${s.slice(0, 17)}e${e}`);
-        }
-        log10(a) {
-          const s = a.abs().toString();
-          return Math.log10(Number(`0.${s.slice(0, 17)}`)) + s.length - this.P;
-        }
-        mul(a, b) {
-          run_1.check_esc_flag();
-          return a.multiply(b).divide(this.S);
-        }
-        div(a, b) {
-          if (b.isZero()) {
-            throw new Error(POLE);
-          }
-          return a.multiply(this.S).divide(b);
-        }
-        powInt(a, n) {
-          if (n < 0) {
-            return this.div(this.S, this.powInt(a, -n));
-          }
-          this.checkSize(a.isZero() ? 0 : n * this.log10(a));
-          let result = this.S;
-          for (let base = a; n > 0; n = Math.floor(n / 2)) {
-            if (n % 2 === 1) {
-              result = this.mul(result, base);
-            }
-            base = this.mul(base, base);
-          }
-          return result;
-        }
-        root(a, q) {
-          if (a.isZero()) {
-            return a;
-          }
-          if (a.isNegative()) {
-            throw new Error("root of a negative number");
-          }
-          const log10 = this.log10(a) / q;
-          const k = Math.floor(log10) + this.P;
-          const lead = big_integer_1.default(Math.round(Math.pow(10, log10 - Math.floor(log10) + 15)));
-          let y = k >= 15 ? lead.multiply(big_integer_1.default(10).pow(k - 15)) : lead.divide(big_integer_1.default(10).pow(15 - k));
-          for (let i = 0; i < 200; i++) {
-            const next = y.multiply(q - 1).add(this.div(a, this.powInt(y, q - 1))).divide(q);
-            const done = next.subtract(y).abs().leq(1);
-            y = next;
-            if (done) {
-              break;
-            }
-          }
-          return y;
-        }
-        arctanInverse(k) {
-          let term = this.S.divide(k);
-          let sum = term;
-          for (let i = 1; !term.isZero(); i++) {
-            term = term.divide(k * k);
-            const t = term.divide(2 * i + 1);
-            sum = i % 2 ? sum.subtract(t) : sum.add(t);
-          }
-          return sum;
-        }
-        pi() {
-          if (!this.piCache) {
-            this.piCache = this.arctanInverse(5).multiply(16).subtract(this.arctanInverse(239).multiply(4));
-          }
-          return this.piCache;
-        }
-        exp(x) {
-          this.checkSize(Math.abs(this.toNumber(x)) * Math.LOG10E);
-          const k = Math.max(0, Math.ceil(Math.log2(Math.abs(this.toNumber(x)) + 1)) + 8);
-          const r = x.divide(big_integer_1.default(2).pow(k));
-          let term = this.S;
-          let sum = this.S;
-          for (let i = 1; !term.isZero(); i++) {
-            term = this.mul(term, r).divide(i);
-            sum = sum.add(term);
-          }
-          for (let i = 0; i < k; i++) {
-            sum = this.mul(sum, sum);
-          }
-          return sum;
-        }
-        log(x) {
-          if (x.isZero() || x.isNegative()) {
-            throw new Error(x.isZero() ? POLE : "log of a negative number");
-          }
-          const s = x.toString();
-          const approx = Math.log(Number(s.slice(0, 17))) + (s.length - Math.min(s.length, 17) - this.P) * Math.LN10;
-          let y = this.fromNumber(approx);
-          for (let i = 0; i < 100; i++) {
-            const e = this.exp(y);
-            const delta = this.div(x.subtract(e).multiply(2), x.add(e));
-            y = y.add(delta);
-            if (delta.abs().leq(1)) {
-              break;
-            }
-          }
-          return y;
-        }
-        sin(x) {
-          const twoPi = this.pi().multiply(2);
-          let r = x.mod(twoPi);
-          if (r.gt(this.pi())) {
-            r = r.subtract(twoPi);
-          } else if (r.lt(this.pi().negate())) {
-            r = r.add(twoPi);
-          }
-          const r2 = this.mul(r, r);
-          let term = r;
-          let sum = r;
-          for (let i = 1; !term.isZero(); i++) {
-            term = this.mul(term, r2).divide(2 * i * (2 * i + 1));
-            sum = i % 2 ? sum.subtract(term) : sum.add(term);
-          }
-          return sum;
-        }
-        cos(x) {
-          return this.sin(x.add(this.pi().divide(2)));
-        }
-        arctan(x) {
-          if (x.abs().gt(this.S)) {
-            const half = this.pi().divide(2);
-            return (x.isNegative() ? half.negate() : half).subtract(this.arctan(this.div(this.S, x)));
-          }
-          let r = x;
-          for (let i = 0; i < 3; i++) {
-            r = this.div(r, this.S.add(this.root(this.S.add(this.mul(r, r)), 2)));
-          }
-          const r2 = this.mul(r, r);
-          let term = r;
-          let sum = r;
-          for (let i = 1; !term.isZero(); i++) {
-            term = this.mul(term, r2);
-            const t = term.divide(2 * i + 1);
-            sum = i % 2 ? sum.subtract(t) : sum.add(t);
-          }
-          return sum.multiply(8);
-        }
-        erf(x) {
-          const x2 = this.mul(x, x);
-          const size = this.toNumber(x2) * Math.LOG10E;
-          if (size > this.P + 1) {
-            return x.isNegative() ? this.S.negate() : this.S;
-          }
-          let term = x;
-          let sum = x;
-          for (let k = 1; !term.isZero(); k++) {
-            term = this.mul(term, x2).divide(k);
-            const t = term.divide(2 * k + 1);
-            sum = k % 2 ? sum.subtract(t) : sum.add(t);
-          }
-          return this.div(sum.multiply(2), this.root(this.pi(), 2));
-        }
-        gamma(z) {
-          if (z.mod(this.S).isZero() && (z.isZero() || z.isNegative())) {
-            throw new Error(POLE);
-          }
-          if (z.isNegative()) {
-            const s = this.sin(this.mul(this.pi(), z));
-            return this.div(this.pi(), this.mul(s, this.gamma(this.S.subtract(z))));
-          }
-          let w = z;
-          let shift = this.S;
-          const target = this.S.multiply(Math.max(10, this.P));
-          while (w.lt(target)) {
-            shift = this.mul(shift, w);
-            w = w.add(this.S);
-          }
-          return this.div(this.exp(this.logGamma(w)), shift);
-        }
-        logGamma(w) {
-          let logGamma = this.mul(w.subtract(this.S.divide(2)), this.log(w)).subtract(w).add(this.log(this.pi().multiply(2)).divide(2));
-          const w2 = this.mul(w, w);
-          let wPow = w;
-          for (let k = 1; k < 2e3; k++) {
-            const B = zeta_1.bernoulliNumber(2 * k);
-            const term = this.div(this.fromRatio(B.a, B.b), wPow).divide(2 * k * (2 * k - 1));
-            if (term.isZero()) {
-              break;
-            }
-            logGamma = logGamma.add(term);
-            wPow = this.mul(wPow, w2);
-          }
-          return logGamma;
-        }
-        digamma(z) {
-          if (z.isZero() || z.isNegative()) {
-            if (z.mod(this.S).isZero()) {
-              throw new Error(POLE);
-            }
-            const a = this.mul(this.pi(), z);
-            return this.digamma(this.S.subtract(z)).subtract(this.div(this.mul(this.pi(), this.cos(a)), this.sin(a)));
-          }
-          let w = z;
-          let shift = big_integer_1.default.zero;
-          const target = this.S.multiply(Math.max(10, this.P));
-          while (w.lt(target)) {
-            shift = shift.add(this.div(this.S, w));
-            w = w.add(this.S);
-          }
-          let psi = this.log(w).subtract(this.div(this.S, w).divide(2)).subtract(shift);
-          const w2 = this.mul(w, w);
-          let wPow = w2;
-          for (let k = 1; k < 2e3; k++) {
-            const B = zeta_1.bernoulliNumber(2 * k);
-            const term = this.div(this.fromRatio(B.a, B.b), wPow).divide(2 * k);
-            if (term.isZero()) {
-              break;
-            }
-            psi = psi.subtract(term);
-            wPow = this.mul(wPow, w2);
-          }
-          return psi;
-        }
-        eulerGamma() {
-          return this.digamma(this.S).negate();
-        }
-        zeta(s, powNeg) {
-          if (s.eq(this.S)) {
-            throw new Error("zeta pole");
-          }
-          const N = Math.max(10, this.P);
-          let sum = big_integer_1.default.zero;
-          for (let k = 1; k < N; k++) {
-            sum = sum.add(powNeg(k));
-          }
-          const Ns = powNeg(N);
-          sum = sum.add(this.div(Ns.multiply(N), s.subtract(this.S))).add(Ns.divide(2));
-          let rising = s;
-          let scale = big_integer_1.default(2 * N);
-          for (let j = 1; ; j++) {
-            const B = zeta_1.bernoulliNumber(2 * j);
-            const term = this.mul(this.mul(this.fromRatio(B.a, B.b), rising), Ns).divide(scale);
-            const bounded = s.add(this.S.multiply(2 * j + 1)).isPositive();
-            if (term.isZero() && bounded) {
-              return sum;
-            }
-            if (j > 4 * N) {
-              throw new Error("zeta: no convergence");
-            }
-            sum = sum.add(term);
-            rising = this.mul(this.mul(rising, s.add(this.S.multiply(2 * j - 1))), s.add(this.S.multiply(2 * j)));
-            scale = scale.multiply((2 * j + 1) * (2 * j + 2)).multiply(N * N);
-          }
-        }
-        series(first, step, m, d, alternating) {
-          const size = Math.abs(this.toNumber(step));
-          this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
-          let term = first;
-          let sum = first.divide(d(0));
-          for (let k = 1; !term.isZero(); k++) {
-            term = this.mul(term, step).divide(m(k));
-            const t = term.divide(d(k));
-            sum = alternating && k % 2 ? sum.subtract(t) : sum.add(t);
-          }
-          return sum;
-        }
-        lambertw(x, start) {
-          let w = this.fromNumber(start);
-          for (let i = 0; i < 100; i++) {
-            const e = this.exp(w);
-            const delta = this.div(this.mul(w, e).subtract(x), this.mul(e, w.add(this.S)));
-            w = w.subtract(delta);
-            if (delta.abs().leq(1)) {
-              break;
-            }
-          }
-          return w;
-        }
-        hankel(n, x) {
-          let P = this.S;
-          let Q = big_integer_1.default.zero;
-          for (let a = this.S, k = 1; !a.isZero(); k++) {
-            const next = this.div(a.multiply(4 * n * n - Math.pow(2 * k - 1, 2)), x.multiply(8 * k));
-            if (next.abs().geq(a.abs())) {
-              return void 0;
-            }
-            a = next;
-            const term = k % 4 === 1 || k % 4 === 0 ? a : a.negate();
-            if (k % 2) {
-              Q = Q.add(term);
-            } else {
-              P = P.add(term);
-            }
-          }
-          const c = x.subtract(this.pi().multiply(2 * n + 1).divide(4));
-          const [sin, cos] = [this.sin(c), this.cos(c)];
-          const scale = this.root(this.mul(this.pi(), x).divide(2), 2);
-          return [
-            this.div(this.mul(P, cos).subtract(this.mul(Q, sin)), scale),
-            this.div(this.mul(P, sin).add(this.mul(Q, cos)), scale)
-          ];
-        }
-        arcsin(x) {
-          if (x.abs().gt(this.S)) {
-            throw new Error("arcsin outside [-1,1]");
-          }
-          if (x.abs().eq(this.S)) {
-            const half = this.pi().divide(2);
-            return x.isNegative() ? half.negate() : half;
-          }
-          return this.arctan(this.div(x, this.root(this.S.subtract(this.mul(x, x)), 2)));
-        }
-      };
-      function evaluate(p, f) {
-        if (defs_1.isrational(p)) {
-          return f.fromRatio(p.a, p.b);
-        }
-        if (defs_1.isdouble(p)) {
-          return f.fromNumber(p.d);
-        }
-        if (p === symbol_1.symbol(defs_1.PI)) {
-          return f.pi();
-        }
-        if (p === symbol_1.symbol(defs_1.E)) {
-          return f.exp(f.S);
-        }
-        if (defs_1.isadd(p)) {
-          return p.tail().reduce((acc, t) => acc.add(evaluate(t, f)), big_integer_1.default.zero);
-        }
-        if (defs_1.ismultiply(p)) {
-          return p.tail().reduce((acc, t) => f.mul(acc, evaluate(t, f)), f.S);
-        }
-        if (defs_1.ispower(p)) {
-          const base = defs_1.cadr(p);
-          const e = defs_1.caddr(p);
-          if (base === symbol_1.symbol(defs_1.E)) {
-            return f.exp(evaluate(e, f));
-          }
-          if (is_1.isinteger(e) && e.a.abs().lt(1e6)) {
-            return f.powInt(evaluate(base, f), e.a.toJSNumber());
-          }
-          if (defs_1.isrational(e) && e.a.abs().lt(1e6) && e.b.lt(1e4)) {
-            return f.powInt(f.root(evaluate(base, f), e.b.toJSNumber()), e.a.toJSNumber());
-          }
-          return f.exp(f.mul(evaluate(e, f), f.log(evaluate(base, f))));
-        }
-        if (defs_1.iscons(p) && defs_1.issymbol(defs_1.car(p))) {
-          const name = defs_1.car(p).printname;
-          const x = () => evaluate(defs_1.cadr(p), f);
-          const expPair = () => {
-            const ex = f.exp(x());
-            return [ex, f.div(f.S, ex)];
-          };
-          switch (name) {
-            case defs_1.SIN:
-              return f.sin(x());
-            case defs_1.COS:
-              return f.cos(x());
-            case defs_1.TAN:
-              return f.div(f.sin(x()), f.cos(x()));
-            case defs_1.ARCTAN:
-              return f.arctan(x());
-            case defs_1.ARCSIN:
-              return f.arcsin(x());
-            case defs_1.ARCCOS:
-              return f.pi().divide(2).subtract(f.arcsin(x()));
-            case defs_1.LOG: {
-              const arg = defs_1.cadr(p);
-              const isFactorial = defs_1.car(arg) === symbol_1.symbol(defs_1.FACTORIAL);
-              if (isFactorial || defs_1.car(arg) === symbol_1.symbol(defs_1.GAMMA)) {
-                const z = evaluate(defs_1.cadr(arg), f).add(isFactorial ? f.S : big_integer_1.default.zero);
-                if (z.gt(f.S.multiply(1e3 + f.P))) {
-                  return f.logGamma(z);
-                }
-              }
-              return f.log(x());
-            }
-            case defs_1.GAMMA:
-              return f.gamma(x());
-            case defs_1.ERF:
-              return f.erf(x());
-            case defs_1.ERFC:
-              f.checkSize(Math.pow(f.toNumber(x()), 2) * Math.LOG10E, 2500);
-              return f.S.subtract(f.erf(x()));
-            case defs_1.ABS:
-              return x().abs();
-            case defs_1.SINH: {
-              const [a, b] = expPair();
-              return a.subtract(b).divide(2);
-            }
-            case defs_1.COSH: {
-              const [a, b] = expPair();
-              return a.add(b).divide(2);
-            }
-            case defs_1.TANH: {
-              const [a, b] = expPair();
-              return f.div(a.subtract(b), a.add(b));
-            }
-            case defs_1.ARCSINH: {
-              const a = x().abs();
-              const r = f.log(a.add(f.root(f.mul(a, a).add(f.S), 2)));
-              return x().isNegative() ? r.negate() : r;
-            }
-            case defs_1.ARCCOSH:
-              return f.log(x().add(f.root(f.mul(x(), x()).subtract(f.S), 2)));
-            case defs_1.ARCTANH:
-              return f.log(f.div(f.S.add(x()), f.S.subtract(x()))).divide(2);
-            case defs_1.FACTORIAL:
-              return f.gamma(x().add(f.S));
-            case defs_1.ZETA: {
-              const zetaAt = (s2) => f.zeta(evaluate(s2, f), (k) => evaluate(list_1.makeList(symbol_1.symbol(defs_1.POWER), bignum_1.integer(k), multiply_1.negate(s2)), f));
-              const s = x();
-              if (!s.isNegative()) {
-                return zetaAt(defs_1.cadr(p));
-              }
-              const t = f.S.subtract(s);
-              return [
-                f.exp(f.mul(s, f.log(f.S.multiply(2))).subtract(f.mul(t, f.log(f.pi())))),
-                f.sin(f.mul(f.pi(), s).divide(2)),
-                f.gamma(t),
-                zetaAt(add_1.add(defs_1.Constants.one, multiply_1.negate(defs_1.cadr(p))))
-              ].reduce((a, b) => f.mul(a, b));
-            }
-            case "digamma":
-              return f.digamma(x());
-            case "harmonic": {
-              const h = x();
-              return f.mul(h, h).isZero() ? f.mul(h, f.mul(f.pi(), f.pi())).divide(6) : f.digamma(h.add(f.S)).add(f.eulerGamma());
-            }
-            case "lambertw": {
-              const start = float_1.zzfloat(p);
-              if (Number.isFinite(start.d)) {
-                return f.lambertw(x(), start.d);
-              }
-              if (!x().gt(f.S)) {
-                throw new Error("unsupported");
-              }
-              const log = f.toNumber(f.log(x()));
-              return f.lambertw(x(), log - Math.log(log));
-            }
-            case "Si":
-              return f.series(x(), f.mul(x(), x()), (k) => 2 * k * (2 * k + 1), (k) => 2 * k + 1, true);
-            case "Ci":
-              return f.eulerGamma().add(f.log(x())).add(f.series(f.S, f.mul(x(), x()), (k) => (2 * k - 1) * 2 * k, (k) => 2 * k || 1, true)).subtract(f.S);
-            case "Ei":
-              return f.eulerGamma().add(f.log(x().abs())).add(f.series(f.S, x(), (k) => k, (k) => k || 1, false)).subtract(f.S);
-            case "fresnels":
-            case "fresnelc": {
-              const u = f.mul(f.pi(), f.mul(x(), x())).divide(2);
-              const sum = name === "fresnels" ? f.series(u, f.mul(u, u), (k) => 2 * k * (2 * k + 1), (k) => 4 * k + 3, true) : f.series(f.S, f.mul(u, u), (k) => (2 * k - 1) * 2 * k, (k) => 4 * k + 1, true);
-              return f.mul(x(), sum);
-            }
-            case defs_1.BESSELY:
-            case defs_1.BESSELJ: {
-              const order = defs_1.cadr(p);
-              if (!is_1.isinteger(order) || order.a.abs().gt(1e3)) {
-                throw new Error(`no arbitrary precision for ${name} of this order`);
-              }
-              const n = Math.abs(order.a.toJSNumber());
-              const z = evaluate(defs_1.caddr(p), f);
-              const large = z.isZero() ? void 0 : f.hankel(n, z.abs());
-              if (name === defs_1.BESSELY) {
-                if (z.isZero()) {
-                  throw new Error(POLE);
-                }
-                if (n === 0 && !z.isNegative() && f.mul(z, z).isZero()) {
-                  return f.div(f.log(z.divide(2)).add(f.eulerGamma()).multiply(2), f.pi());
-                }
-                if (!large || z.isNegative()) {
-                  throw new Error("no arbitrary precision for bessely");
-                }
-                return order.a.isNegative() && n % 2 ? large[1].negate() : large[1];
-              }
-              if (large) {
-                return n % 2 && order.a.isNegative() !== z.isNegative() ? large[0].negate() : large[0];
-              }
-              let first = f.powInt(z.divide(2), n);
-              for (let k = 2; k <= n; k++) {
-                first = first.divide(k);
-              }
-              const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, true);
-              return order.a.isNegative() && n % 2 ? J.negate() : J;
-            }
-          }
-          throw new Error(`no arbitrary precision for ${name}`);
-        }
-        throw new Error("unsupported");
-      }
-      function format(a, P, n) {
-        if (a.isZero()) {
-          return "0.0";
-        }
-        const sign = a.isNegative() ? "-" : "";
-        let digits = a.abs().toString();
-        let exp10 = digits.length - 1 - P;
-        if (digits.length > n) {
-          const rounded = big_integer_1.default(digits.slice(0, n)).add(digits[n] >= "5" ? 1 : 0).toString();
-          if (rounded.length > n) {
-            exp10++;
-          }
-          digits = rounded.slice(0, n);
-        } else {
-          digits = digits.padEnd(n, "0");
-        }
-        if (exp10 < -6 || exp10 >= n) {
-          const mantissa = digits[0] + "." + (digits.slice(1) || "0");
-          return `${sign}${mantissa}*10^${exp10 < 0 ? `(${exp10})` : exp10}`;
-        }
-        if (exp10 < 0) {
-          return `${sign}0.${"0".repeat(-exp10 - 1)}${digits}`;
-        }
-        const frac = digits.slice(exp10 + 1);
-        return `${sign}${digits.slice(0, exp10 + 1)}.${frac || "0"}`;
-      }
-      function bigFloat(p, n) {
-        if (defs_1.istensor(p)) {
-          const t = tensor_1.copy_tensor(p);
-          t.tensor.elem = t.tensor.elem.map((el) => bigFloat(el, n));
-          return t;
-        }
-        let P = n + GUARD;
-        for (let attempt = 0; ; attempt++) {
-          let low;
-          let high;
-          const fine = new Fixed(P + GUARD);
-          try {
-            low = evaluate(p, new Fixed(P));
-            high = evaluate(p, fine);
-          } catch (e) {
-            if (e.message === POLE && attempt < MAX_ATTEMPTS) {
-              P *= 2;
-              continue;
-            }
-            const why = /^no arbitrary precision/.test(e.message) ? `: ${e.message}` : "";
-            return run_1.stop(`float: cannot evaluate ${p} to ${n} digits${why}`);
-          }
-          const text = format(high, P + GUARD, n);
-          const last = attempt === MAX_ATTEMPTS;
-          const agree = format(low, P, n) === text && (!high.isZero() || last);
-          if (agree) {
-            const d = new defs_1.Double(fine.toNumber(high));
-            d.bigRepr = text;
-            return d;
-          }
-          if (last) {
-            return run_1.stop(`float: the precision needed for ${n} digits is out of reach`);
-          }
-          P *= 2;
-        }
-      }
-      exports.bigFloat = bigFloat;
-      function certifiedSign(p) {
-        let result;
-        for (const P of [30, 60, 120]) {
-          let low;
-          let high;
-          try {
-            low = evaluate(p, new Fixed(P, 1e3));
-            high = evaluate(p, new Fixed(P + GUARD, 1e3));
-          } catch (e) {
-            continue;
-          }
-          result = 0;
-          const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
-          if (!high.isZero() && gap.multiply(1e12).lt(high.abs())) {
-            return high.isNegative() ? -1 : 1;
-          }
-        }
-        return result;
-      }
-      exports.certifiedSign = certifiedSign;
-      function certifiedFloor(p) {
-        let result;
-        for (const P of [30, 60, 120]) {
-          let low;
-          let high;
-          try {
-            low = evaluate(p, new Fixed(P, 1e3));
-            high = evaluate(p, new Fixed(P + GUARD, 1e3));
-          } catch (e) {
-            continue;
-          }
-          const one = big_integer_1.default(10).pow(P + GUARD);
-          const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
-          const margin = gap.multiply(1e3).add(big_integer_1.default(10).pow(GUARD + 3));
-          if (margin.multiply(1e6).gt(one)) {
-            continue;
-          }
-          const [from, to] = [high.subtract(margin), high.add(margin)].map((v) => {
-            const { quotient, remainder } = v.divmod(one);
-            return remainder.isNegative() ? quotient.subtract(1) : quotient;
-          });
-          result = [...from.equals(to) ? [from] : [from, to]].map((n) => new defs_1.Num(n));
-          if (result.length === 1) {
-            return result;
-          }
-        }
-        return result;
-      }
-      exports.certifiedFloor = certifiedFloor;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/scan.js
   var require_scan = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/scan.js"(exports) {
@@ -4471,6 +3827,1259 @@
       function update_token_buf(a, b) {
         token_buf = scanned.substring(a, b);
       }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/special.js
+  var require_special = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/special.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.polygamma = exports.cotDerivative = exports.Eval_polygamma = exports.digamma = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var zeta_1 = require_zeta();
+      var scan_1 = require_scan();
+      var call = (name, ...args) => list_1.makeList(symbol_1.usr_symbol(name), ...args);
+      var sq = (x) => power_1.power(x, bignum_1.integer(2));
+      var halfPi = () => multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2));
+      function poleAtZero(x) {
+        return is_1.isZeroAtomOrTensor(x) ? run_1.stop("divide by zero") : void 0;
+      }
+      exports.SPECIAL = {
+        lambertw: {
+          exact: lambertExact,
+          numeric: lambertW
+        },
+        Si: {
+          odd: true,
+          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
+          numeric: (x) => cisi(x)[1],
+          derivative: (x) => multiply_1.divide(call("sin", x), x)
+        },
+        Ci: {
+          exact: poleAtZero,
+          numeric: (x) => x > 0 ? cisi(x)[0] : void 0,
+          derivative: (x) => multiply_1.divide(call("cos", x), x)
+        },
+        Ei: {
+          exact: poleAtZero,
+          numeric: expIntegralEi,
+          derivative: (x) => multiply_1.divide(misc_1.exponential(x), x)
+        },
+        fresnels: {
+          odd: true,
+          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
+          numeric: (x) => fresnel(x)[0],
+          derivative: (x) => call("sin", multiply_1.multiply(halfPi(), sq(x)))
+        },
+        fresnelc: {
+          odd: true,
+          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
+          numeric: (x) => fresnel(x)[1],
+          derivative: (x) => call("cos", multiply_1.multiply(halfPi(), sq(x)))
+        },
+        digamma: {
+          exact: (x) => is_1.isinteger(x) && !is_1.isposint(x) ? run_1.stop("divide by zero") : void 0,
+          numeric: digamma,
+          derivative: (x) => eval_1.Eval(call("polygamma", defs_1.Constants.one, x))
+        }
+      };
+      function evalSpecial(name) {
+        return (p1) => {
+          misc_1.checkArgCount(p1, 1);
+          return special(name, eval_1.Eval(defs_1.cadr(p1)));
+        };
+      }
+      exports.evalSpecial = evalSpecial;
+      function special(name, x) {
+        const f = exports.SPECIAL[name];
+        if (defs_1.isdouble(x)) {
+          const v = f.numeric(x.d);
+          return v === void 0 || Number.isNaN(v) ? call(name, x) : bignum_1.double(v);
+        }
+        const exact = f.exact && f.exact(x);
+        if (exact !== void 0) {
+          return exact;
+        }
+        if (f.odd && is_1.isnegativeterm(x)) {
+          return multiply_1.negate(special(name, multiply_1.negate(x)));
+        }
+        return call(name, x);
+      }
+      function specialDerivative(p, dx, atZero) {
+        const head = defs_1.car(p);
+        if (!defs_1.iscons(p) || !("printname" in head)) {
+          return void 0;
+        }
+        const name = head.printname;
+        if (name === defs_1.GAMMA) {
+          return multiply_1.multiply(multiply_1.multiply(p, call("digamma", defs_1.cadr(p))), dx(defs_1.cadr(p)));
+        }
+        if (name === "harmonic") {
+          const x1 = add_1.add(defs_1.cadr(p), defs_1.Constants.one);
+          return multiply_1.multiply(eval_1.Eval(call("polygamma", defs_1.Constants.one, x1)), dx(defs_1.cadr(p)));
+        }
+        if (name === "polygamma") {
+          const n = defs_1.cadr(p);
+          return is_1.isZeroAtomOrTensor(dx(n)) ? multiply_1.multiply(eval_1.Eval(call("polygamma", add_1.add(n, defs_1.Constants.one), defs_1.caddr(p))), dx(defs_1.caddr(p))) : void 0;
+        }
+        if (name === "lambertw") {
+          if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
+            return void 0;
+          }
+          if (atZero) {
+            return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
+          }
+          return multiply_1.multiply(multiply_1.divide(p, multiply_1.multiply(defs_1.cadr(p), add_1.add(defs_1.Constants.one, p))), dx(defs_1.cadr(p)));
+        }
+        const f = exports.SPECIAL[name];
+        if (!f || !f.derivative) {
+          return void 0;
+        }
+        return multiply_1.multiply(eval_1.Eval(f.derivative(defs_1.cadr(p))), dx(defs_1.cadr(p)));
+      }
+      exports.specialDerivative = specialDerivative;
+      function Eval_lambertw(p1) {
+        misc_1.checkArgCount(p1, 1, 2);
+        const x = eval_1.Eval(defs_1.cadr(p1));
+        const branch = defs_1.caddr(p1) === symbol_1.symbol("nil") ? defs_1.Constants.zero : eval_1.Eval(defs_1.caddr(p1));
+        const k = bignum_1.nativeInt(branch);
+        if (k === 0) {
+          return special("lambertw", x);
+        }
+        if (k === -1) {
+          if (defs_1.isdouble(x)) {
+            const v = lambertWm1(x.d);
+            if (v !== void 0) {
+              return bignum_1.double(v);
+            }
+          } else if (misc_1.equal(x, multiply_1.negate(misc_1.exponential(defs_1.Constants.negOne)))) {
+            return defs_1.Constants.negOne;
+          }
+        }
+        return call("lambertw", x, isNaN(k) ? branch : bignum_1.integer(k));
+      }
+      exports.Eval_lambertw = Eval_lambertw;
+      function lambertWm1(x) {
+        if (x < -1 / Math.E || x >= 0) {
+          return void 0;
+        }
+        let w = Math.log(-x) - Math.log(-Math.log(-x));
+        if (x < -0.3) {
+          w = -1 - Math.sqrt(2 * (Math.E * x + 1));
+        }
+        for (let i = 0; i < 100; i++) {
+          const ew = Math.exp(w);
+          const f = w * ew - x;
+          const step = f / (ew * (w + 1) - (w + 2) * f / (2 * w + 2));
+          if (!Number.isFinite(step)) {
+            break;
+          }
+          w -= step;
+          if (Math.abs(step) < 1e-15 * (1 + Math.abs(w))) {
+            break;
+          }
+        }
+        return w;
+      }
+      function lambertExact(x) {
+        if (is_1.isZeroAtomOrTensor(x)) {
+          return defs_1.Constants.zero;
+        }
+        if (x === symbol_1.symbol(defs_1.E)) {
+          return defs_1.Constants.one;
+        }
+        if (misc_1.equal(x, multiply_1.negate(misc_1.exponential(defs_1.Constants.negOne)))) {
+          return defs_1.Constants.negOne;
+        }
+        if (defs_1.ismultiply(x)) {
+          const log = x.tail().find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG));
+          if (log && defs_1.isrational(defs_1.cadr(log)) && misc_1.equal(x, multiply_1.multiply(defs_1.cadr(log), log))) {
+            const k = float_1.zzfloat(defs_1.cadr(log));
+            if (defs_1.isdouble(k) && k.d >= 1) {
+              return log;
+            }
+          }
+        }
+        if (defs_1.car(x) === symbol_1.symbol(defs_1.LOG) && is_1.isinteger(defs_1.cadr(x))) {
+          for (let k = 2; k < 40; k++) {
+            if (misc_1.equal(power_1.power(bignum_1.integer(k), bignum_1.integer(k)), defs_1.cadr(x))) {
+              return call(defs_1.LOG, bignum_1.integer(k));
+            }
+          }
+        }
+        return void 0;
+      }
+      function lambertW(x) {
+        if (x < -1 / Math.E) {
+          return void 0;
+        }
+        if (x === 0) {
+          return 0;
+        }
+        let w = x < 1 ? Math.sqrt(2 * (Math.E * x + 1)) - 1 : Math.log(x) - Math.log(Math.log(x) + 1);
+        for (let i = 0; i < 50; i++) {
+          const ew = Math.exp(w);
+          const f = w * ew - x;
+          const step = f / (ew * (w + 1) - (w + 2) * f / (2 * w + 2));
+          w -= step;
+          if (Math.abs(step) < 1e-15 * (1 + Math.abs(w))) {
+            break;
+          }
+        }
+        return w;
+      }
+      var cmul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+      var cinv = (a) => {
+        const n = a[0] * a[0] + a[1] * a[1];
+        return [a[0] / n, -a[1] / n];
+      };
+      var EULER = 0.5772156649015329;
+      var FPMIN = 1e-300;
+      function cisi(x) {
+        const t = Math.abs(x);
+        if (t === 0) {
+          return [-Infinity, 0];
+        }
+        let ci;
+        let si;
+        if (t > 2) {
+          let b = [1, t];
+          let c = [1 / FPMIN, 0];
+          let d = cinv(b);
+          let h = d;
+          for (let i = 1; i < 1e3; i++) {
+            const a = -i * i;
+            b = [b[0] + 2, b[1]];
+            d = cinv([a * d[0] + b[0], a * d[1] + b[1]]);
+            const ac = cinv(c);
+            c = [b[0] + a * ac[0], b[1] + a * ac[1]];
+            const del = cmul(c, d);
+            h = cmul(h, del);
+            if (Math.abs(del[0] - 1) + Math.abs(del[1]) < 1e-16) {
+              break;
+            }
+          }
+          h = cmul([Math.cos(t), -Math.sin(t)], h);
+          ci = -h[0];
+          si = Math.PI / 2 + h[1];
+        } else {
+          let sums = 0;
+          let sumc = 0;
+          let term = 1;
+          for (let k = 1; k < 100; k++) {
+            term *= t / k;
+            const contribution = term / k;
+            if (k % 2 === 1) {
+              sums += (k - 1) / 2 % 2 === 0 ? contribution : -contribution;
+            } else {
+              sumc += k / 2 % 2 === 1 ? -contribution : contribution;
+            }
+            if (contribution < 1e-18) {
+              break;
+            }
+          }
+          si = sums;
+          ci = sumc + Math.log(t) + EULER;
+        }
+        return [ci, x < 0 ? -si : si];
+      }
+      function expIntegralEi(x) {
+        if (x === 0) {
+          return void 0;
+        }
+        if (x > 0) {
+          if (x > 40) {
+            let sum2 = 1;
+            let term2 = 1;
+            for (let k = 1; k < 60; k++) {
+              const next = term2 * k / x;
+              if (next > term2) {
+                break;
+              }
+              term2 = next;
+              sum2 += term2;
+            }
+            return Math.exp(x) / x * sum2;
+          }
+          let sum = 0;
+          let term = 1;
+          for (let k = 1; k < 500; k++) {
+            term *= x / k;
+            sum += term / k;
+            if (term / k < 1e-17 * sum) {
+              break;
+            }
+          }
+          return EULER + Math.log(x) + sum;
+        }
+        const y = -x;
+        if (y <= 1) {
+          let sum = 0;
+          let term = 1;
+          for (let k = 1; k < 100; k++) {
+            term *= -y / k;
+            sum -= term / k;
+          }
+          return -(-EULER - Math.log(y) + sum);
+        }
+        let b = y + 1;
+        let c = 1 / FPMIN;
+        let d = 1 / b;
+        let h = d;
+        for (let i = 1; i < 1e3; i++) {
+          const a = -i * i;
+          b += 2;
+          d = 1 / (a * d + b);
+          c = b + a / c;
+          const del = c * d;
+          h *= del;
+          if (Math.abs(del - 1) < 1e-16) {
+            break;
+          }
+        }
+        return -h * Math.exp(-y);
+      }
+      function fresnel(x) {
+        const ax = Math.abs(x);
+        let s;
+        let c;
+        if (ax < 1.5) {
+          let sum = 0;
+          let sums = 0;
+          let sumc = ax;
+          let sign = 1;
+          const fact = Math.PI / 2 * ax * ax;
+          let odd = true;
+          let term = ax;
+          let n = 3;
+          for (let k = 1; k <= 100; k++) {
+            term *= fact / k;
+            sum += sign * term / n;
+            const test = Math.abs(sum) * 1e-16;
+            if (odd) {
+              sign = -sign;
+              sums = sum;
+              sum = sumc;
+            } else {
+              sumc = sum;
+              sum = sums;
+            }
+            if (term < test) {
+              break;
+            }
+            odd = !odd;
+            n += 2;
+          }
+          s = sums;
+          c = sumc;
+        } else {
+          const pix2 = Math.PI * ax * ax;
+          let b = [1, -pix2];
+          let cc = [1 / FPMIN, 0];
+          let d = cinv(b);
+          let h = d;
+          let n = -1;
+          for (let k = 2; k <= 1e3; k++) {
+            n += 2;
+            const a = -n * (n + 1);
+            b = [b[0] + 4, b[1]];
+            d = cinv([a * d[0] + b[0], a * d[1] + b[1]]);
+            const ic = cinv(cc);
+            cc = [b[0] + a * ic[0], b[1] + a * ic[1]];
+            const del = cmul(cc, d);
+            h = cmul(h, del);
+            if (Math.abs(del[0] - 1) + Math.abs(del[1]) < 1e-16) {
+              break;
+            }
+          }
+          h = cmul([ax, -ax], h);
+          const e = [Math.cos(0.5 * pix2), Math.sin(0.5 * pix2)];
+          const eh = cmul(e, h);
+          const cs = cmul([0.5, 0.5], [1 - eh[0], -eh[1]]);
+          c = cs[0];
+          s = cs[1];
+        }
+        return x < 0 ? [-s, -c] : [s, c];
+      }
+      function digamma(x) {
+        if (x <= 0 && Number.isInteger(x)) {
+          return void 0;
+        }
+        if (x < 0.5) {
+          return digamma(1 - x) - Math.PI / Math.tan(Math.PI * x);
+        }
+        let shift = 0;
+        while (x < 12) {
+          shift -= 1 / x;
+          x += 1;
+        }
+        const i2 = 1 / (x * x);
+        return shift + Math.log(x) - 0.5 / x - i2 * (1 / 12 - i2 * (1 / 120 - i2 * (1 / 252 - i2 * (1 / 240 - i2 / 132))));
+      }
+      exports.digamma = digamma;
+      function Eval_polygamma(p1) {
+        misc_1.checkArgCount(p1, 2);
+        const x = eval_1.Eval(defs_1.caddr(p1));
+        const order = eval_1.Eval(defs_1.cadr(p1));
+        const n = bignum_1.nativeInt(order);
+        if (n === 0) {
+          return special("digamma", x);
+        }
+        if (!(n > 0)) {
+          return call("polygamma", order, x);
+        }
+        if (x === symbol_1.symbol(defs_1.INF)) {
+          return defs_1.Constants.zero;
+        }
+        if (defs_1.isdouble(x)) {
+          const v = polygamma(n, x.d);
+          return v === void 0 || Number.isNaN(v) ? call("polygamma", bignum_1.integer(n), x) : bignum_1.double(v);
+        }
+        if (is_1.isinteger(x) && !is_1.isposint(x)) {
+          run_1.stop("divide by zero");
+        }
+        return polygammaExact(n, x) || call("polygamma", bignum_1.integer(n), x);
+      }
+      exports.Eval_polygamma = Eval_polygamma;
+      function polygammaExact(n, x) {
+        const twice = bignum_1.nativeInt(multiply_1.multiply(bignum_1.integer(2), x));
+        if (Number.isNaN(twice) || Math.abs(twice) > 100 || n > 100) {
+          return void 0;
+        }
+        const isHalf = twice % 2 !== 0;
+        let sum = eval_1.Eval(call("zeta", bignum_1.integer(n + 1)));
+        if (isHalf) {
+          sum = multiply_1.multiply(add_1.subtract(power_1.power(bignum_1.integer(2), bignum_1.integer(n + 1)), defs_1.Constants.one), sum);
+        }
+        const start = isHalf ? 1 : 2;
+        for (let k = Math.min(start, twice); k < Math.max(start, twice); k += 2) {
+          const t = power_1.power(bignum_1.rational(k, 2), bignum_1.integer(-n - 1));
+          sum = twice > start ? add_1.subtract(sum, t) : add_1.add(sum, t);
+        }
+        const front = [...Array(n).keys()].reduce((f, k) => multiply_1.multiply(f, bignum_1.integer(k + 1)), bignum_1.integer(Math.pow(-1, n + 1)));
+        return multiply_1.multiply(front, sum);
+      }
+      function cotDerivative(n) {
+        let p = [big_integer_1.default.zero, big_integer_1.default.one];
+        for (let i = 0; i < n; i++) {
+          const next = Array(p.length + 1).fill(big_integer_1.default.zero);
+          for (let k = 1; k < p.length; k++) {
+            const t = p[k].multiply(-k);
+            next[k - 1] = next[k - 1].add(t);
+            next[k + 1] = next[k + 1].add(t);
+          }
+          p = next;
+        }
+        return p;
+      }
+      exports.cotDerivative = cotDerivative;
+      function polygamma(n, x) {
+        if (x <= 0 && Number.isInteger(x)) {
+          return void 0;
+        }
+        if (x < 0) {
+          const c = 1 / Math.tan(Math.PI * (x - Math.floor(x)));
+          const cot = cotDerivative(n).reduceRight((sum2, a) => sum2 * c + a.toJSNumber(), 0);
+          return Math.pow(-1, n) * polygamma(n, 1 - x) - Math.pow(Math.PI, n + 1) * cot;
+        }
+        let shift = 0;
+        while (x < 20 + n) {
+          shift += Math.pow(x, -n - 1);
+          x += 1;
+        }
+        let r = 1;
+        for (let k = 2; k < n; k++) {
+          r *= k;
+        }
+        let sum = shift * r * n + r * n / (2 * Math.pow(x, n + 1));
+        for (let k = 0; k <= 10; k++) {
+          sum += float_1.zzfloat(zeta_1.bernoulliNumber(2 * k)).d * r * Math.pow(x, -2 * k - n);
+          r *= (2 * k + n) * (2 * k + n + 1) / ((2 * k + 1) * (2 * k + 2));
+        }
+        return Math.pow(-1, n + 1) * sum;
+      }
+      exports.polygamma = polygamma;
+      function Eval_beta(p1) {
+        misc_1.checkArgCount(p1, 2);
+        const a = eval_1.Eval(defs_1.cadr(p1));
+        const b = eval_1.Eval(defs_1.caddr(p1));
+        const g = (x) => eval_1.Eval(call(defs_1.GAMMA, x));
+        return multiply_1.divide(multiply_1.multiply(g(a), g(b)), g(add_1.add(a, b)));
+      }
+      exports.Eval_beta = Eval_beta;
+      function evalChebyshev(name) {
+        return (p1) => {
+          misc_1.checkArgCount(p1, 2);
+          const N = eval_1.Eval(defs_1.cadr(p1));
+          const x = eval_1.Eval(defs_1.caddr(p1));
+          const n = bignum_1.nativeInt(N);
+          if (isNaN(n) || n < 0) {
+            return call(name, N, x);
+          }
+          let prev = defs_1.Constants.one;
+          let cur = name === "chebyshevt" ? x : multiply_1.multiply(bignum_1.integer(2), x);
+          if (n === 0) {
+            return prev;
+          }
+          for (let i = 1; i < n; i++) {
+            [prev, cur] = [cur, add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), x), cur), prev)];
+          }
+          return misc_1.yyexpand(cur);
+        };
+      }
+      exports.evalChebyshev = evalChebyshev;
+      function Eval_cfrac(p1) {
+        misc_1.checkArgCount(p1, 1, 2);
+        const x = eval_1.Eval(defs_1.cadr(p1));
+        const limit = defs_1.caddr(p1) === symbol_1.symbol("nil") ? NaN : bignum_1.nativeInt(eval_1.Eval(defs_1.caddr(p1)));
+        const terms = [];
+        if (defs_1.isrational(x)) {
+          let a = x.a;
+          let b = x.b;
+          while (!b.isZero() && !(terms.length >= limit)) {
+            let q = a.divide(b);
+            if (a.mod(b).isNegative()) {
+              q = q.subtract(1);
+            }
+            terms.push(new defs_1.Num(q));
+            [a, b] = [b, a.subtract(q.multiply(b))];
+          }
+          return scan_1.build_tensor(terms);
+        }
+        const f = float_1.zzfloat(x);
+        if (!defs_1.isdouble(f)) {
+          return call("cfrac", x);
+        }
+        let v = f.d;
+        const n = Number.isNaN(limit) ? 10 : limit;
+        for (let i = 0; i < n; i++) {
+          const q = Math.floor(v);
+          terms.push(bignum_1.integer(q));
+          if (Math.abs(v - q) < 1e-10) {
+            break;
+          }
+          v = 1 / (v - q);
+        }
+        return scan_1.build_tensor(terms);
+      }
+      exports.Eval_cfrac = Eval_cfrac;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/bigfloat.js
+  var require_bigfloat = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/bigfloat.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.certifiedFloor = exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var tensor_1 = require_tensor();
+      var special_1 = require_special();
+      var zeta_1 = require_zeta();
+      var GUARD = 25;
+      var MAX_ATTEMPTS = 6;
+      var POLE = "pole at this precision";
+      exports.MAX_DIGITS = 1e3;
+      var Fixed = class {
+        constructor(P, maxDigits = 1e7) {
+          this.P = P;
+          this.maxDigits = maxDigits;
+          this.S = big_integer_1.default(10).pow(P);
+        }
+        checkSize(digits, max = this.maxDigits) {
+          if (!(digits <= Math.min(max, this.maxDigits))) {
+            throw new Error("out of reach");
+          }
+        }
+        fromRatio(a, b) {
+          return a.multiply(this.S).divide(b);
+        }
+        fromNumber(d) {
+          const [mant, exp = "0"] = String(d).toLowerCase().split("e");
+          const [int, frac = ""] = mant.replace("-", "").split(".");
+          const digits = big_integer_1.default(int + frac);
+          const e = parseInt(exp, 10) - frac.length + this.P;
+          const value = e >= 0 ? digits.multiply(big_integer_1.default(10).pow(e)) : digits.divide(big_integer_1.default(10).pow(-e));
+          return d < 0 ? value.negate() : value;
+        }
+        toNumber(a) {
+          const s = a.abs().toString();
+          const e = s.length - Math.min(s.length, 17) - this.P;
+          return (a.isNegative() ? -1 : 1) * Number(`${s.slice(0, 17)}e${e}`);
+        }
+        log10(a) {
+          const s = a.abs().toString();
+          return Math.log10(Number(`0.${s.slice(0, 17)}`)) + s.length - this.P;
+        }
+        mul(a, b) {
+          run_1.check_esc_flag();
+          return a.multiply(b).divide(this.S);
+        }
+        div(a, b) {
+          if (b.isZero()) {
+            throw new Error(POLE);
+          }
+          return a.multiply(this.S).divide(b);
+        }
+        powInt(a, n) {
+          if (n < 0) {
+            return this.div(this.S, this.powInt(a, -n));
+          }
+          this.checkSize(a.isZero() ? 0 : n * this.log10(a));
+          let result = this.S;
+          for (let base = a; n > 0; n = Math.floor(n / 2)) {
+            if (n % 2 === 1) {
+              result = this.mul(result, base);
+            }
+            base = this.mul(base, base);
+          }
+          return result;
+        }
+        root(a, q) {
+          if (a.isZero()) {
+            return a;
+          }
+          if (a.isNegative()) {
+            throw new Error("root of a negative number");
+          }
+          const log10 = this.log10(a) / q;
+          const k = Math.floor(log10) + this.P;
+          const lead = big_integer_1.default(Math.round(Math.pow(10, log10 - Math.floor(log10) + 15)));
+          let y = k >= 15 ? lead.multiply(big_integer_1.default(10).pow(k - 15)) : lead.divide(big_integer_1.default(10).pow(15 - k));
+          for (let i = 0; i < 200; i++) {
+            const next = y.multiply(q - 1).add(this.div(a, this.powInt(y, q - 1))).divide(q);
+            const done = next.subtract(y).abs().leq(1);
+            y = next;
+            if (done) {
+              break;
+            }
+          }
+          return y;
+        }
+        arctanInverse(k) {
+          let term = this.S.divide(k);
+          let sum = term;
+          for (let i = 1; !term.isZero(); i++) {
+            term = term.divide(k * k);
+            const t = term.divide(2 * i + 1);
+            sum = i % 2 ? sum.subtract(t) : sum.add(t);
+          }
+          return sum;
+        }
+        pi() {
+          if (!this.piCache) {
+            this.piCache = this.arctanInverse(5).multiply(16).subtract(this.arctanInverse(239).multiply(4));
+          }
+          return this.piCache;
+        }
+        exp(x) {
+          this.checkSize(Math.abs(this.toNumber(x)) * Math.LOG10E);
+          const k = Math.max(0, Math.ceil(Math.log2(Math.abs(this.toNumber(x)) + 1)) + 8);
+          const r = x.divide(big_integer_1.default(2).pow(k));
+          let term = this.S;
+          let sum = this.S;
+          for (let i = 1; !term.isZero(); i++) {
+            term = this.mul(term, r).divide(i);
+            sum = sum.add(term);
+          }
+          for (let i = 0; i < k; i++) {
+            sum = this.mul(sum, sum);
+          }
+          return sum;
+        }
+        log(x) {
+          if (x.isZero() || x.isNegative()) {
+            throw new Error(x.isZero() ? POLE : "log of a negative number");
+          }
+          const s = x.toString();
+          const approx = Math.log(Number(s.slice(0, 17))) + (s.length - Math.min(s.length, 17) - this.P) * Math.LN10;
+          let y = this.fromNumber(approx);
+          for (let i = 0; i < 100; i++) {
+            const e = this.exp(y);
+            const delta = this.div(x.subtract(e).multiply(2), x.add(e));
+            y = y.add(delta);
+            if (delta.abs().leq(1)) {
+              break;
+            }
+          }
+          return y;
+        }
+        sin(x) {
+          const twoPi = this.pi().multiply(2);
+          let r = x.mod(twoPi);
+          if (r.gt(this.pi())) {
+            r = r.subtract(twoPi);
+          } else if (r.lt(this.pi().negate())) {
+            r = r.add(twoPi);
+          }
+          const r2 = this.mul(r, r);
+          let term = r;
+          let sum = r;
+          for (let i = 1; !term.isZero(); i++) {
+            term = this.mul(term, r2).divide(2 * i * (2 * i + 1));
+            sum = i % 2 ? sum.subtract(term) : sum.add(term);
+          }
+          return sum;
+        }
+        cos(x) {
+          return this.sin(x.add(this.pi().divide(2)));
+        }
+        arctan(x) {
+          if (x.abs().gt(this.S)) {
+            const half = this.pi().divide(2);
+            return (x.isNegative() ? half.negate() : half).subtract(this.arctan(this.div(this.S, x)));
+          }
+          let r = x;
+          for (let i = 0; i < 3; i++) {
+            r = this.div(r, this.S.add(this.root(this.S.add(this.mul(r, r)), 2)));
+          }
+          const r2 = this.mul(r, r);
+          let term = r;
+          let sum = r;
+          for (let i = 1; !term.isZero(); i++) {
+            term = this.mul(term, r2);
+            const t = term.divide(2 * i + 1);
+            sum = i % 2 ? sum.subtract(t) : sum.add(t);
+          }
+          return sum.multiply(8);
+        }
+        erf(x) {
+          const x2 = this.mul(x, x);
+          const size = this.toNumber(x2) * Math.LOG10E;
+          if (size > this.P + 1) {
+            return x.isNegative() ? this.S.negate() : this.S;
+          }
+          let term = x;
+          let sum = x;
+          for (let k = 1; !term.isZero(); k++) {
+            term = this.mul(term, x2).divide(k);
+            const t = term.divide(2 * k + 1);
+            sum = k % 2 ? sum.subtract(t) : sum.add(t);
+          }
+          return this.div(sum.multiply(2), this.root(this.pi(), 2));
+        }
+        gamma(z) {
+          if (z.mod(this.S).isZero() && (z.isZero() || z.isNegative())) {
+            throw new Error(POLE);
+          }
+          if (z.isNegative()) {
+            const s = this.sin(this.mul(this.pi(), z));
+            return this.div(this.pi(), this.mul(s, this.gamma(this.S.subtract(z))));
+          }
+          let w = z;
+          let shift = this.S;
+          const target = this.S.multiply(Math.max(10, this.P));
+          while (w.lt(target)) {
+            shift = this.mul(shift, w);
+            w = w.add(this.S);
+          }
+          return this.div(this.exp(this.logGamma(w)), shift);
+        }
+        logGamma(w) {
+          let logGamma = this.mul(w.subtract(this.S.divide(2)), this.log(w)).subtract(w).add(this.log(this.pi().multiply(2)).divide(2));
+          const w2 = this.mul(w, w);
+          let wPow = w;
+          for (let k = 1; k < 2e3; k++) {
+            const B = zeta_1.bernoulliNumber(2 * k);
+            const term = this.div(this.fromRatio(B.a, B.b), wPow).divide(2 * k * (2 * k - 1));
+            if (term.isZero()) {
+              break;
+            }
+            logGamma = logGamma.add(term);
+            wPow = this.mul(wPow, w2);
+          }
+          return logGamma;
+        }
+        digamma(z) {
+          if (z.isZero() || z.isNegative()) {
+            if (z.mod(this.S).isZero()) {
+              throw new Error(POLE);
+            }
+            const a = this.mul(this.pi(), z);
+            return this.digamma(this.S.subtract(z)).subtract(this.div(this.mul(this.pi(), this.cos(a)), this.sin(a)));
+          }
+          let w = z;
+          let shift = big_integer_1.default.zero;
+          const target = this.S.multiply(Math.max(10, this.P));
+          while (w.lt(target)) {
+            shift = shift.add(this.div(this.S, w));
+            w = w.add(this.S);
+          }
+          let psi = this.log(w).subtract(this.div(this.S, w).divide(2)).subtract(shift);
+          const w2 = this.mul(w, w);
+          let wPow = w2;
+          for (let k = 1; k < 2e3; k++) {
+            const B = zeta_1.bernoulliNumber(2 * k);
+            const term = this.div(this.fromRatio(B.a, B.b), wPow).divide(2 * k);
+            if (term.isZero()) {
+              break;
+            }
+            psi = psi.subtract(term);
+            wPow = this.mul(wPow, w2);
+          }
+          return psi;
+        }
+        polygamma(n, z) {
+          if (z.isZero() || z.isNegative()) {
+            if (z.mod(this.S).isZero()) {
+              throw new Error(POLE);
+            }
+            const a = this.mul(this.pi(), z);
+            const c = this.div(this.cos(a), this.sin(a));
+            let cot = special_1.cotDerivative(n).reduceRight((sum2, q) => this.mul(sum2, c).add(this.S.multiply(q)), big_integer_1.default.zero);
+            for (let i = 0; i <= n; i++) {
+              cot = this.mul(cot, this.pi());
+            }
+            const mirrored = this.polygamma(n, this.S.subtract(z));
+            return (n % 2 ? mirrored.negate() : mirrored).subtract(cot);
+          }
+          const inversePower = (w2, k) => {
+            const v = this.div(this.S, w2);
+            let p = this.S;
+            for (let i = 0; i < k; i++) {
+              p = this.mul(p, v);
+            }
+            return p;
+          };
+          let w = z;
+          let shift = big_integer_1.default.zero;
+          const target = this.S.multiply(Math.max(10, this.P) + n);
+          while (w.lt(target)) {
+            run_1.check_esc_flag();
+            shift = shift.add(inversePower(w, n + 1));
+            w = w.add(this.S);
+          }
+          let r = big_integer_1.default.one;
+          for (let k = 2; k < n; k++) {
+            r = r.multiply(k);
+          }
+          let sum = shift.add(inversePower(w, n + 1).divide(2)).multiply(r).multiply(n);
+          const v2 = inversePower(w, 2);
+          let vPow = inversePower(w, n);
+          for (let k = 0; k < 2e3; k++) {
+            const B = zeta_1.bernoulliNumber(2 * k);
+            const term = vPow.multiply(r).multiply(B.a).divide(B.b);
+            if (term.isZero()) {
+              break;
+            }
+            sum = sum.add(term);
+            vPow = this.mul(vPow, v2);
+            r = r.multiply((2 * k + n) * (2 * k + n + 1)).divide((2 * k + 1) * (2 * k + 2));
+          }
+          return n % 2 ? sum : sum.negate();
+        }
+        eulerGamma() {
+          return this.digamma(this.S).negate();
+        }
+        zeta(s, powNeg) {
+          if (s.eq(this.S)) {
+            throw new Error("zeta pole");
+          }
+          const N = Math.max(10, this.P);
+          let sum = big_integer_1.default.zero;
+          for (let k = 1; k < N; k++) {
+            sum = sum.add(powNeg(k));
+          }
+          const Ns = powNeg(N);
+          sum = sum.add(this.div(Ns.multiply(N), s.subtract(this.S))).add(Ns.divide(2));
+          let rising = s;
+          let scale = big_integer_1.default(2 * N);
+          for (let j = 1; ; j++) {
+            const B = zeta_1.bernoulliNumber(2 * j);
+            const term = this.mul(this.mul(this.fromRatio(B.a, B.b), rising), Ns).divide(scale);
+            const bounded = s.add(this.S.multiply(2 * j + 1)).isPositive();
+            if (term.isZero() && bounded) {
+              return sum;
+            }
+            if (j > 4 * N) {
+              throw new Error("zeta: no convergence");
+            }
+            sum = sum.add(term);
+            rising = this.mul(this.mul(rising, s.add(this.S.multiply(2 * j - 1))), s.add(this.S.multiply(2 * j)));
+            scale = scale.multiply((2 * j + 1) * (2 * j + 2)).multiply(N * N);
+          }
+        }
+        series(first, step, m, d, alternating) {
+          const size = Math.abs(this.toNumber(step));
+          this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
+          let term = first;
+          let sum = first.divide(d(0));
+          for (let k = 1; !term.isZero(); k++) {
+            term = this.mul(term, step).divide(m(k));
+            const t = term.divide(d(k));
+            sum = alternating && k % 2 ? sum.subtract(t) : sum.add(t);
+          }
+          return sum;
+        }
+        lambertw(x, start) {
+          let w = this.fromNumber(start);
+          for (let i = 0; i < 100; i++) {
+            const e = this.exp(w);
+            const delta = this.div(this.mul(w, e).subtract(x), this.mul(e, w.add(this.S)));
+            w = w.subtract(delta);
+            if (delta.abs().leq(1)) {
+              break;
+            }
+          }
+          return w;
+        }
+        hankel(n, x) {
+          let P = this.S;
+          let Q = big_integer_1.default.zero;
+          for (let a = this.S, k = 1; !a.isZero(); k++) {
+            const next = this.div(a.multiply(4 * n * n - Math.pow(2 * k - 1, 2)), x.multiply(8 * k));
+            if (next.abs().geq(a.abs())) {
+              return void 0;
+            }
+            a = next;
+            const term = k % 4 === 1 || k % 4 === 0 ? a : a.negate();
+            if (k % 2) {
+              Q = Q.add(term);
+            } else {
+              P = P.add(term);
+            }
+          }
+          const c = x.subtract(this.pi().multiply(2 * n + 1).divide(4));
+          const [sin, cos] = [this.sin(c), this.cos(c)];
+          const scale = this.root(this.mul(this.pi(), x).divide(2), 2);
+          return [
+            this.div(this.mul(P, cos).subtract(this.mul(Q, sin)), scale),
+            this.div(this.mul(P, sin).add(this.mul(Q, cos)), scale)
+          ];
+        }
+        arcsin(x) {
+          if (x.abs().gt(this.S)) {
+            throw new Error("arcsin outside [-1,1]");
+          }
+          if (x.abs().eq(this.S)) {
+            const half = this.pi().divide(2);
+            return x.isNegative() ? half.negate() : half;
+          }
+          return this.arctan(this.div(x, this.root(this.S.subtract(this.mul(x, x)), 2)));
+        }
+      };
+      function evaluate(p, f) {
+        if (defs_1.isrational(p)) {
+          return f.fromRatio(p.a, p.b);
+        }
+        if (defs_1.isdouble(p)) {
+          return f.fromNumber(p.d);
+        }
+        if (p === symbol_1.symbol(defs_1.PI)) {
+          return f.pi();
+        }
+        if (p === symbol_1.symbol(defs_1.E)) {
+          return f.exp(f.S);
+        }
+        if (defs_1.isadd(p)) {
+          return p.tail().reduce((acc, t) => acc.add(evaluate(t, f)), big_integer_1.default.zero);
+        }
+        if (defs_1.ismultiply(p)) {
+          return p.tail().reduce((acc, t) => f.mul(acc, evaluate(t, f)), f.S);
+        }
+        if (defs_1.ispower(p)) {
+          const base = defs_1.cadr(p);
+          const e = defs_1.caddr(p);
+          if (base === symbol_1.symbol(defs_1.E)) {
+            return f.exp(evaluate(e, f));
+          }
+          if (is_1.isinteger(e) && e.a.abs().lt(1e6)) {
+            return f.powInt(evaluate(base, f), e.a.toJSNumber());
+          }
+          if (defs_1.isrational(e) && e.a.abs().lt(1e6) && e.b.lt(1e4)) {
+            return f.powInt(f.root(evaluate(base, f), e.b.toJSNumber()), e.a.toJSNumber());
+          }
+          return f.exp(f.mul(evaluate(e, f), f.log(evaluate(base, f))));
+        }
+        if (defs_1.iscons(p) && defs_1.issymbol(defs_1.car(p))) {
+          const name = defs_1.car(p).printname;
+          const x = () => evaluate(defs_1.cadr(p), f);
+          const expPair = () => {
+            const ex = f.exp(x());
+            return [ex, f.div(f.S, ex)];
+          };
+          switch (name) {
+            case defs_1.SIN:
+              return f.sin(x());
+            case defs_1.COS:
+              return f.cos(x());
+            case defs_1.TAN:
+              return f.div(f.sin(x()), f.cos(x()));
+            case defs_1.ARCTAN:
+              return f.arctan(x());
+            case defs_1.ARCSIN:
+              return f.arcsin(x());
+            case defs_1.ARCCOS:
+              return f.pi().divide(2).subtract(f.arcsin(x()));
+            case defs_1.LOG: {
+              const arg = defs_1.cadr(p);
+              const isFactorial = defs_1.car(arg) === symbol_1.symbol(defs_1.FACTORIAL);
+              if (isFactorial || defs_1.car(arg) === symbol_1.symbol(defs_1.GAMMA)) {
+                const z = evaluate(defs_1.cadr(arg), f).add(isFactorial ? f.S : big_integer_1.default.zero);
+                if (z.gt(f.S.multiply(1e3 + f.P))) {
+                  return f.logGamma(z);
+                }
+              }
+              return f.log(x());
+            }
+            case defs_1.GAMMA:
+              return f.gamma(x());
+            case defs_1.ERF:
+              return f.erf(x());
+            case defs_1.ERFC:
+              f.checkSize(Math.pow(f.toNumber(x()), 2) * Math.LOG10E, 2500);
+              return f.S.subtract(f.erf(x()));
+            case defs_1.ABS:
+              return x().abs();
+            case defs_1.SINH: {
+              const [a, b] = expPair();
+              return a.subtract(b).divide(2);
+            }
+            case defs_1.COSH: {
+              const [a, b] = expPair();
+              return a.add(b).divide(2);
+            }
+            case defs_1.TANH: {
+              const [a, b] = expPair();
+              return f.div(a.subtract(b), a.add(b));
+            }
+            case defs_1.ARCSINH: {
+              const a = x().abs();
+              const r = f.log(a.add(f.root(f.mul(a, a).add(f.S), 2)));
+              return x().isNegative() ? r.negate() : r;
+            }
+            case defs_1.ARCCOSH:
+              return f.log(x().add(f.root(f.mul(x(), x()).subtract(f.S), 2)));
+            case defs_1.ARCTANH:
+              return f.log(f.div(f.S.add(x()), f.S.subtract(x()))).divide(2);
+            case defs_1.FACTORIAL:
+              return f.gamma(x().add(f.S));
+            case defs_1.ZETA: {
+              const zetaAt = (s2) => f.zeta(evaluate(s2, f), (k) => evaluate(list_1.makeList(symbol_1.symbol(defs_1.POWER), bignum_1.integer(k), multiply_1.negate(s2)), f));
+              const s = x();
+              if (!s.isNegative()) {
+                return zetaAt(defs_1.cadr(p));
+              }
+              const t = f.S.subtract(s);
+              return [
+                f.exp(f.mul(s, f.log(f.S.multiply(2))).subtract(f.mul(t, f.log(f.pi())))),
+                f.sin(f.mul(f.pi(), s).divide(2)),
+                f.gamma(t),
+                zetaAt(add_1.add(defs_1.Constants.one, multiply_1.negate(defs_1.cadr(p))))
+              ].reduce((a, b) => f.mul(a, b));
+            }
+            case "digamma":
+              return f.digamma(x());
+            case "polygamma": {
+              const n = bignum_1.nativeInt(defs_1.cadr(p));
+              if (!(n > 0 && n <= 100)) {
+                break;
+              }
+              return f.polygamma(n, evaluate(defs_1.caddr(p), f));
+            }
+            case "harmonic": {
+              const h = x();
+              return f.mul(h, h).isZero() ? f.mul(h, f.mul(f.pi(), f.pi())).divide(6) : f.digamma(h.add(f.S)).add(f.eulerGamma());
+            }
+            case "lambertw": {
+              const start = float_1.zzfloat(p);
+              if (Number.isFinite(start.d)) {
+                return f.lambertw(x(), start.d);
+              }
+              if (!x().gt(f.S)) {
+                throw new Error("unsupported");
+              }
+              const log = f.toNumber(f.log(x()));
+              return f.lambertw(x(), log - Math.log(log));
+            }
+            case "Si":
+              return f.series(x(), f.mul(x(), x()), (k) => 2 * k * (2 * k + 1), (k) => 2 * k + 1, true);
+            case "Ci":
+              return f.eulerGamma().add(f.log(x())).add(f.series(f.S, f.mul(x(), x()), (k) => (2 * k - 1) * 2 * k, (k) => 2 * k || 1, true)).subtract(f.S);
+            case "Ei":
+              return f.eulerGamma().add(f.log(x().abs())).add(f.series(f.S, x(), (k) => k, (k) => k || 1, false)).subtract(f.S);
+            case "fresnels":
+            case "fresnelc": {
+              const u = f.mul(f.pi(), f.mul(x(), x())).divide(2);
+              const sum = name === "fresnels" ? f.series(u, f.mul(u, u), (k) => 2 * k * (2 * k + 1), (k) => 4 * k + 3, true) : f.series(f.S, f.mul(u, u), (k) => (2 * k - 1) * 2 * k, (k) => 4 * k + 1, true);
+              return f.mul(x(), sum);
+            }
+            case defs_1.BESSELY:
+            case defs_1.BESSELJ: {
+              const order = defs_1.cadr(p);
+              if (!is_1.isinteger(order) || order.a.abs().gt(1e3)) {
+                throw new Error(`no arbitrary precision for ${name} of this order`);
+              }
+              const n = Math.abs(order.a.toJSNumber());
+              const z = evaluate(defs_1.caddr(p), f);
+              const large = z.isZero() ? void 0 : f.hankel(n, z.abs());
+              if (name === defs_1.BESSELY) {
+                if (z.isZero()) {
+                  throw new Error(POLE);
+                }
+                if (n === 0 && !z.isNegative() && f.mul(z, z).isZero()) {
+                  return f.div(f.log(z.divide(2)).add(f.eulerGamma()).multiply(2), f.pi());
+                }
+                if (!large || z.isNegative()) {
+                  throw new Error("no arbitrary precision for bessely");
+                }
+                return order.a.isNegative() && n % 2 ? large[1].negate() : large[1];
+              }
+              if (large) {
+                return n % 2 && order.a.isNegative() !== z.isNegative() ? large[0].negate() : large[0];
+              }
+              let first = f.powInt(z.divide(2), n);
+              for (let k = 2; k <= n; k++) {
+                first = first.divide(k);
+              }
+              const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, true);
+              return order.a.isNegative() && n % 2 ? J.negate() : J;
+            }
+          }
+          throw new Error(`no arbitrary precision for ${name}`);
+        }
+        throw new Error("unsupported");
+      }
+      function format(a, P, n) {
+        if (a.isZero()) {
+          return "0.0";
+        }
+        const sign = a.isNegative() ? "-" : "";
+        let digits = a.abs().toString();
+        let exp10 = digits.length - 1 - P;
+        if (digits.length > n) {
+          const rounded = big_integer_1.default(digits.slice(0, n)).add(digits[n] >= "5" ? 1 : 0).toString();
+          if (rounded.length > n) {
+            exp10++;
+          }
+          digits = rounded.slice(0, n);
+        } else {
+          digits = digits.padEnd(n, "0");
+        }
+        if (exp10 < -6 || exp10 >= n) {
+          const mantissa = digits[0] + "." + (digits.slice(1) || "0");
+          return `${sign}${mantissa}*10^${exp10 < 0 ? `(${exp10})` : exp10}`;
+        }
+        if (exp10 < 0) {
+          return `${sign}0.${"0".repeat(-exp10 - 1)}${digits}`;
+        }
+        const frac = digits.slice(exp10 + 1);
+        return `${sign}${digits.slice(0, exp10 + 1)}.${frac || "0"}`;
+      }
+      function bigFloat(p, n) {
+        if (defs_1.istensor(p)) {
+          const t = tensor_1.copy_tensor(p);
+          t.tensor.elem = t.tensor.elem.map((el) => bigFloat(el, n));
+          return t;
+        }
+        let P = n + GUARD;
+        for (let attempt = 0; ; attempt++) {
+          let low;
+          let high;
+          const fine = new Fixed(P + GUARD);
+          try {
+            low = evaluate(p, new Fixed(P));
+            high = evaluate(p, fine);
+          } catch (e) {
+            if (e.message === POLE && attempt < MAX_ATTEMPTS) {
+              P *= 2;
+              continue;
+            }
+            const why = /^no arbitrary precision/.test(e.message) ? `: ${e.message}` : "";
+            return run_1.stop(`float: cannot evaluate ${p} to ${n} digits${why}`);
+          }
+          const text = format(high, P + GUARD, n);
+          const last = attempt === MAX_ATTEMPTS;
+          const agree = format(low, P, n) === text && (!high.isZero() || last);
+          if (agree) {
+            const d = new defs_1.Double(fine.toNumber(high));
+            d.bigRepr = text;
+            return d;
+          }
+          if (last) {
+            return run_1.stop(`float: the precision needed for ${n} digits is out of reach`);
+          }
+          P *= 2;
+        }
+      }
+      exports.bigFloat = bigFloat;
+      function certifiedSign(p) {
+        let result;
+        for (const P of [30, 60, 120]) {
+          let low;
+          let high;
+          try {
+            low = evaluate(p, new Fixed(P, 1e3));
+            high = evaluate(p, new Fixed(P + GUARD, 1e3));
+          } catch (e) {
+            continue;
+          }
+          result = 0;
+          const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
+          if (!high.isZero() && gap.multiply(1e12).lt(high.abs())) {
+            return high.isNegative() ? -1 : 1;
+          }
+        }
+        return result;
+      }
+      exports.certifiedSign = certifiedSign;
+      function certifiedFloor(p) {
+        let result;
+        for (const P of [30, 60, 120]) {
+          let low;
+          let high;
+          try {
+            low = evaluate(p, new Fixed(P, 1e3));
+            high = evaluate(p, new Fixed(P + GUARD, 1e3));
+          } catch (e) {
+            continue;
+          }
+          const one = big_integer_1.default(10).pow(P + GUARD);
+          const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
+          const margin = gap.multiply(1e3).add(big_integer_1.default(10).pow(GUARD + 3));
+          if (margin.multiply(1e6).gt(one)) {
+            continue;
+          }
+          const [from, to] = [high.subtract(margin), high.add(margin)].map((v) => {
+            const { quotient, remainder } = v.divmod(one);
+            return remainder.isNegative() ? quotient.subtract(1) : quotient;
+          });
+          result = [...from.equals(to) ? [from] : [from, to]].map((n) => new defs_1.Num(n));
+          if (result.length === 1) {
+            return result;
+          }
+        }
+        return result;
+      }
+      exports.certifiedFloor = certifiedFloor;
     }
   });
 
@@ -8238,462 +8847,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/special.js
-  var require_special = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/special.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_cfrac = exports.evalChebyshev = exports.Eval_beta = exports.digamma = exports.Eval_lambertw = exports.specialDerivative = exports.evalSpecial = exports.SPECIAL = void 0;
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var scan_1 = require_scan();
-      var call = (name, ...args) => list_1.makeList(symbol_1.usr_symbol(name), ...args);
-      var sq = (x) => power_1.power(x, bignum_1.integer(2));
-      var halfPi = () => multiply_1.divide(defs_1.Constants.Pi(), bignum_1.integer(2));
-      function poleAtZero(x) {
-        return is_1.isZeroAtomOrTensor(x) ? run_1.stop("divide by zero") : void 0;
-      }
-      exports.SPECIAL = {
-        lambertw: {
-          exact: lambertExact,
-          numeric: lambertW
-        },
-        Si: {
-          odd: true,
-          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
-          numeric: (x) => cisi(x)[1],
-          derivative: (x) => multiply_1.divide(call("sin", x), x)
-        },
-        Ci: {
-          exact: poleAtZero,
-          numeric: (x) => x > 0 ? cisi(x)[0] : void 0,
-          derivative: (x) => multiply_1.divide(call("cos", x), x)
-        },
-        Ei: {
-          exact: poleAtZero,
-          numeric: expIntegralEi,
-          derivative: (x) => multiply_1.divide(misc_1.exponential(x), x)
-        },
-        fresnels: {
-          odd: true,
-          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
-          numeric: (x) => fresnel(x)[0],
-          derivative: (x) => call("sin", multiply_1.multiply(halfPi(), sq(x)))
-        },
-        fresnelc: {
-          odd: true,
-          exact: (x) => is_1.isZeroAtomOrTensor(x) ? defs_1.Constants.zero : void 0,
-          numeric: (x) => fresnel(x)[1],
-          derivative: (x) => call("cos", multiply_1.multiply(halfPi(), sq(x)))
-        },
-        digamma: {
-          exact: (x) => is_1.isinteger(x) && !is_1.isposint(x) ? run_1.stop("divide by zero") : void 0,
-          numeric: digamma
-        }
-      };
-      function evalSpecial(name) {
-        return (p1) => {
-          misc_1.checkArgCount(p1, 1);
-          return special(name, eval_1.Eval(defs_1.cadr(p1)));
-        };
-      }
-      exports.evalSpecial = evalSpecial;
-      function special(name, x) {
-        const f = exports.SPECIAL[name];
-        if (defs_1.isdouble(x)) {
-          const v = f.numeric(x.d);
-          return v === void 0 || Number.isNaN(v) ? call(name, x) : bignum_1.double(v);
-        }
-        const exact = f.exact && f.exact(x);
-        if (exact !== void 0) {
-          return exact;
-        }
-        if (f.odd && is_1.isnegativeterm(x)) {
-          return multiply_1.negate(special(name, multiply_1.negate(x)));
-        }
-        return call(name, x);
-      }
-      function specialDerivative(p, dx, atZero) {
-        const head = defs_1.car(p);
-        if (!defs_1.iscons(p) || !("printname" in head)) {
-          return void 0;
-        }
-        const name = head.printname;
-        if (name === defs_1.GAMMA) {
-          return multiply_1.multiply(multiply_1.multiply(p, call("digamma", defs_1.cadr(p))), dx(defs_1.cadr(p)));
-        }
-        if (name === "lambertw") {
-          if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
-            return void 0;
-          }
-          if (atZero) {
-            return multiply_1.multiply(multiply_1.divide(misc_1.exponential(multiply_1.negate(p)), add_1.add(defs_1.Constants.one, p)), dx(defs_1.cadr(p)));
-          }
-          return multiply_1.multiply(multiply_1.divide(p, multiply_1.multiply(defs_1.cadr(p), add_1.add(defs_1.Constants.one, p))), dx(defs_1.cadr(p)));
-        }
-        const f = exports.SPECIAL[name];
-        if (!f || !f.derivative) {
-          return void 0;
-        }
-        return multiply_1.multiply(eval_1.Eval(f.derivative(defs_1.cadr(p))), dx(defs_1.cadr(p)));
-      }
-      exports.specialDerivative = specialDerivative;
-      function Eval_lambertw(p1) {
-        misc_1.checkArgCount(p1, 1, 2);
-        const x = eval_1.Eval(defs_1.cadr(p1));
-        const branch = defs_1.caddr(p1) === symbol_1.symbol("nil") ? defs_1.Constants.zero : eval_1.Eval(defs_1.caddr(p1));
-        const k = bignum_1.nativeInt(branch);
-        if (k === 0) {
-          return special("lambertw", x);
-        }
-        if (k === -1) {
-          if (defs_1.isdouble(x)) {
-            const v = lambertWm1(x.d);
-            if (v !== void 0) {
-              return bignum_1.double(v);
-            }
-          } else if (misc_1.equal(x, multiply_1.negate(misc_1.exponential(defs_1.Constants.negOne)))) {
-            return defs_1.Constants.negOne;
-          }
-        }
-        return call("lambertw", x, isNaN(k) ? branch : bignum_1.integer(k));
-      }
-      exports.Eval_lambertw = Eval_lambertw;
-      function lambertWm1(x) {
-        if (x < -1 / Math.E || x >= 0) {
-          return void 0;
-        }
-        let w = Math.log(-x) - Math.log(-Math.log(-x));
-        if (x < -0.3) {
-          w = -1 - Math.sqrt(2 * (Math.E * x + 1));
-        }
-        for (let i = 0; i < 100; i++) {
-          const ew = Math.exp(w);
-          const f = w * ew - x;
-          const step = f / (ew * (w + 1) - (w + 2) * f / (2 * w + 2));
-          if (!Number.isFinite(step)) {
-            break;
-          }
-          w -= step;
-          if (Math.abs(step) < 1e-15 * (1 + Math.abs(w))) {
-            break;
-          }
-        }
-        return w;
-      }
-      function lambertExact(x) {
-        if (is_1.isZeroAtomOrTensor(x)) {
-          return defs_1.Constants.zero;
-        }
-        if (x === symbol_1.symbol(defs_1.E)) {
-          return defs_1.Constants.one;
-        }
-        if (misc_1.equal(x, multiply_1.negate(misc_1.exponential(defs_1.Constants.negOne)))) {
-          return defs_1.Constants.negOne;
-        }
-        if (defs_1.ismultiply(x)) {
-          const log = x.tail().find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.LOG));
-          if (log && defs_1.isrational(defs_1.cadr(log)) && misc_1.equal(x, multiply_1.multiply(defs_1.cadr(log), log))) {
-            const k = float_1.zzfloat(defs_1.cadr(log));
-            if (defs_1.isdouble(k) && k.d >= 1) {
-              return log;
-            }
-          }
-        }
-        if (defs_1.car(x) === symbol_1.symbol(defs_1.LOG) && is_1.isinteger(defs_1.cadr(x))) {
-          for (let k = 2; k < 40; k++) {
-            if (misc_1.equal(power_1.power(bignum_1.integer(k), bignum_1.integer(k)), defs_1.cadr(x))) {
-              return call(defs_1.LOG, bignum_1.integer(k));
-            }
-          }
-        }
-        return void 0;
-      }
-      function lambertW(x) {
-        if (x < -1 / Math.E) {
-          return void 0;
-        }
-        if (x === 0) {
-          return 0;
-        }
-        let w = x < 1 ? Math.sqrt(2 * (Math.E * x + 1)) - 1 : Math.log(x) - Math.log(Math.log(x) + 1);
-        for (let i = 0; i < 50; i++) {
-          const ew = Math.exp(w);
-          const f = w * ew - x;
-          const step = f / (ew * (w + 1) - (w + 2) * f / (2 * w + 2));
-          w -= step;
-          if (Math.abs(step) < 1e-15 * (1 + Math.abs(w))) {
-            break;
-          }
-        }
-        return w;
-      }
-      var cmul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
-      var cinv = (a) => {
-        const n = a[0] * a[0] + a[1] * a[1];
-        return [a[0] / n, -a[1] / n];
-      };
-      var EULER = 0.5772156649015329;
-      var FPMIN = 1e-300;
-      function cisi(x) {
-        const t = Math.abs(x);
-        if (t === 0) {
-          return [-Infinity, 0];
-        }
-        let ci;
-        let si;
-        if (t > 2) {
-          let b = [1, t];
-          let c = [1 / FPMIN, 0];
-          let d = cinv(b);
-          let h = d;
-          for (let i = 1; i < 1e3; i++) {
-            const a = -i * i;
-            b = [b[0] + 2, b[1]];
-            d = cinv([a * d[0] + b[0], a * d[1] + b[1]]);
-            const ac = cinv(c);
-            c = [b[0] + a * ac[0], b[1] + a * ac[1]];
-            const del = cmul(c, d);
-            h = cmul(h, del);
-            if (Math.abs(del[0] - 1) + Math.abs(del[1]) < 1e-16) {
-              break;
-            }
-          }
-          h = cmul([Math.cos(t), -Math.sin(t)], h);
-          ci = -h[0];
-          si = Math.PI / 2 + h[1];
-        } else {
-          let sums = 0;
-          let sumc = 0;
-          let term = 1;
-          for (let k = 1; k < 100; k++) {
-            term *= t / k;
-            const contribution = term / k;
-            if (k % 2 === 1) {
-              sums += (k - 1) / 2 % 2 === 0 ? contribution : -contribution;
-            } else {
-              sumc += k / 2 % 2 === 1 ? -contribution : contribution;
-            }
-            if (contribution < 1e-18) {
-              break;
-            }
-          }
-          si = sums;
-          ci = sumc + Math.log(t) + EULER;
-        }
-        return [ci, x < 0 ? -si : si];
-      }
-      function expIntegralEi(x) {
-        if (x === 0) {
-          return void 0;
-        }
-        if (x > 0) {
-          if (x > 40) {
-            let sum2 = 1;
-            let term2 = 1;
-            for (let k = 1; k < 60; k++) {
-              const next = term2 * k / x;
-              if (next > term2) {
-                break;
-              }
-              term2 = next;
-              sum2 += term2;
-            }
-            return Math.exp(x) / x * sum2;
-          }
-          let sum = 0;
-          let term = 1;
-          for (let k = 1; k < 500; k++) {
-            term *= x / k;
-            sum += term / k;
-            if (term / k < 1e-17 * sum) {
-              break;
-            }
-          }
-          return EULER + Math.log(x) + sum;
-        }
-        const y = -x;
-        if (y <= 1) {
-          let sum = 0;
-          let term = 1;
-          for (let k = 1; k < 100; k++) {
-            term *= -y / k;
-            sum -= term / k;
-          }
-          return -(-EULER - Math.log(y) + sum);
-        }
-        let b = y + 1;
-        let c = 1 / FPMIN;
-        let d = 1 / b;
-        let h = d;
-        for (let i = 1; i < 1e3; i++) {
-          const a = -i * i;
-          b += 2;
-          d = 1 / (a * d + b);
-          c = b + a / c;
-          const del = c * d;
-          h *= del;
-          if (Math.abs(del - 1) < 1e-16) {
-            break;
-          }
-        }
-        return -h * Math.exp(-y);
-      }
-      function fresnel(x) {
-        const ax = Math.abs(x);
-        let s;
-        let c;
-        if (ax < 1.5) {
-          let sum = 0;
-          let sums = 0;
-          let sumc = ax;
-          let sign = 1;
-          const fact = Math.PI / 2 * ax * ax;
-          let odd = true;
-          let term = ax;
-          let n = 3;
-          for (let k = 1; k <= 100; k++) {
-            term *= fact / k;
-            sum += sign * term / n;
-            const test = Math.abs(sum) * 1e-16;
-            if (odd) {
-              sign = -sign;
-              sums = sum;
-              sum = sumc;
-            } else {
-              sumc = sum;
-              sum = sums;
-            }
-            if (term < test) {
-              break;
-            }
-            odd = !odd;
-            n += 2;
-          }
-          s = sums;
-          c = sumc;
-        } else {
-          const pix2 = Math.PI * ax * ax;
-          let b = [1, -pix2];
-          let cc = [1 / FPMIN, 0];
-          let d = cinv(b);
-          let h = d;
-          let n = -1;
-          for (let k = 2; k <= 1e3; k++) {
-            n += 2;
-            const a = -n * (n + 1);
-            b = [b[0] + 4, b[1]];
-            d = cinv([a * d[0] + b[0], a * d[1] + b[1]]);
-            const ic = cinv(cc);
-            cc = [b[0] + a * ic[0], b[1] + a * ic[1]];
-            const del = cmul(cc, d);
-            h = cmul(h, del);
-            if (Math.abs(del[0] - 1) + Math.abs(del[1]) < 1e-16) {
-              break;
-            }
-          }
-          h = cmul([ax, -ax], h);
-          const e = [Math.cos(0.5 * pix2), Math.sin(0.5 * pix2)];
-          const eh = cmul(e, h);
-          const cs = cmul([0.5, 0.5], [1 - eh[0], -eh[1]]);
-          c = cs[0];
-          s = cs[1];
-        }
-        return x < 0 ? [-s, -c] : [s, c];
-      }
-      function digamma(x) {
-        if (x <= 0 && Number.isInteger(x)) {
-          return void 0;
-        }
-        if (x < 0.5) {
-          return digamma(1 - x) - Math.PI / Math.tan(Math.PI * x);
-        }
-        let shift = 0;
-        while (x < 12) {
-          shift -= 1 / x;
-          x += 1;
-        }
-        const i2 = 1 / (x * x);
-        return shift + Math.log(x) - 0.5 / x - i2 * (1 / 12 - i2 * (1 / 120 - i2 * (1 / 252 - i2 * (1 / 240 - i2 / 132))));
-      }
-      exports.digamma = digamma;
-      function Eval_beta(p1) {
-        misc_1.checkArgCount(p1, 2);
-        const a = eval_1.Eval(defs_1.cadr(p1));
-        const b = eval_1.Eval(defs_1.caddr(p1));
-        const g = (x) => eval_1.Eval(call(defs_1.GAMMA, x));
-        return multiply_1.divide(multiply_1.multiply(g(a), g(b)), g(add_1.add(a, b)));
-      }
-      exports.Eval_beta = Eval_beta;
-      function evalChebyshev(name) {
-        return (p1) => {
-          misc_1.checkArgCount(p1, 2);
-          const N = eval_1.Eval(defs_1.cadr(p1));
-          const x = eval_1.Eval(defs_1.caddr(p1));
-          const n = bignum_1.nativeInt(N);
-          if (isNaN(n) || n < 0) {
-            return call(name, N, x);
-          }
-          let prev = defs_1.Constants.one;
-          let cur = name === "chebyshevt" ? x : multiply_1.multiply(bignum_1.integer(2), x);
-          if (n === 0) {
-            return prev;
-          }
-          for (let i = 1; i < n; i++) {
-            [prev, cur] = [cur, add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), x), cur), prev)];
-          }
-          return misc_1.yyexpand(cur);
-        };
-      }
-      exports.evalChebyshev = evalChebyshev;
-      function Eval_cfrac(p1) {
-        misc_1.checkArgCount(p1, 1, 2);
-        const x = eval_1.Eval(defs_1.cadr(p1));
-        const limit = defs_1.caddr(p1) === symbol_1.symbol("nil") ? NaN : bignum_1.nativeInt(eval_1.Eval(defs_1.caddr(p1)));
-        const terms = [];
-        if (defs_1.isrational(x)) {
-          let a = x.a;
-          let b = x.b;
-          while (!b.isZero() && !(terms.length >= limit)) {
-            let q = a.divide(b);
-            if (a.mod(b).isNegative()) {
-              q = q.subtract(1);
-            }
-            terms.push(new defs_1.Num(q));
-            [a, b] = [b, a.subtract(q.multiply(b))];
-          }
-          return scan_1.build_tensor(terms);
-        }
-        const f = float_1.zzfloat(x);
-        if (!defs_1.isdouble(f)) {
-          return call("cfrac", x);
-        }
-        let v = f.d;
-        const n = Number.isNaN(limit) ? 10 : limit;
-        for (let i = 0; i < n; i++) {
-          const q = Math.floor(v);
-          terms.push(bignum_1.integer(q));
-          if (Math.abs(v - q) < 1e-10) {
-            break;
-          }
-          v = 1 / (v - q);
-        }
-        return scan_1.build_tensor(terms);
-      }
-      exports.Eval_cfrac = Eval_cfrac;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/bessely.js
   var require_bessely = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/bessely.js"(exports) {
@@ -11423,6 +11576,7 @@
       var bignum_1 = require_bignum();
       var float_1 = require_float();
       var is_1 = require_is();
+      var factorial_1 = require_factorial();
       var list_1 = require_list();
       var log_1 = require_log();
       var misc_1 = require_misc();
@@ -11570,6 +11724,24 @@
             scale(square, bignum_1.rational(-1, 12)),
             { terms: [], err: rest.terms[0].o }
           ].reduce(sum, L);
+        }
+        if (isFn(p, "polygamma")) {
+          const n = bignum_1.nativeInt(defs_1.cadr(p));
+          const g = n > 0 && n <= 20 ? valueOf(defs_1.caddr(p), X) : void 0;
+          if (!g || !growsToInfinity(g)) {
+            return void 0;
+          }
+          const powers = [n, n + 1, n + 2, n + 4].map((k) => powerOf(g, bignum_1.integer(-k)));
+          if (powers.some((s) => !s)) {
+            return void 0;
+          }
+          const [a, b, c, rest] = powers;
+          const front = multiply_1.multiply(bignum_1.integer(Math.pow(-1, n + 1)), factorial_1.factorial(bignum_1.integer(n - 1)));
+          return [
+            scale(b, multiply_1.multiply(front, bignum_1.rational(n, 2))),
+            scale(c, multiply_1.multiply(front, bignum_1.rational(n * (n + 1), 12))),
+            { terms: [], err: rest.terms[0].o }
+          ].reduce(sum, scale(a, front));
         }
         return void 0;
       }
@@ -11732,7 +11904,7 @@
       exports.asymptoticLimit = asymptoticLimit;
       var equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
       function growsFast(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic"].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
+        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic", "polygamma"].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
       }
       exports.growsFast = growsFast;
     }
@@ -12672,7 +12844,7 @@
       function regularizePoles(F, X, A) {
         const digamma = symbol_1.usr_symbol("digamma");
         const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
-        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, Ei, Ci, symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
+        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, symbol_1.usr_symbol("polygamma"), Ei, Ci, symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
           return F;
         }
         const walk = (p) => {
@@ -12685,6 +12857,17 @@
           if (argument !== INDETERMINATE && is_1.isZeroAtomOrTensor(argument)) {
             const n = bignum_1.nativeInt(args[0]);
             return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : list_1.makeList(head, ...args);
+          }
+          if (misc_1.equal(head, symbol_1.usr_symbol("polygamma")) && args.length === 2) {
+            const at2 = tryEvalAt(args[1], X, A);
+            const m = bignum_1.nativeInt(args[0]);
+            const n = at2 !== INDETERMINATE && is_1.isinteger(at2) && !is_1.isposint(at2) ? -bignum_1.nativeInt(at2) : NaN;
+            if (m > 0 && m <= 20 && n <= 20) {
+              const c = multiply_1.multiply(bignum_1.integer(Math.pow(-1, m)), factorial_1.factorial(bignum_1.integer(m)));
+              const term = (k) => multiply_1.multiply(c, power_1.power(add_1.add(args[1], bignum_1.integer(k)), bignum_1.integer(-m - 1)));
+              const shifted = eval_1.Eval(list_1.makeList(head, args[0], add_1.add(args[1], bignum_1.integer(n + 1))));
+              return [...Array(n + 1).keys()].map(term).reduce(add_1.subtract, shifted);
+            }
           }
           const g = args[0];
           const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;
@@ -19203,6 +19386,7 @@
             fourierseries: fourier_1.Eval_fourierseries,
             fibonacci: numbers_1.Eval_fibonacci,
             harmonic: numbers_1.Eval_harmonic,
+            polygamma: special_1.Eval_polygamma,
             totient: numbers_1.Eval_totient,
             powermod: numbers_1.Eval_powermod,
             nextprime: numbers_1.Eval_nextprime,
@@ -20533,8 +20717,12 @@
         }
         return besideJumps(F);
       }
+      function modDerivative(f, g, X) {
+        const turns = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.FLOOR), multiply_1.divide(f, g)));
+        return add_1.subtract(derivative(f, X), multiply_1.multiply(derivative(g, X), turns));
+      }
       function besideJumps(p) {
-        const replaced = (q) => !defs_1.iscons(q) ? q : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(f)) ? defs_1.Constants.zero : list_1.makeList(...[...q].map(replaced));
+        const replaced = (q) => !defs_1.iscons(q) ? q : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(f)) ? defs_1.Constants.zero : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(defs_1.MOD) ? replaced(modDerivative(defs_1.cadr(defs_1.cadr(q)), defs_1.caddr(defs_1.cadr(q)), defs_1.caddr(q))) : list_1.makeList(...[...q].map(replaced));
         if (defs_1.istensor(p)) {
           p = tensor_1.copy_tensor(p);
           p.tensor.elem = p.tensor.elem.map(besideJumps);
@@ -37729,6 +37917,7 @@ FACTOR=${p8}`);
         "fourierseries",
         "fibonacci",
         "harmonic",
+        "polygamma",
         "totient",
         "powermod",
         "nextprime",

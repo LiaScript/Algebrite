@@ -43,12 +43,13 @@ import {
 import { check_esc_flag, stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { add } from './add';
-import { integer } from './bignum';
+import { integer, nativeInt } from './bignum';
 import { zzfloat } from './float';
 import { isinteger } from './is';
 import { makeList } from './list';
 import { negate } from './multiply';
 import { copy_tensor } from './tensor';
+import { cotDerivative } from './special';
 import { bernoulliNumber } from './zeta';
 
 // float(x, n): x to n significant digits. Numbers are big integers scaled by
@@ -370,6 +371,57 @@ class Fixed {
     return psi;
   }
 
+  // polygamma(n,z), see special.ts, by the same steps as digamma
+  polygamma(n: number, z: Big): Big {
+    if (z.isZero() || z.isNegative()) {
+      if (z.mod(this.S).isZero()) {
+        throw new Error(POLE);
+      }
+      const a = this.mul(this.pi(), z);
+      const c = this.div(this.cos(a), this.sin(a));
+      let cot = cotDerivative(n).reduceRight((sum, q) => this.mul(sum, c).add(this.S.multiply(q)), bigInt.zero);
+      for (let i = 0; i <= n; i++) {
+        cot = this.mul(cot, this.pi());
+      }
+      const mirrored = this.polygamma(n, this.S.subtract(z));
+      return (n % 2 ? mirrored.negate() : mirrored).subtract(cot);
+    }
+    const inversePower = (w: Big, k: number) => {
+      const v = this.div(this.S, w);
+      let p = this.S;
+      for (let i = 0; i < k; i++) {
+        p = this.mul(p, v);
+      }
+      return p;
+    };
+    let w = z;
+    let shift = bigInt.zero;
+    const target = this.S.multiply(Math.max(10, this.P) + n);
+    while (w.lt(target)) {
+      check_esc_flag();
+      shift = shift.add(inversePower(w, n + 1));
+      w = w.add(this.S);
+    }
+    let r = bigInt.one; // (2k+n-1)!/(2k)!
+    for (let k = 2; k < n; k++) {
+      r = r.multiply(k);
+    }
+    let sum = shift.add(inversePower(w, n + 1).divide(2)).multiply(r).multiply(n);
+    const v2 = inversePower(w, 2);
+    let vPow = inversePower(w, n); // w^(-2k-n)
+    for (let k = 0; k < 2000; k++) {
+      const B = bernoulliNumber(2 * k) as any;
+      const term = vPow.multiply(r).multiply(B.a).divide(B.b);
+      if (term.isZero()) {
+        break;
+      }
+      sum = sum.add(term);
+      vPow = this.mul(vPow, v2);
+      r = r.multiply((2 * k + n) * (2 * k + n + 1)).divide((2 * k + 1) * (2 * k + 2));
+    }
+    return n % 2 ? sum : sum.negate();
+  }
+
   eulerGamma(): Big {
     return this.digamma(this.S).negate();
   }
@@ -610,6 +662,13 @@ function evaluate(p: U, f: Fixed): Big {
       }
       case 'digamma':
         return f.digamma(x());
+      case 'polygamma': {
+        const n = nativeInt(cadr(p));
+        if (!(n > 0 && n <= 100)) {
+          break;
+        }
+        return f.polygamma(n, evaluate(caddr(p), f));
+      }
       case 'harmonic': {
         // zeta(2)*x-zeta(3)*x^2+... near 0, where the two digammas cancel
         const h = x();

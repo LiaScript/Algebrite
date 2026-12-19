@@ -376,6 +376,7 @@ const builtin_fns = [
   'fourierseries',
   'fibonacci',
   'harmonic',
+  'polygamma',
   'totient',
   'powermod',
   'nextprime',

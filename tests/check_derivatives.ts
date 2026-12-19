@@ -10,7 +10,7 @@ type Point = number[];
 type F = (...p: Point) => number;
 
 // the calls that stay unevaluated; a line fails as soon as there is a result
-const UNSOLVED = ['d(mod(x,y),x)', 'd(besselj(y,x),y)', 'd(hermite(y,x*y),y)', 'd(digamma(x),x)'];
+const UNSOLVED = ['d(besselj(y,x),y)', 'd(hermite(y,x*y),y)', 'd(polygamma(x,y),x)'];
 
 // f'(0) is the sum of W[k-1]*(f(k*h)-f(-k*h))/h, up to h^10
 const W = [5 / 6, -5 / 21, 5 / 84, -5 / 504, 1 / 1260];
@@ -156,8 +156,15 @@ setup_test(() => {
     checkHessian(f, ['x', 'y']);
     checkLaplacian(f, XYZ);
   });
-  [['mod(x,y)', 'x'], ['besselj(y,x)', 'y'], ['hermite(y,x*y)', 'y'], ['digamma(x)', 'x']].forEach(([f, v]) => checkD(f, [v]));
-  // the second derivative needs the trigamma function
+  [['besselj(y,x)', 'y'], ['hermite(y,x*y)', 'y'], ['polygamma(x,y)', 'x']].forEach(([f, v]) => checkD(f, [v]));
+  ['x!', 'Gamma(x+y)', 'binomial(x,y)', 'digamma(x*y)', 'harmonic(x)*y', 'harmonic(x^2+y)', 'polygamma(1,x)', 'polygamma(3,x*y)', 'x*polygamma(2,x-y)'].forEach((f) => {
+    [['x'], ['y'], ['x', 'x'], ['x', 'y']].forEach((v) => checkD(f, v));
+    checkHessian(f, ['x', 'y']);
+  });
+  ['mod(x,y)', 'mod(x,3)', 'mod(x^2*y,2/3)', 'sin(mod(x,1))*y', 'mod(3,x*y)', 'mod(mod(x,1),y)', 'x*mod(x*y,1/2)^2', 'mod(floor(3*x)*y,2)'].forEach((f) => {
+    [['x'], ['y'], ['x', 'x'], ['x', 'y']].forEach((v) => checkD(f, v));
+    checkGradient(f, XYZ);
+  });
   ['x!', '(2*x)!*y', '(x*y)!/x!', 'Gamma(x+y)', '(x+y)!/(x!*y!)', 'binomial(x,y)', 'binomial(x,2)', 'floor(3*x)*y', 'x*round(2*y)+ceiling(x+y)', '(-1)^floor(5*x)*sin(x*y)'].forEach((f) => {
     ['x', 'y'].forEach((v) => checkD(f, [v]));
     checkGradient(f, XYZ);

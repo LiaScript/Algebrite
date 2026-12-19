@@ -529,3 +529,95 @@ run_test([
   'bernoulli()',
   'Stop: bernoulli: expected 1 argument, got 0',
 ]);
+
+// ---- polygamma(n,x), the n-th derivative of digamma
+run_test([
+  'polygamma(0,x)',
+  'digamma(x)',
+
+  // 1 + 1/4 + 1/9 + ...
+  'polygamma(1,1)',
+  '1/6*pi^2',
+
+  'polygamma(1,1/2)',
+  '1/2*pi^2',
+
+  'polygamma(2,1)',
+  '-2*zeta(3)',
+
+  // pi^4/15 - 6*(1+1/16+1/81+1/256)
+  'polygamma(3,5)',
+  '-22369/3456+1/15*pi^4',
+
+  // pi^2/2 + 4 + 4/9
+  'polygamma(1,-3/2)',
+  '40/9+1/2*pi^2',
+
+  'polygamma(1,-2)',
+  'Stop: divide by zero',
+
+  'polygamma(1,inf)',
+  '0',
+
+  'polygamma(n,x)',
+  'polygamma(n,x)',
+
+  'float(polygamma(1,1/3),30)',
+  '10.0955971254270940817920040999',
+
+  'float(polygamma(2,-7/3),30)',
+  '47.6163478374350662277043569790',
+
+  'd(digamma(x),x)',
+  'polygamma(1,x)',
+
+  'd(harmonic(2*x),x)',
+  '2*polygamma(1,2*x+1)',
+
+  'd(polygamma(2,x),x)',
+  'polygamma(3,x)',
+
+  'd(x!,x,2)',
+  'x!*polygamma(1,x+1)+digamma(x+1)^2*x!',
+
+  // zeta(2)*x-zeta(3)*x^2+zeta(4)*x^3
+  'taylor(harmonic(x),x,3)',
+  '1/90*pi^4*x^3-zeta(3)*x^2+1/6*pi^2*x',
+
+  'taylor(polygamma(1,x),x,2,0)',
+  '1/6*pi^2+1/x^2-2*zeta(3)*x+1/30*pi^4*x^2',
+
+  'limit(x*polygamma(1,x),x,inf)',
+  '1',
+
+  // 1/x + 1/(2*x^2) + ...
+  'limit(x^2*(polygamma(1,x)-1/x),x,inf)',
+  '1/2',
+
+  'limit(x^3*polygamma(2,x),x,0)',
+  '-2',
+
+  'limit(polygamma(1,x)*(x+1)^2,x,-1)',
+  '1',
+
+  // the user's own
+  'polygamma(a,b)=a+b',
+  '',
+
+  'polygamma(1,2)',
+  '3',
+
+  'clear(polygamma)',
+  '',
+]);
+run_value_test(
+  [
+    // mpmath
+    ['polygamma(5,-7/3)', 88874.9756483710069],
+    ['polygamma(1,-1000.3)', 15.0784145022459863],
+    ['polygamma(10,2.5)', -156.229596593232995],
+    ['polygamma(100,2.5)/10^117', -5.99877784494342],
+  ],
+  /Stop/,
+  1e-12
+);

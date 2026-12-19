@@ -68,6 +68,7 @@ function softBuiltin(name) {
             fourierseries: fourier_1.Eval_fourierseries,
             fibonacci: numbers_1.Eval_fibonacci,
             harmonic: numbers_1.Eval_harmonic,
+            polygamma: special_1.Eval_polygamma,
             totient: numbers_1.Eval_totient,
             powermod: numbers_1.Eval_powermod,
             nextprime: numbers_1.Eval_nextprime,

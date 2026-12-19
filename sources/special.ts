@@ -3,8 +3,10 @@ import {
   cadr,
   car,
   Constants,
+  Double,
   E,
   GAMMA,
+  INF,
   iscons,
   isdouble,
   ismultiply,
@@ -16,7 +18,7 @@ import {
 import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
-import { double, integer, nativeInt } from './bignum';
+import { double, integer, nativeInt, rational } from './bignum';
 import { Eval } from './eval';
 import { zzfloat } from './float';
 import { isinteger, isnegativeterm, isposint, isZeroAtomOrTensor } from './is';
@@ -24,6 +26,8 @@ import { makeList } from './list';
 import { checkArgCount, equal, exponential, yyexpand } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
+import bigInt from 'big-integer';
+import { bernoulliNumber } from './zeta';
 import { build_tensor } from './scan';
 
 // Special functions of one argument share one evaluator: exact rules first,
@@ -84,7 +88,8 @@ export const SPECIAL: { [name: string]: Special } = {
     // the poles at 0, -1, -2, ...: like gamma there
     exact: (x) =>
       isinteger(x) && !isposint(x) ? stop('divide by zero') : undefined,
-    numeric: digamma
+    numeric: digamma,
+    derivative: (x) => Eval(call('polygamma', Constants.one, x))
   }
 };
 
@@ -121,6 +126,17 @@ export function specialDerivative(p: U, dx: (q: U) => U, atZero: boolean): U | u
   const name = (head as any).printname as string;
   if (name === GAMMA) {
     return multiply(multiply(p, call('digamma', cadr(p))), dx(cadr(p)));
+  }
+  if (name === 'harmonic') {
+    // digamma(x+1) plus a constant
+    const x1 = add(cadr(p), Constants.one);
+    return multiply(Eval(call('polygamma', Constants.one, x1)), dx(cadr(p)));
+  }
+  if (name === 'polygamma') {
+    const n = cadr(p);
+    return isZeroAtomOrTensor(dx(n))
+      ? multiply(Eval(call('polygamma', add(n, Constants.one), caddr(p))), dx(caddr(p)))
+      : undefined;
   }
   if (name === 'lambertw') {
     if (!isZeroAtomOrTensor(dx(caddr(p)))) {
@@ -442,6 +458,97 @@ export function digamma(x: number): number | undefined {
     0.5 / x -
     i2 * (1 / 12 - i2 * (1 / 120 - i2 * (1 / 252 - i2 * (1 / 240 - i2 / 132))))
   );
+}
+
+// ---- polygamma(n,x), the n-th derivative of digamma
+
+export function Eval_polygamma(p1: U) {
+  checkArgCount(p1, 2);
+  const x = Eval(caddr(p1));
+  const order = Eval(cadr(p1));
+  const n = nativeInt(order);
+  if (n === 0) {
+    return special('digamma', x);
+  }
+  if (!(n > 0)) {
+    return call('polygamma', order, x);
+  }
+  if (x === symbol(INF)) {
+    return Constants.zero;
+  }
+  if (isdouble(x)) {
+    const v = polygamma(n, x.d);
+    return v === undefined || Number.isNaN(v) ? call('polygamma', integer(n), x) : double(v);
+  }
+  if (isinteger(x) && !isposint(x)) {
+    stop('divide by zero');
+  }
+  return polygammaExact(n, x) || call('polygamma', integer(n), x);
+}
+
+// At integers and half-integers: (-1)^(n+1)*n!*zeta(n+1) at 1, that times
+// 2^(n+1)-1 at 1/2, and polygamma(n,x+1) = polygamma(n,x) + (-1)^n*n!/x^(n+1)
+function polygammaExact(n: number, x: U): U | undefined {
+  const twice = nativeInt(multiply(integer(2), x));
+  if (Number.isNaN(twice) || Math.abs(twice) > 100 || n > 100) {
+    return undefined;
+  }
+  const isHalf = twice % 2 !== 0;
+  let sum = Eval(call('zeta', integer(n + 1)));
+  if (isHalf) {
+    sum = multiply(subtract(power(integer(2), integer(n + 1)), Constants.one), sum);
+  }
+  const start = isHalf ? 1 : 2;
+  for (let k = Math.min(start, twice); k < Math.max(start, twice); k += 2) {
+    const t = power(rational(k, 2), integer(-n - 1));
+    sum = twice > start ? subtract(sum, t) : add(sum, t);
+  }
+  const front = [...Array(n).keys()].reduce((f: U, k) => multiply(f, integer(k + 1)), integer((-1) ** (n + 1)));
+  return multiply(front, sum);
+}
+
+// the n-th derivative of cot(t) as a polynomial in c = cot(t), from
+// c' = -(1+c^2): the coefficients, lowest first
+export function cotDerivative(n: number): bigInt.BigInteger[] {
+  let p = [bigInt.zero, bigInt.one];
+  for (let i = 0; i < n; i++) {
+    const next = Array(p.length + 1).fill(bigInt.zero);
+    for (let k = 1; k < p.length; k++) {
+      const t = p[k].multiply(-k);
+      next[k - 1] = next[k - 1].add(t);
+      next[k + 1] = next[k + 1].add(t);
+    }
+    p = next;
+  }
+  return p;
+}
+
+// recurrence up to 20+n, then the derivatives of the asymptotic series; for
+// x < 0 the reflection (-1)^n*psi_n(1-x) - psi_n(x) = pi*(d/dx)^n cot(pi*x)
+export function polygamma(n: number, x: number): number | undefined {
+  if (x <= 0 && Number.isInteger(x)) {
+    return undefined;
+  }
+  if (x < 0) {
+    const c = 1 / Math.tan(Math.PI * (x - Math.floor(x)));
+    const cot = cotDerivative(n).reduceRight((sum, a) => sum * c + a.toJSNumber(), 0);
+    return (-1) ** n * polygamma(n, 1 - x)! - Math.PI ** (n + 1) * cot;
+  }
+  let shift = 0;
+  while (x < 20 + n) {
+    shift += x ** (-n - 1);
+    x += 1;
+  }
+  let r = 1; // (2k+n-1)!/(2k)!
+  for (let k = 2; k < n; k++) {
+    r *= k;
+  }
+  let sum = shift * r * n + (r * n) / (2 * x ** (n + 1));
+  for (let k = 0; k <= 10; k++) {
+    sum += (zzfloat(bernoulliNumber(2 * k)) as Double).d * r * x ** (-2 * k - n);
+    r *= ((2 * k + n) * (2 * k + n + 1)) / ((2 * k + 1) * (2 * k + 2));
+  }
+  return (-1) ** (n + 1) * sum;
 }
 
 // ---- functions of two arguments

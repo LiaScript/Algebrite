@@ -125,6 +125,11 @@ function evalDerivative(p1) {
     }
     return besideJumps(F); // final result
 }
+// mod(f,g) = f-g*floor(f/g)
+function modDerivative(f, g, X) {
+    const turns = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.FLOOR), multiply_1.divide(f, g)));
+    return add_1.subtract(derivative(f, X), multiply_1.multiply(derivative(g, X), turns));
+}
 // The slope of floor(u), ceiling(u) and round(u) is 0 beside the jumps.
 // derivative() itself leaves d(floor(x),x): a 0 there would mean a constant.
 function besideJumps(p) {
@@ -132,7 +137,9 @@ function besideJumps(p) {
         ? q
         : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && [defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(f))
             ? defs_1.Constants.zero
-            : list_1.makeList(...[...q].map(replaced));
+            : defs_1.car(q) === symbol_1.symbol(defs_1.DERIVATIVE) && defs_1.car(defs_1.cadr(q)) === symbol_1.symbol(defs_1.MOD)
+                ? replaced(modDerivative(defs_1.cadr(defs_1.cadr(q)), defs_1.caddr(defs_1.cadr(q)), defs_1.caddr(q)))
+                : list_1.makeList(...[...q].map(replaced));
     if (defs_1.istensor(p)) {
         p = tensor_1.copy_tensor(p);
         p.tensor.elem = p.tensor.elem.map(besideJumps);

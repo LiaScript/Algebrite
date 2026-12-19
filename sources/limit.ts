@@ -1308,7 +1308,7 @@ function unboundFloors(F: U, X: U, A: U, sides: number[]): U {
 export function regularizePoles(F: U, X: U, A: U): U {
   const digamma = usr_symbol('digamma');
   const [Ei, Ci] = [usr_symbol('Ei'), usr_symbol('Ci')];
-  if (![symbol(TAN), symbol(GAMMA), digamma, Ei, Ci, symbol(BESSELY)].some((f) => Find(F, f))) {
+  if (![symbol(TAN), symbol(GAMMA), digamma, usr_symbol('polygamma'), Ei, Ci, symbol(BESSELY)].some((f) => Find(F, f))) {
     return F;
   }
   const walk = (p: U): U => {
@@ -1321,6 +1321,18 @@ export function regularizePoles(F: U, X: U, A: U): U {
     if (argument !== INDETERMINATE && isZeroAtomOrTensor(argument)) {
       const n = nativeInt(args[0]);
       return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : makeList(head, ...args);
+    }
+    if (equal(head, usr_symbol('polygamma')) && args.length === 2) {
+      // polygamma(m,g) = polygamma(m,g+n+1) - (-1)^m*m!*(1/g^(m+1) + ... + 1/(g+n)^(m+1))
+      const at = tryEvalAt(args[1], X, A);
+      const m = nativeInt(args[0]);
+      const n = at !== INDETERMINATE && isinteger(at) && !isposint(at) ? -nativeInt(at) : NaN;
+      if (m > 0 && m <= 20 && n <= 20) {
+        const c = multiply(integer((-1) ** m), factorial(integer(m)));
+        const term = (k: number) => multiply(c, power(add(args[1], integer(k)), integer(-m - 1)));
+        const shifted = Eval(makeList(head, args[0], add(args[1], integer(n + 1))));
+        return [...Array(n + 1).keys()].map(term).reduce(subtract, shifted);
+      }
     }
     const g = args[0];
     const at = args.length === 1 ? tryEvalAt(g, X, A) : INDETERMINATE;

@@ -11,6 +11,7 @@ const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const float_1 = require("./float");
 const is_1 = require("./is");
+const factorial_1 = require("./factorial");
 const list_1 = require("./list");
 const log_1 = require("./log");
 const misc_1 = require("./misc");
@@ -175,6 +176,25 @@ function valueOf(p, X) {
             scale(square, bignum_1.rational(-1, 12)),
             { terms: [], err: rest.terms[0].o }
         ].reduce(sum, L);
+    }
+    if (isFn(p, 'polygamma')) {
+        // +-((n-1)!/g^n + n!/(2*g^(n+1)) + (n+1)!/(12*g^(n+2)) + O(1/g^(n+4)))
+        const n = bignum_1.nativeInt(defs_1.cadr(p));
+        const g = n > 0 && n <= 20 ? valueOf(defs_1.caddr(p), X) : undefined;
+        if (!g || !growsToInfinity(g)) {
+            return undefined;
+        }
+        const powers = [n, n + 1, n + 2, n + 4].map((k) => powerOf(g, bignum_1.integer(-k)));
+        if (powers.some((s) => !s)) {
+            return undefined;
+        }
+        const [a, b, c, rest] = powers;
+        const front = multiply_1.multiply(bignum_1.integer(Math.pow((-1), (n + 1))), factorial_1.factorial(bignum_1.integer(n - 1)));
+        return [
+            scale(b, multiply_1.multiply(front, bignum_1.rational(n, 2))),
+            scale(c, multiply_1.multiply(front, bignum_1.rational(n * (n + 1), 12))),
+            { terms: [], err: rest.terms[0].o }
+        ].reduce(sum, scale(a, front));
     }
     return undefined;
 }
@@ -368,7 +388,7 @@ function growsFast(p, X) {
         find_1.Find(p, X) &&
         (defs_1.isfactorial(p) ||
             (defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X)) ||
-            ['gamma', 'Gamma', 'digamma', 'harmonic'].some((name) => isFn(p, name)) ||
+            ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma'].some((name) => isFn(p, name)) ||
             p.tail().some((q) => growsFast(q, X))));
 }
 exports.growsFast = growsFast;

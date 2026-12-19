@@ -21,9 +21,10 @@ import { symbol, usr_symbol } from '../runtime/symbol';
 import { abs } from './abs';
 import { add, subtract } from './add';
 import { constantSign, hasSymbol, isNegative, isPositive } from './assume';
-import { integer, rational } from './bignum';
+import { integer, nativeInt, rational } from './bignum';
 import { zzfloat } from './float';
 import { isinteger, isZeroAtomOrTensor } from './is';
+import { factorial } from './factorial';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { exponential, yyexpand } from './misc';
@@ -223,6 +224,25 @@ function valueOf(p: U, X: U): Series | undefined {
       scale(square, rational(-1, 12)),
       { terms: [], err: rest.terms[0].o }
     ].reduce(sum, L);
+  }
+  if (isFn(p, 'polygamma')) {
+    // +-((n-1)!/g^n + n!/(2*g^(n+1)) + (n+1)!/(12*g^(n+2)) + O(1/g^(n+4)))
+    const n = nativeInt(cadr(p));
+    const g = n > 0 && n <= 20 ? valueOf(caddr(p), X) : undefined;
+    if (!g || !growsToInfinity(g)) {
+      return undefined;
+    }
+    const powers = [n, n + 1, n + 2, n + 4].map((k) => powerOf(g, integer(-k)));
+    if (powers.some((s) => !s)) {
+      return undefined;
+    }
+    const [a, b, c, rest] = powers as Series[];
+    const front = multiply(integer((-1) ** (n + 1)), factorial(integer(n - 1)));
+    return [
+      scale(b, multiply(front, rational(n, 2))),
+      scale(c, multiply(front, rational(n * (n + 1), 12))),
+      { terms: [], err: rest.terms[0].o }
+    ].reduce(sum, scale(a, front));
   }
   return undefined;
 }
@@ -433,7 +453,7 @@ export function growsFast(p: U, X: U): boolean {
     Find(p, X) &&
     (isfactorial(p) ||
       (ispower(p) && Find(caddr(p), X)) ||
-      ['gamma', 'Gamma', 'digamma', 'harmonic'].some((name) => isFn(p, name)) ||
+      ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma'].some((name) => isFn(p, name)) ||
       p.tail().some((q) => growsFast(q, X)))
   );
 }

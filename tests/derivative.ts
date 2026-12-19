@@ -425,6 +425,13 @@ run_test([
   '',
 
   // 0 beside the jumps
+  // mod(f,g) = f-g*floor(f/g), beside the jumps
+  'd(mod(x,3),x)',
+  '1',
+  'd(mod(x^2,3),x,2)',
+  '2',
+  'd(mod(x,y),y)',
+  '-floor(x/y)',
   'd(floor(x),x)',
   '0',
   'd(round(2*x)*x^2,x)',

@@ -32,6 +32,7 @@ import {
   issymbol,
   istensor,
   LOG,
+  MOD,
   MAX,
   MIN,
   MULTIPLY,
@@ -180,6 +181,12 @@ function evalDerivative(p1: U): U {
   return besideJumps(F); // final result
 }
 
+// mod(f,g) = f-g*floor(f/g)
+function modDerivative(f: U, g: U, X: U): U {
+  const turns = Eval(makeList(symbol(FLOOR), divide(f, g)));
+  return subtract(derivative(f, X), multiply(derivative(g, X), turns));
+}
+
 // The slope of floor(u), ceiling(u) and round(u) is 0 beside the jumps.
 // derivative() itself leaves d(floor(x),x): a 0 there would mean a constant.
 export function besideJumps(p: U): U {
@@ -188,6 +195,8 @@ export function besideJumps(p: U): U {
       ? q
       : car(q) === symbol(DERIVATIVE) && [FLOOR, CEILING, ROUND].some((f) => car(cadr(q)) === symbol(f))
       ? Constants.zero
+      : car(q) === symbol(DERIVATIVE) && car(cadr(q)) === symbol(MOD)
+      ? replaced(modDerivative(cadr(cadr(q)), caddr(cadr(q)), caddr(q)))
       : makeList(...[...q].map(replaced));
   if (istensor(p)) {
     p = copy_tensor(p);

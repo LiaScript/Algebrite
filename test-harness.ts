@@ -229,6 +229,15 @@ function gamma(t: number): number {
     ? gamma(t + 1) / t
     : Math.sqrt((2 * Math.PI) / t) * (t / Math.E) ** t * Math.exp(1 / (12 * t) - 1 / (360 * t ** 3) + 1 / (1260 * t ** 5));
 }
+// the derivatives of the series of digamma, up to t^(-n-8)
+function polygamma(n: number, t: number): number {
+  const f = gamma(n + 1);
+  if (t < 40) {
+    return polygamma(n, t + 1) - ((-1) ** n * f) / t ** (n + 1);
+  }
+  const term = (b: number, k: number) => ((b * gamma(n + k)) / gamma(k + 1)) * t ** (-n - k);
+  return (-1) ** (n + 1) * (f / n / t ** n + f / (2 * t ** (n + 1)) + term(1 / 6, 2) + term(-1 / 30, 4) + term(1 / 42, 6));
+}
 function digamma(t: number): number {
   return t < 20
     ? digamma(t + 1) - 1 / t
@@ -264,6 +273,8 @@ const JS: { [name: string]: unknown } = {
   Gamma: gamma,
   factorial: (t: number) => gamma(t + 1),
   digamma,
+  polygamma,
+  harmonic: (t: number) => digamma(t + 1) - digamma(1),
   binomial: (n: number, k: number) => gamma(n + 1) / (gamma(k + 1) * gamma(n - k + 1)),
   // Bessel's integral, the midpoint rule is exact here up to rounding
   besselj: (n: number, t: number) => {
