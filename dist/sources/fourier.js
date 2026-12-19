@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.steps = exports.kinks = void 0;
+exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.steps = exports.kinks = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -31,6 +31,7 @@ const real_1 = require("./real");
 const roots_1 = require("./roots");
 const scan_1 = require("./scan");
 const simplify_1 = require("./simplify");
+const solve_inequality_1 = require("./solve_inequality");
 const solve_transcendental_1 = require("./solve_transcendental");
 const subst_1 = require("./subst");
 // Fourier series and Fourier transform.
@@ -149,8 +150,8 @@ function valueOnPiece(step, x, lo, hi) {
     return value;
 }
 // The zeros of u between a and b: of a linear u, of sin/cos of a linear
-// argument when everything is numeric, or the real solutions of u = 0 when u
-// has no trig function (polynomials, exp, log, sqrt). null: unknown.
+// argument when everything is numeric, else the real solutions of u = 0, with
+// trig functions only between numeric bounds. null: unknown.
 function zeros(u, x, a, b) {
     const lin = laplace_1.linear(u, x);
     if (lin) {
@@ -164,7 +165,7 @@ function zeros(u, x, a, b) {
         return sign3(r) === 1 ? [] : [r, multiply_1.negate(r)].map((at) => multiply_1.divide(add_1.subtract(at, vlin[1]), vlin[0]));
     }
     if (!isfn(u, defs_1.SIN) && !isfn(u, defs_1.COS)) {
-        return hasTrig(u, x) ? null : realZeros(u, x);
+        return hasTrig(u, x) ? solve_inequality_1.zerosBetween(u, x, a, b) : realZeros(u, x);
     }
     const inner = laplace_1.linear(defs_1.cadr(u), x);
     if (!inner) {
@@ -209,6 +210,7 @@ function realZeros(u, x) {
     }
     return result;
 }
+exports.realZeros = realZeros;
 function isNumberLike(p) {
     return defs_1.isNumericAtom(p) || (defs_1.iscons(p) && p.tail().every(isNumberLike));
 }
@@ -221,6 +223,7 @@ function hasTrig(p, x) {
     }
     return p.tail().some((q) => hasTrig(q, x));
 }
+exports.hasTrig = hasTrig;
 // f on [a,b] split at the kinks and jumps, with abs(u) and sgn(u) replaced by
 // the sign of u and floor(u), ... by their value on each piece. null when a position or a sign is unknown.
 function pieces(f, x, a, b) {

@@ -663,3 +663,38 @@ run_test([
   'solve(2^x=5*3^x,x)',
   'log(5)/(log(2)-log(3))',
 ]);
+
+// max and min: every argument in turn, checked in the equation
+run_test([
+  'solve(max(x,1)=2,x)',
+  '2',
+
+  'solve(max(x,x^2)=4,x)',
+  '[-2,2]',
+
+  'solve(min(x,4,8-x)=3,x)',
+  '[3,5]',
+
+  'solve(max(x,1)=0,x)',
+  'Stop: solve: no solution',
+
+  // x = x from 0 to 1
+  'solve(max(x,x^2)=x,x)',
+  'Stop: solve: infinitely many solutions',
+
+  // -2 = -2 nowhere, since sin(x) > -2
+  'solve(max(sin(x),-2)=-2,x)',
+  'Stop: solve: no solution',
+
+  'solve(max(sin(x),1/2)=1,x,n)',
+  '1/2*pi+2*n*pi',
+
+  'solve([max(x,y)=2,x+y=3],[x,y])',
+  '[[1,2],[2,1]]',
+
+  'solve(max(x,1)>=1,x)',
+  '1',
+
+  'solve(min(x,4,8-x)>3,x)',
+  'and(x>3,x<5)',
+]);

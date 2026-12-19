@@ -26,6 +26,7 @@ const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const quotient_1 = require("./quotient");
 const rationalize_1 = require("./rationalize");
@@ -69,6 +70,9 @@ function solveEquation(E, x, depth = 0) {
     if (depth > MAX_DEPTH) {
         cannot(x);
     }
+    if (piecewise_1.hasExtremum(E, x)) {
+        return solveExtrema(E, x, depth);
+    }
     const factors = factorsWith(E, x);
     if (factors.length > 1) {
         return factors
@@ -82,6 +86,43 @@ function solveEquation(E, x, depth = 0) {
     return candidates.filter((c) => holds(E, x, c));
 }
 exports.solveEquation = solveEquation;
+// max(x,1) = 2: every argument in place of the max, x = 2 and 1 = 2, and the
+// solutions that hold in E itself
+function solveExtrema(E, x, depth) {
+    const b = piecewise_1.extremaBranches(E, x);
+    if (!b) {
+        return cannot(x);
+    }
+    const isZero = (f) => is_1.isZeroAtomOrTensor(simplify_1.simplify(f));
+    if (b.forms.some(isZero) && vanishesOnInterval(E, x, b.differences, depth)) {
+        run_1.stop('solve: infinitely many solutions');
+    }
+    return b.forms
+        .filter((f) => find_1.Find(f, x) && !isZero(f))
+        .reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), [])
+        .filter((c) => (defs_1.isdouble(float_1.zzfloat(c)) || assume_1.hasSymbol(c)) && holds(E, x, c));
+}
+// Is E zero between two neighbouring zeros of the differences, where the same
+// argument of every max wins? max(x,x^2) = x holds from 0 to 1.
+function vanishesOnInterval(E, x, differences, depth) {
+    const cuts = [];
+    for (const d of differences) {
+        for (const s of solveEquation(d, x, depth + 1)) {
+            const v = toNumber(s);
+            if (!Number.isNaN(v)) {
+                cuts.push(v);
+            }
+            else if (!notReal(s)) {
+                return true; // a parameter: for some of its values
+            }
+        }
+    }
+    cuts.sort((a, b) => a - b);
+    const inside = cuts.length
+        ? [cuts[0] - 1, ...cuts.slice(1).map((c, i) => (c + cuts[i]) / 2), cuts[cuts.length - 1] + 1]
+        : [1];
+    return inside.some((v) => holds(E, x, bignum_1.double(v)));
+}
 function cannot(x) {
     return run_1.stop(`solve: cannot solve the equation for ${x}, try nsolve`);
 }

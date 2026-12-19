@@ -90,7 +90,9 @@ import { factorial } from './factorial';
 import { logarithm } from './log';
 import {
   activeBranch,
+  hasExtremum,
   hasPiecewise,
+  isExtremum,
   isPiecewise,
   resolvePiecewise,
   resolvePiecewiseAll,
@@ -1461,13 +1463,6 @@ function resolveJumps(p: U, X: U, A: U, side: number, beside: number): U {
     }
   }
   return makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
-}
-
-const isExtremum = (p: U) => car(p) === symbol(MIN) || car(p) === symbol(MAX);
-
-// a min or max of X
-export function hasExtremum(p: U, X: U): boolean {
-  return iscons(p) && Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
 }
 
 // p with every min and max of X without the arguments that lose beside A:

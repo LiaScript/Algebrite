@@ -29,8 +29,7 @@ const UNSOLVED = [
   'laplace(abs(sin(t)),t,s)',
   'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
   'fourier(exp(-x^2)*heaviside(x),x,w)',
-  'fouriercoeff(sgn(sin(x)-1/2),x,0)', 'fouriercoeff(cosh(x),x,k)',
-  'fourierseries(sgn(sin(x)-1/2),x,4)',
+  'fouriercoeff(cosh(x),x,k)',
 ];
 
 // null for a call of UNSOLVED

@@ -1,10 +1,11 @@
-import { isPositive, isReal } from './assume';
+import { hasSymbol, isNegative, isPositive, isReal } from './assume';
 import {
   caddr,
   cadr,
   cddr,
   Constants,
   E,
+  isadd,
   isdouble,
   iscons,
   ismultiply,
@@ -121,6 +122,11 @@ export function logarithm(p1: U): U {
       return makeList(symbol(LOG), p1);
     }
     return factors.map(logarithm).reduce(add, Constants.zero);
+  }
+
+  // log(-1-2^(1/2)), like log(-2^(1/2))
+  if (isadd(p1) && !hasSymbol(p1) && isNegative(p1)) {
+    return add(logarithm(negate(p1)), multiply(Constants.imaginaryunit, Constants.Pi()));
   }
 
   return makeList(symbol(LOG), p1);

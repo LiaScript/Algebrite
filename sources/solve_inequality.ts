@@ -34,7 +34,7 @@ import {
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { absval } from './abs';
 import { add, subtract } from './add';
@@ -42,6 +42,7 @@ import { facts, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { derivative } from './derivative';
 import { divide, multiply, multiply_all, negate } from './multiply';
+import { extremaBranches, hasExtremum } from './piecewise';
 import { power } from './power';
 import { simplify } from './simplify';
 import { double, integer, rational } from './bignum';
@@ -114,6 +115,9 @@ export function solveInequalities(rels: U[], x: U, n?: U): U {
 // the zeros of the numerator of E, and every other cut (poles and the ends
 // of the real domain)
 function cutsOnLine(E: U, x: U): Cuts {
+  if (hasExtremum(E, x)) {
+    return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
+  }
   const R = rationalize(E);
   return {
     zeros: realRoots(numerator(R), x),
@@ -396,7 +400,10 @@ function commonPeriod(active: Side[], x: U): U {
 }
 
 // The cuts of E as families in an integer, every copy of them.
-function cutFamilies(E: U, x: U): { zeros: U[]; others: U[] } {
+function cutFamilies(E: U, x: U): Cuts {
+  if (hasExtremum(E, x)) {
+    return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
+  }
   const R = rationalize(E);
   const solved = (p: U) => periodicRoots(p, x);
   const tans: U[] = [];
@@ -449,6 +456,32 @@ function inRange(families: U[], lo: number, hi: number): U[] {
 }
 
 const MAX_COPIES = 200;
+
+// the zeros of p, with sin, cos or tan of x, between two numbers; null when
+// solve fails
+export function zerosBetween(p: U, x: U, a: U, b: U): U[] | null {
+  const [lo, hi] = [toNumber(a), toNumber(b)].sort((u, v) => u - v);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+    return null;
+  }
+  try {
+    return inRange(periodicRoots(p, x), lo, hi);
+  } catch (e) {
+    check_esc_flag();
+    return null;
+  }
+}
+
+// min and max of x: the cuts of every argument put in their place and the
+// points where two of them are equal. All are tested, so none is a zero.
+function cutsOfExtrema(E: U, x: U, cuts: (p: U) => Cuts): Cuts {
+  const b = extremaBranches(E, x);
+  if (!b) {
+    return stop('solve: cannot solve the inequality for ' + x);
+  }
+  const all = [...b.forms, ...b.differences].filter((p) => Find(p, x)).map(cuts);
+  return { zeros: [], others: ([] as U[]).concat(...all.map((c) => [...c.zeros, ...c.others])) };
+}
 
 // The runs of true segments as conditions on x: even indices are the open
 // intervals (2*j is the one below pts[j]), odd indices 2*j+1 are pts[j].

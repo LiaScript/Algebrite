@@ -47,7 +47,7 @@ import { defintAtInfinity, powerOverBinomial } from './defint_infinite';
 import { rootsAsAbs } from './integral_algebraic';
 import { slope } from './integral_heuristic';
 import { kinks, pieces, steps } from './fourier';
-import { hasPiecewise, piecewiseDefint } from './piecewise';
+import { extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { power } from './power';
@@ -125,6 +125,15 @@ export function definite(F: U, X: U, A: U, B: U): U {
   // neither is possible
   const unevaluated = makeList(symbol(DEFINT), F, X, A, B);
   let antiderivative: U | undefined;
+  if (hasExtremum(F, X) && !hasPiecewise(F)) {
+    for (const form of [extremaAsCases, extremaAsAbs]) {
+      const value = definite(form(F, X), X, A, B);
+      if (![DEFINT, INTEGRAL].some((f) => Find(value, symbol(f)))) {
+        return value;
+      }
+    }
+    return unevaluated;
+  }
   if (hasPiecewise(F)) {
     const [a, b] = [toNumber(A), toNumber(B)];
     if (!isNaN(a) && !isNaN(b)) {

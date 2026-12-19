@@ -6288,7 +6288,7 @@
       Object.defineProperty(exports, "__esModule", { value: true });
       exports.mprime = void 0;
       function mprime(n) {
-        return n.isProbablePrime();
+        return n.bitLength().lesserOrEquals(64) ? n.isPrime() : n.isProbablePrime(20);
       }
       exports.mprime = mprime;
     }
@@ -7637,6 +7637,9 @@
             return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
           }
           return factors.map(logarithm).reduce(add_1.add, defs_1.Constants.zero);
+        }
+        if (defs_1.isadd(p1) && !assume_1.hasSymbol(p1) && assume_1.isNegative(p1)) {
+          return add_1.add(logarithm(multiply_1.negate(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
         }
         return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
       }
@@ -11343,6 +11346,4333 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/rref.js
+  var require_rref = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/rref.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.matrixRank = exports.Eval_matrixrank = exports.Eval_rref = void 0;
+      var defs_1 = require_defs();
+      var alloc_1 = require_alloc();
+      var assume_1 = require_assume();
+      var imag_1 = require_imag();
+      var real_1 = require_real();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var find_1 = require_find();
+      var add_1 = require_add();
+      var adj_1 = require_adj();
+      var bignum_1 = require_bignum();
+      var det_1 = require_det();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var gcd_1 = require_gcd();
+      var is_1 = require_is();
+      var multiply_1 = require_multiply();
+      var roots_1 = require_roots();
+      var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
+      var tensor_1 = require_tensor();
+      function Eval_rref(p1) {
+        const [rows] = rowReduce(matrixArg(p1, "rref"));
+        return matrix(rows);
+      }
+      exports.Eval_rref = Eval_rref;
+      function Eval_matrixrank(p1) {
+        return bignum_1.integer(matrixRank(matrixArg(p1, "matrixrank")));
+      }
+      exports.Eval_matrixrank = Eval_matrixrank;
+      function matrixRank(A) {
+        return rowReduce(A)[1].length;
+      }
+      exports.matrixRank = matrixRank;
+      function Eval_nullspace(p1) {
+        return decimals_1.withFractions((M) => {
+          const basis = nullBasis(M);
+          return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
+        }, matrixArg(p1, "nullspace"));
+      }
+      exports.Eval_nullspace = Eval_nullspace;
+      function nullBasis(M) {
+        const n = M.dim[1];
+        const [rows, pivots] = rowReduce(M);
+        const basis = [];
+        for (let free = 0; free < n; free++) {
+          if (pivots.includes(free)) {
+            continue;
+          }
+          const v = new Array(n).fill(defs_1.Constants.zero);
+          v[free] = defs_1.Constants.one;
+          pivots.forEach((col, i) => v[col] = multiply_1.negate(rows[i][free]));
+          basis.push(v);
+        }
+        return basis;
+      }
+      exports.nullBasis = nullBasis;
+      function Eval_eigenvalues(p1) {
+        return decimals_1.withFractions((M) => list(eigenvalues(M)), squareArg(p1, "eigenvalues"));
+      }
+      exports.Eval_eigenvalues = Eval_eigenvalues;
+      function Eval_eigenvectors(p1) {
+        return decimals_1.withFractions(eigenvectors, squareArg(p1, "eigenvectors"));
+      }
+      exports.Eval_eigenvectors = Eval_eigenvectors;
+      function eigenvectors(M) {
+        const values = eigenvalues(M);
+        const hard = M.elem.every(defs_1.isNumericAtom) && values.length === M.dim[0] && values.some(isCubicRoot);
+        const v = hard && polynomialEigenvector(M);
+        return matrix([].concat(...values.map((lambda) => {
+          if (v && isCubicRoot(lambda)) {
+            return [v.map((e) => defs_1.noexpand(eval_1.Eval, subst_1.subst(e, symbol_1.symbol(defs_1.SECRETX), lambda)))];
+          }
+          const basis = nullBasis(shift(M, lambda));
+          if (!basis.length) {
+            run_1.stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
+          }
+          return basis;
+        })));
+      }
+      function isCubicRoot(p) {
+        return defs_1.car(p) === symbol_1.symbol(defs_1.COS) || defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(multiply_1.multiply(bignum_1.integer(2), defs_1.caddr(p))) || defs_1.iscons(p) && p.tail().some(isCubicRoot);
+      }
+      function polynomialEigenvector(M) {
+        const A = shift(M, symbol_1.symbol(defs_1.SECRETX));
+        const p = det_1.det(A);
+        const rows = adj_1.adj(A);
+        const n = M.dim[0];
+        for (let k = 0; ; k++) {
+          const v = Array.from({ length: n }, (_, i) => rows.elem.slice(i * n, (i + 1) * n).reduce((sum, e, j) => add_1.add(sum, multiply_1.multiply(e, bignum_1.integer(Math.pow(k, j)))), defs_1.Constants.zero));
+          if (!find_1.Find(v.reduce(gcd_1.gcd, p), symbol_1.symbol(defs_1.SECRETX))) {
+            return v;
+          }
+        }
+      }
+      function eigenvalues(M) {
+        const x = symbol_1.symbol(defs_1.SECRETX);
+        const r = roots_1.roots(det_1.det(shift(M, x)), x);
+        return defs_1.istensor(r) ? r.tensor.elem : [r];
+      }
+      exports.eigenvalues = eigenvalues;
+      function shift(M, lambda) {
+        const n = M.dim[0];
+        return matrix(Array.from({ length: n }, (_, i) => M.elem.slice(i * n, (i + 1) * n).map((e, j) => i === j ? add_1.subtract(e, lambda) : e)));
+      }
+      exports.shift = shift;
+      function squareArg(p1, name) {
+        const M = eval_1.Eval(defs_1.cadr(p1));
+        if (!defs_1.istensor(M) || M.ndim !== 2 || M.dim[0] !== M.dim[1]) {
+          run_1.stop(name + ": square matrix expected");
+        }
+        return M;
+      }
+      function list(elems) {
+        const T = alloc_1.alloc_tensor(elems.length);
+        T.ndim = 1;
+        T.dim = [elems.length];
+        T.elem = elems;
+        return T;
+      }
+      function matrixArg(p1, name) {
+        const M = eval_1.Eval(defs_1.cadr(p1));
+        if (!defs_1.istensor(M) || M.ndim !== 2) {
+          run_1.stop(name + ": matrix expected");
+        }
+        return M;
+      }
+      function matrix(rows) {
+        const n = rows[0].length;
+        const T = alloc_1.alloc_tensor(rows.length * n);
+        T.ndim = 2;
+        T.dim = [rows.length, n];
+        T.elem = [].concat(...rows);
+        tensor_1.check_tensor_dimensions(T);
+        return T;
+      }
+      exports.matrix = matrix;
+      function rowReduce(M) {
+        const tidy = (e) => {
+          if (defs_1.isNumericAtom(e)) {
+            return e;
+          }
+          e = simplify_1.simplify(e);
+          return isHiddenZero(e) ? defs_1.Constants.zero : e;
+        };
+        const minus = (a, b) => {
+          const d = add_1.subtract(a, b);
+          return defs_1.isdouble(d) && defs_1.isNumericAtom(a) && Math.abs(d.d) < 1e-12 * Math.abs(bignum_1.nativeDouble(a)) ? defs_1.Constants.zero : d;
+        };
+        const [m, n] = M.dim;
+        const R = [];
+        for (let i = 0; i < m; i++) {
+          const row = M.elem.slice(i * n, (i + 1) * n);
+          R.push(row.map((e) => isHiddenZero(e) ? defs_1.Constants.zero : e));
+        }
+        const pivots = [];
+        for (let c = 0, r = 0; c < n && r < m; c++) {
+          const p = R.findIndex((row, i) => i >= r && !is_1.isZeroAtomOrTensor(row[c]));
+          if (p < 0) {
+            continue;
+          }
+          [R[r], R[p]] = [R[p], R[r]];
+          const pivot = R[r][c];
+          R[r] = R[r].map((e) => tidy(multiply_1.divide(e, pivot)));
+          for (let i = 0; i < m; i++) {
+            const f = R[i][c];
+            if (i !== r && !is_1.isZeroAtomOrTensor(f)) {
+              R[i] = R[i].map((e, j) => tidy(minus(e, multiply_1.multiply(f, R[r][j]))));
+            }
+          }
+          pivots.push(c);
+          r++;
+        }
+        return [R, pivots];
+      }
+      exports.rowReduce = rowReduce;
+      function isHiddenZero(e) {
+        if (defs_1.isNumericAtom(e) || assume_1.hasSymbol(e)) {
+          return false;
+        }
+        const sign = assume_1.constantSign(e);
+        if (sign !== void 0) {
+          return sign === 0;
+        }
+        return assume_1.constantSign(real_1.real(e)) === 0 && assume_1.constantSign(imag_1.imag(e)) === 0;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/linalg.js
+  var require_linalg = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/linalg.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = exports.Eval_diag = void 0;
+      var alloc_1 = require_alloc();
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var at_1 = require_at();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var conj_1 = require_conj();
+      var det_1 = require_det();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var factorial_1 = require_factorial();
+      var float_1 = require_float();
+      var inner_1 = require_inner();
+      var inv_1 = require_inv();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var rref_1 = require_rref();
+      var simplify_1 = require_simplify();
+      function rowsOf(A) {
+        const [n, m] = A.dim;
+        return Array.from({ length: n }, (_, i) => A.elem.slice(i * m, (i + 1) * m));
+      }
+      function squareArg(p1, fn) {
+        const A = eval_1.Eval(defs_1.cadr(p1));
+        if (!defs_1.istensor(A) || A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
+          run_1.stop(`${fn}: square matrix expected`);
+        }
+        return A;
+      }
+      function identity(n) {
+        return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? defs_1.Constants.one : defs_1.Constants.zero));
+      }
+      function stack(mats) {
+        const T = alloc_1.alloc_tensor(mats.length * mats[0].nelem);
+        T.ndim = 3;
+        T.dim = [mats.length, ...mats[0].dim];
+        T.elem = [].concat(...mats.map((m) => m.elem));
+        return T;
+      }
+      var sum = (terms) => terms.reduce(add_1.add, defs_1.Constants.zero);
+      function Eval_diag(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const v = eval_1.Eval(defs_1.cadr(p1));
+        if (!defs_1.istensor(v) || v.ndim !== 1) {
+          return run_1.stop("diag: vector expected");
+        }
+        return rref_1.matrix(v.elem.map((_, i) => v.elem.map((el, j) => i === j ? el : defs_1.Constants.zero)));
+      }
+      exports.Eval_diag = Eval_diag;
+      function Eval_norm(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const A = eval_1.Eval(defs_1.cadr(p1));
+        const elems = defs_1.istensor(A) ? A.elem : [A];
+        return simplify_1.simplify(power_1.power(sum(elems.map((el) => multiply_1.multiply(el, conj_1.conjugate(el)))), bignum_1.rational(1, 2)));
+      }
+      exports.Eval_norm = Eval_norm;
+      var d = (f, x) => eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), f, x));
+      function Eval_jacobian(p1) {
+        misc_1.checkArgCount(p1, 2);
+        return at_1.evalAtValue(p1, (p) => d(eval_1.Eval(defs_1.cadr(p)), eval_1.Eval(defs_1.caddr(p))));
+      }
+      exports.Eval_jacobian = Eval_jacobian;
+      function Eval_hessian(p1) {
+        misc_1.checkArgCount(p1, 2);
+        return at_1.evalAtValue(p1, (p) => {
+          const vars = eval_1.Eval(defs_1.caddr(p));
+          return d(d(eval_1.Eval(defs_1.cadr(p)), vars), vars);
+        });
+      }
+      exports.Eval_hessian = Eval_hessian;
+      function Eval_laplacian(p1) {
+        misc_1.checkArgCount(p1, 2);
+        return at_1.evalAtValue(p1, (p) => {
+          const f = eval_1.Eval(defs_1.cadr(p));
+          const vars = eval_1.Eval(defs_1.caddr(p));
+          return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
+        });
+      }
+      exports.Eval_laplacian = Eval_laplacian;
+      function Eval_lu(p1) {
+        misc_1.checkArgCount(p1, 1);
+        return decimals_1.withFractions(lu, squareArg(p1, "lu"));
+      }
+      exports.Eval_lu = Eval_lu;
+      function lu(A) {
+        const n = A.dim[0];
+        const Um = rowsOf(A);
+        const L = identity(n);
+        const P = identity(n);
+        for (let k = 0; k < n; k++) {
+          const pivot = Um.findIndex((row, i) => i >= k && !is_1.isZeroAtomOrTensor(simplify_1.simplify(row[k])));
+          if (pivot < 0) {
+            run_1.stop("lu: the matrix is singular");
+          }
+          if (pivot !== k) {
+            [Um[k], Um[pivot]] = [Um[pivot], Um[k]];
+            [P[k], P[pivot]] = [P[pivot], P[k]];
+            for (let j = 0; j < k; j++) {
+              [L[k][j], L[pivot][j]] = [L[pivot][j], L[k][j]];
+            }
+          }
+          for (let i = k + 1; i < n; i++) {
+            const factor = simplify_1.simplify(multiply_1.divide(Um[i][k], Um[k][k]));
+            L[i][k] = factor;
+            Um[i] = Um[i].map((v, j) => simplify_1.simplify(add_1.subtract(v, multiply_1.multiply(factor, Um[k][j]))));
+          }
+        }
+        return stack([rref_1.matrix(L), rref_1.matrix(Um), rref_1.matrix(P)]);
+      }
+      function Eval_qr(p1) {
+        misc_1.checkArgCount(p1, 1);
+        return decimals_1.withFractions(qr, squareArg(p1, "qr"));
+      }
+      exports.Eval_qr = Eval_qr;
+      function qr(A) {
+        const n = A.dim[0];
+        const rows = rowsOf(A);
+        const column = (j) => rows.map((r) => r[j]);
+        const dot = (u, v) => sum(u.map((x, i) => multiply_1.multiply(conj_1.conjugate(x), v[i])));
+        const Q = [];
+        for (let j = 0; j < n; j++) {
+          let u = column(j);
+          for (const q of Q) {
+            const c = dot(q, column(j));
+            u = u.map((x, i) => add_1.subtract(x, multiply_1.multiply(c, q[i])));
+          }
+          const len = simplify_1.simplify(power_1.power(dot(u, u), bignum_1.rational(1, 2)));
+          if (is_1.isZeroAtomOrTensor(len)) {
+            run_1.stop("qr: the columns are linearly dependent");
+          }
+          Q.push(u.map((x) => simplify_1.simplify(multiply_1.divide(x, len))));
+        }
+        const Qm = rref_1.matrix(rows.map((_, i) => Q.map((q) => q[i])));
+        const R = rref_1.matrix(Q.map((q) => rows[0].map((_, j) => simplify_1.simplify(dot(q, column(j))))));
+        return stack([Qm, R]);
+      }
+      function Eval_cholesky(p1) {
+        misc_1.checkArgCount(p1, 1);
+        return decimals_1.withFractions(cholesky, squareArg(p1, "cholesky"));
+      }
+      exports.Eval_cholesky = Eval_cholesky;
+      function cholesky(A) {
+        const n = A.dim[0];
+        const a = rowsOf(A);
+        const L = identity(n).map((r) => r.map(() => defs_1.Constants.zero));
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j <= i; j++) {
+            if (!misc_1.equal(a[i][j], a[j][i])) {
+              run_1.stop("cholesky: the matrix is not symmetric");
+            }
+            const s = sum(Array.from({ length: j }, (_, k) => multiply_1.multiply(L[i][k], L[j][k])));
+            const rest = simplify_1.simplify(add_1.subtract(a[i][j], s));
+            if (i === j) {
+              const f = float_1.zzfloat(rest);
+              if (defs_1.isdouble(f) ? f.d <= 0 : assume_1.isPositive(rest) !== true) {
+                run_1.stop("cholesky: the matrix is not positive definite");
+              }
+              L[i][j] = simplify_1.simplify(power_1.power(rest, bignum_1.rational(1, 2)));
+            } else {
+              L[i][j] = simplify_1.simplify(multiply_1.divide(rest, L[j][j]));
+            }
+          }
+        }
+        return rref_1.matrix(L);
+      }
+      function matrixExponential(A) {
+        if (A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
+          run_1.stop("exp: square matrix expected");
+        }
+        const n = A.dim[0];
+        let term = rref_1.matrix(identity(n));
+        let series = term;
+        for (let k = 1; k <= n; k++) {
+          term = inner_1.inner(term, A);
+          if (is_1.isZeroAtomOrTensor(term)) {
+            return series;
+          }
+          series = add_1.add(series, multiply_1.divide(term, factorial_1.factorial(bignum_1.integer(k))));
+        }
+        const values = rref_1.eigenvalues(A);
+        for (const k of [1, n]) {
+          const P = [];
+          const Q = [];
+          for (const lambda of values) {
+            const N = rref_1.shift(A, lambda);
+            let Nk = N;
+            for (let j = 1; j < k; j++) {
+              Nk = inner_1.inner(Nk, N);
+            }
+            Nk = simplify_1.simplify(Nk);
+            const basis = defs_1.istensor(Nk) ? rref_1.nullBasis(Nk) : identity(n);
+            for (const v of basis) {
+              let t = rref_1.matrix(v.map((e) => [e]));
+              let sum2 = t;
+              for (let j = 1; j < k; j++) {
+                t = multiply_1.divide(inner_1.inner(N, t), bignum_1.integer(j));
+                sum2 = add_1.add(sum2, t);
+              }
+              const q = multiply_1.multiply(power_1.power(symbol_1.symbol(defs_1.E), lambda), sum2);
+              P.push(v);
+              Q.push(defs_1.istensor(q) ? q.elem : v.map(() => defs_1.Constants.zero));
+            }
+          }
+          const cols = (rows) => rref_1.matrix(rows[0].map((_, i) => rows.map((r) => r[i])));
+          if (P.length === n && !is_1.isZeroAtomOrTensor(simplify_1.simplify(det_1.det(cols(P))))) {
+            return simplify_1.simplify(inner_1.inner(cols(Q), inv_1.inv(cols(P))));
+          }
+        }
+        run_1.stop("exp: the eigenvalues of the matrix are not known");
+      }
+      exports.matrixExponential = matrixExponential;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/lists.js
+  var require_lists = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/lists.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.Eval_map = exports.Eval_table = exports.Eval_range = exports.Eval_sort = exports.Eval_append = exports.Eval_length = void 0;
+      var defs_1 = require_defs();
+      var alloc_1 = require_alloc();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var scan_1 = require_scan();
+      function items(p) {
+        if (!defs_1.istensor(p)) {
+          return [p];
+        }
+        if (p.ndim === 1) {
+          return p.elem;
+        }
+        const size = p.nelem / p.dim[0];
+        return Array.from({ length: p.dim[0] }, (_, i) => {
+          const row = alloc_1.alloc_tensor(size);
+          row.ndim = p.ndim - 1;
+          row.dim = p.dim.slice(1);
+          row.elem = p.elem.slice(i * size, (i + 1) * size);
+          return row;
+        });
+      }
+      function Eval_length(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const p = eval_1.Eval(defs_1.cadr(p1));
+        return bignum_1.integer(defs_1.istensor(p) ? p.dim[0] : 1);
+      }
+      exports.Eval_length = Eval_length;
+      function Eval_append(p1) {
+        const all = [];
+        for (let p = defs_1.cdr(p1); defs_1.iscons(p); p = defs_1.cdr(p)) {
+          all.push(...items(eval_1.Eval(defs_1.car(p))));
+        }
+        return scan_1.build_tensor(all);
+      }
+      exports.Eval_append = Eval_append;
+      function Eval_sort(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const list = items(eval_1.Eval(defs_1.cadr(p1)));
+        const values = list.map((p) => {
+          const f = float_1.zzfloat(p);
+          return defs_1.isdouble(f) ? f.d : NaN;
+        });
+        const numeric = values.every((v) => !Number.isNaN(v));
+        const order = list.map((_, i) => i);
+        order.sort((i, j) => numeric ? values[i] - values[j] : misc_1.cmp_expr(list[i], list[j]));
+        return scan_1.build_tensor(order.map((i) => list[i]));
+      }
+      exports.Eval_sort = Eval_sort;
+      function Eval_range(p1) {
+        misc_1.checkArgCount(p1, 1, 3);
+        const args = [defs_1.cadr(p1), defs_1.caddr(p1), defs_1.cadddr(p1)].filter((p) => p !== symbol_1.symbol(defs_1.NIL)).map(eval_1.Eval);
+        const [a, b, step] = args.length === 1 ? [defs_1.Constants.one, args[0], defs_1.Constants.one] : [args[0], args[1], args[2] || defs_1.Constants.one];
+        const num = (p) => {
+          const f = float_1.zzfloat(p);
+          return defs_1.isdouble(f) ? f.d : NaN;
+        };
+        const s = num(step);
+        if ([num(a), num(b), s].some(Number.isNaN) || s === 0) {
+          return list_1.makeList(symbol_1.usr_symbol("range"), ...args);
+        }
+        const result = [];
+        for (let v = a; s > 0 ? num(v) <= num(b) + 1e-12 : num(v) >= num(b) - 1e-12; v = add_1.add(v, step)) {
+          result.push(v);
+          if (result.length > 1e6) {
+            run_1.stop("range: too many elements");
+          }
+        }
+        return scan_1.build_tensor(result);
+      }
+      exports.Eval_range = Eval_range;
+      function Eval_table(p1) {
+        misc_1.checkArgCount(p1, 4);
+        const body = defs_1.cadr(p1);
+        const index = defs_1.caddr(p1);
+        if (!defs_1.issymbol(index)) {
+          run_1.stop("table: 2nd argument must be the index variable");
+        }
+        const a = eval_1.evaluate_integer(defs_1.cadddr(p1));
+        const b = eval_1.evaluate_integer(defs_1.cadr(defs_1.cdr(defs_1.cdr(defs_1.cdr(p1)))));
+        if (isNaN(a) || isNaN(b)) {
+          return p1;
+        }
+        const saved = symbol_1.get_binding(index);
+        const result = [];
+        try {
+          for (let i = a; i <= b; i++) {
+            symbol_1.set_binding(index, bignum_1.integer(i));
+            result.push(eval_1.Eval(body));
+          }
+        } finally {
+          symbol_1.set_binding(index, saved);
+        }
+        return scan_1.build_tensor(result);
+      }
+      exports.Eval_table = Eval_table;
+      function Eval_map(p1) {
+        misc_1.checkArgCount(p1, 2);
+        const f = defs_1.cadr(p1);
+        const list = eval_1.Eval(defs_1.caddr(p1));
+        return scan_1.build_tensor(items(list).map((el) => eval_1.Eval(list_1.makeList(f, el))));
+      }
+      exports.Eval_map = Eval_map;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/numbers.js
+  var require_numbers = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/numbers.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.Eval_primes = exports.Eval_nextprime = exports.Eval_powermod = exports.Eval_totient = exports.Eval_harmonic = exports.Eval_fibonacci = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var mprime_1 = require_mprime();
+      var multiply_1 = require_multiply();
+      var pollard_1 = require_pollard();
+      var scan_1 = require_scan();
+      var special_1 = require_special();
+      function integerArg(p) {
+        return is_1.isinteger(p) ? p.a : void 0;
+      }
+      function Eval_fibonacci(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        const n = bignum_1.nativeInt(arg);
+        if (isNaN(n) || n < 0) {
+          return list_1.makeList(symbol_1.usr_symbol("fibonacci"), arg);
+        }
+        const fib = (k) => {
+          if (k === 0) {
+            return [big_integer_1.default.zero, big_integer_1.default.one];
+          }
+          const [a, b] = fib(Math.floor(k / 2));
+          const c = a.multiply(b.multiply(2).subtract(a));
+          const d = a.multiply(a).add(b.multiply(b));
+          return k % 2 === 0 ? [c, d] : [d, c.add(d)];
+        };
+        return new defs_1.Num(fib(n)[0]);
+      }
+      exports.Eval_fibonacci = Eval_fibonacci;
+      function Eval_harmonic(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        const n = bignum_1.nativeInt(arg);
+        if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
+          const x = arg.d;
+          return bignum_1.double(Math.abs(x) < 1e-4 ? x * (Math.pow(Math.PI, 2) / 6 - x * (1.2020569031595942 - x * Math.pow(Math.PI, 4) / 90)) : special_1.digamma(x + 1) - special_1.digamma(1));
+        }
+        if (isNaN(n) || n < 0 || n > 1e4) {
+          return list_1.makeList(symbol_1.usr_symbol("harmonic"), arg);
+        }
+        const sum = (a, b) => {
+          const m = Math.floor((a + b) / 2);
+          return a === b ? bignum_1.rational(1, a) : add_1.add(sum(a, m), sum(m + 1, b));
+        };
+        return n === 0 ? defs_1.Constants.zero : sum(1, n);
+      }
+      exports.Eval_harmonic = Eval_harmonic;
+      function Eval_totient(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        const n = integerArg(arg);
+        if (n === void 0 || !n.isPositive()) {
+          return list_1.makeList(symbol_1.usr_symbol("totient"), arg);
+        }
+        if (n.equals(1)) {
+          return defs_1.Constants.one;
+        }
+        const f = pollard_1.factor_number(arg);
+        const factors = defs_1.ismultiply(f) ? f.tail() : [f];
+        return factors.reduce((acc, t) => {
+          const p = defs_1.ispower(t) ? defs_1.cadr(t) : t;
+          return multiply_1.divide(multiply_1.multiply(acc, add_1.add(p, defs_1.Constants.negOne)), p);
+        }, arg);
+      }
+      exports.Eval_totient = Eval_totient;
+      function Eval_powermod(p1) {
+        misc_1.checkArgCount(p1, 3);
+        const args = [defs_1.cadr(p1), defs_1.caddr(p1), defs_1.cadddr(p1)].map(eval_1.Eval);
+        const [a, b, m] = args.map(integerArg);
+        if (a === void 0 || b === void 0 || m === void 0 || !m.isPositive()) {
+          return list_1.makeList(symbol_1.usr_symbol("powermod"), ...args);
+        }
+        let base = a;
+        if (b.isNegative()) {
+          if (!big_integer_1.default.gcd(a, m).equals(1)) {
+            run_1.stop(`powermod: ${a} has no inverse modulo ${m}`);
+          }
+          base = a.modInv(m);
+        }
+        const r = base.modPow(b.abs(), m);
+        return new defs_1.Num(r.isNegative() ? r.add(m) : r);
+      }
+      exports.Eval_powermod = Eval_powermod;
+      function Eval_nextprime(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        let n = integerArg(arg);
+        if (n === void 0) {
+          return list_1.makeList(symbol_1.usr_symbol("nextprime"), arg);
+        }
+        n = n.lesser(1) ? big_integer_1.default(2) : n.add(1);
+        while (!mprime_1.mprime(n)) {
+          n = n.add(1);
+        }
+        return new defs_1.Num(n);
+      }
+      exports.Eval_nextprime = Eval_nextprime;
+      function Eval_primes(p1) {
+        misc_1.checkArgCount(p1, 1);
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        const n = bignum_1.nativeInt(arg);
+        if (isNaN(n)) {
+          return list_1.makeList(symbol_1.usr_symbol("primes"), arg);
+        }
+        if (n > 1e7) {
+          run_1.stop("primes: at most up to 10^7");
+        }
+        const composite = new Uint8Array(Math.max(n + 1, 2));
+        const result = [];
+        for (let i = 2; i <= n; i++) {
+          if (!composite[i]) {
+            result.push(bignum_1.integer(i));
+            for (let j = i * i; j <= n; j += i) {
+              composite[j] = 1;
+            }
+          }
+        }
+        return scan_1.build_tensor(result);
+      }
+      exports.Eval_primes = Eval_primes;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js
+  var require_solve_transcendental = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveEquation = exports.solveWithFamily = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var assume_1 = require_assume();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var coeff_1 = require_coeff();
+      var denominator_1 = require_denominator();
+      var imag_1 = require_imag();
+      var derivative_1 = require_derivative();
+      var eval_1 = require_eval();
+      var factorpoly_1 = require_factorpoly();
+      var float_1 = require_float();
+      var gcd_1 = require_gcd();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var piecewise_1 = require_piecewise();
+      var power_1 = require_power();
+      var quotient_1 = require_quotient();
+      var rationalize_1 = require_rationalize();
+      var roots_1 = require_roots();
+      var simplify_1 = require_simplify();
+      var subst_1 = require_subst();
+      var MAX_DEPTH = 6;
+      var family;
+      function solveWithFamily(E, x, n) {
+        if (n === void 0) {
+          return solveEquation(E, x);
+        }
+        family = n;
+        try {
+          return assume_1.withSign(n, "integer", () => solveEquation(E, x));
+        } finally {
+          family = void 0;
+        }
+      }
+      exports.solveWithFamily = solveWithFamily;
+      function periodic(angle, period) {
+        return family === void 0 ? angle : add_1.add(angle, multiply_1.multiply(period, family));
+      }
+      function solveEquation(E, x, depth = 0) {
+        if (!find_1.Find(E, x)) {
+          if (is_1.isZeroAtomOrTensor(simplify_1.simplify(E))) {
+            run_1.stop("solve: infinitely many solutions");
+          }
+          return [];
+        }
+        if (is_1.ispolyexpandedform(E, x)) {
+          return exactRoots(E, x);
+        }
+        if (depth > MAX_DEPTH) {
+          cannot(x);
+        }
+        if (piecewise_1.hasExtremum(E, x)) {
+          return solveExtrema(E, x, depth);
+        }
+        const factors = factorsWith(E, x);
+        if (factors.length > 1) {
+          return factors.reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), []).filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
+        }
+        const R = rationalize_1.rationalize(E);
+        const candidates = is_1.isone(denominator_1.denominator(R)) ? solveInKernel(E, x, depth) : solveEquation(numerator_1.numerator(R), x, depth + 1);
+        return candidates.filter((c) => holds(E, x, c));
+      }
+      exports.solveEquation = solveEquation;
+      function solveExtrema(E, x, depth) {
+        const b = piecewise_1.extremaBranches(E, x);
+        if (!b) {
+          return cannot(x);
+        }
+        const isZero = (f) => is_1.isZeroAtomOrTensor(simplify_1.simplify(f));
+        if (b.forms.some(isZero) && vanishesOnInterval(E, x, b.differences, depth)) {
+          run_1.stop("solve: infinitely many solutions");
+        }
+        return b.forms.filter((f) => find_1.Find(f, x) && !isZero(f)).reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), []).filter((c) => (defs_1.isdouble(float_1.zzfloat(c)) || assume_1.hasSymbol(c)) && holds(E, x, c));
+      }
+      function vanishesOnInterval(E, x, differences, depth) {
+        const cuts = [];
+        for (const d of differences) {
+          for (const s of solveEquation(d, x, depth + 1)) {
+            const v = toNumber(s);
+            if (!Number.isNaN(v)) {
+              cuts.push(v);
+            } else if (!notReal(s)) {
+              return true;
+            }
+          }
+        }
+        cuts.sort((a, b) => a - b);
+        const inside = cuts.length ? [cuts[0] - 1, ...cuts.slice(1).map((c, i) => (c + cuts[i]) / 2), cuts[cuts.length - 1] + 1] : [1];
+        return inside.some((v) => holds(E, x, bignum_1.double(v)));
+      }
+      function cannot(x) {
+        return run_1.stop(`solve: cannot solve the equation for ${x}, try nsolve`);
+      }
+      function isFiniteAt(p, x, c) {
+        const infinite = (q) => defs_1.isdouble(q) ? !Number.isFinite(q.d) : defs_1.iscons(q) && q.tail().some(infinite);
+        return !infinite(float_1.zzfloat(eval_1.Eval(subst_1.subst(p, x, c))));
+      }
+      function factorsWith(E, x) {
+        const split = (p) => defs_1.ismultiply(p) ? p.tail().reduce((acc, f) => acc.concat(split(f)), []) : defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && assume_1.isPositive(defs_1.caddr(p)) ? split(defs_1.cadr(p)) : find_1.Find(p, x) ? [p] : [];
+        const direct = split(E);
+        if (direct.length !== 1 || !defs_1.isadd(E)) {
+          return direct;
+        }
+        const ks = kernels(E, x);
+        const us = ks.map((_, i) => symbol_1.usr_symbol("solve_u" + i));
+        const Eu = ks.reduce((acc, k, i) => subst_1.subst(acc, k, us[i]), E);
+        if (!find_1.Find(Eu, x) && new Set(ks.map((k) => kind(k, x))).size < 2) {
+          return direct;
+        }
+        if (![x, ...us].every((v) => !find_1.Find(Eu, v) || is_1.ispolyexpandedform(Eu, v))) {
+          return direct;
+        }
+        return split(us.reduce((acc, u, i) => subst_1.subst(acc, u, ks[i]), factorpoly_1.factorpoly(Eu, us[0])));
+      }
+      function kernels(p, x, acc = []) {
+        if (!find_1.Find(p, x) || misc_1.equal(p, x)) {
+          return acc;
+        }
+        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
+          p.tail().forEach((el) => kernels(el, x, acc));
+        } else if (defs_1.ispower(p) && !find_1.Find(defs_1.caddr(p), x) && is_1.isinteger(defs_1.caddr(p))) {
+          kernels(defs_1.cadr(p), x, acc);
+        } else if (!acc.some((k) => misc_1.equal(k, p))) {
+          acc.push(p);
+        }
+        return acc;
+      }
+      exports.kernels = kernels;
+      function kind(k, x) {
+        if (defs_1.ispower(k)) {
+          if (find_1.Find(defs_1.caddr(k), x)) {
+            return find_1.Find(defs_1.cadr(k), x) ? "other" : "exp";
+          }
+          return defs_1.isrational(defs_1.caddr(k)) ? "radical" : "other";
+        }
+        const fns = {
+          [defs_1.LOG]: "log",
+          [defs_1.SIN]: "sin",
+          [defs_1.COS]: "cos",
+          [defs_1.TAN]: "tan",
+          [defs_1.ARCSIN]: "arcsin",
+          [defs_1.ARCCOS]: "arccos",
+          [defs_1.ARCTAN]: "arctan",
+          [defs_1.SINH]: "sinh",
+          [defs_1.COSH]: "cosh",
+          [defs_1.TANH]: "tanh",
+          [defs_1.ARCSINH]: "arcsinh",
+          [defs_1.ARCCOSH]: "arccosh",
+          [defs_1.ARCTANH]: "arctanh",
+          [defs_1.ABS]: "abs",
+          lambertw: "lambertw"
+        };
+        const f = defs_1.car(k);
+        const name = defs_1.issymbol(f) ? f.printname : "";
+        return fns[name] && !find_1.Find(defs_1.cadr(k), f) ? fns[name] : "other";
+      }
+      function solveInKernel(E, x, depth) {
+        const ks = kernels(E, x);
+        const kinds = ks.map((k) => kind(k, x));
+        const lambert = lambertForm(E, ks, kinds, x);
+        if (lambert !== void 0) {
+          return lambert;
+        }
+        if (kinds.includes("other")) {
+          return residues(E, ks, x) || cannot(x);
+        }
+        const u = symbol_1.usr_symbol("solve_u");
+        if (ks.length > 1 && kinds.some(isHyperbolic)) {
+          const inExp = ks.reduce((acc, k, i2) => isHyperbolic(kinds[i2]) ? subst_1.subst(acc, k, asExp(k)) : acc, E);
+          return solveEquation(eval_1.Eval(inExp), x, depth + 1).filter((s) => !notReal(s));
+        }
+        if (kinds.every((k) => k === "exp")) {
+          let common;
+          try {
+            common = commonExponential(E, ks, x, u);
+          } catch (e) {
+            const split = splitExponents(E, ks, x);
+            if (split !== void 0) {
+              return viaKernel(split[1], u, split[0], x, depth);
+            }
+            const L = logsOfBothSides(E, x);
+            if (L === void 0) {
+              throw e;
+            }
+            return solveEquation(L, x, depth + 1);
+          }
+          return viaKernel(common[1], u, common[0], x, depth);
+        }
+        if (ks.length === 1) {
+          return viaKernel(subst_1.subst(E, ks[0], u), u, ks[0], x, depth);
+        }
+        if (kinds.every((k) => k === "log")) {
+          return solveEquation(combineLogs(E, ks, x), x, depth + 1);
+        }
+        if (ks.length === 2 && kinds.includes("sin") && kinds.includes("cos")) {
+          const shifted = shiftedCosine(E, ks, kinds, x, depth);
+          if (shifted !== void 0) {
+            return shifted;
+          }
+          const rewritten = pythagorean(E, ks, kinds, x) || asTangent(E, ks, kinds, x);
+          if (rewritten !== void 0) {
+            return solveEquation(rewritten, x, depth + 1);
+          }
+        }
+        if (kinds.every((k) => k === "sin" || k === "cos" || k === "tan")) {
+          return equalAngles(E, ks, kinds, x, depth) || onUnitCircle(E, ks, kinds, x, depth) || cannot(x);
+        }
+        const i = kinds.findIndex((k) => k === "radical" || k === "abs");
+        if (i < 0) {
+          cannot(x);
+        }
+        return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
+      }
+      var MAX_RESIDUES = 1e4;
+      function residues(E, ks, x) {
+        const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x) && coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
+        const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
+        if (!ks.every(isMod) || find_1.Find(rest, x) || assume_1.hasSymbol(rest)) {
+          return void 0;
+        }
+        const L = ks.reduce((l, k) => big_integer_1.default.lcm(l, defs_1.caddr(k).a), big_integer_1.default.one);
+        if (L.greater(MAX_RESIDUES)) {
+          return run_1.stop("solve: the modulus is too large");
+        }
+        const out = [];
+        for (let r = 0; r < L.toJSNumber(); r++) {
+          if (is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(E, x, bignum_1.integer(r))))) {
+            out.push(periodic(bignum_1.integer(r), bignum_1.integer(L.toJSNumber())));
+          }
+        }
+        return out;
+      }
+      var isHyperbolic = (k) => k === "sinh" || k === "cosh" || k === "tanh";
+      function asExp(k) {
+        const [p, m] = [misc_1.exponential(defs_1.cadr(k)), misc_1.exponential(multiply_1.negate(defs_1.cadr(k)))];
+        const [s, c] = [add_1.subtract(p, m), add_1.add(p, m)];
+        return defs_1.car(k) === symbol_1.symbol(defs_1.TANH) ? multiply_1.divide(s, c) : multiply_1.divide(defs_1.car(k) === symbol_1.symbol(defs_1.SINH) ? s : c, bignum_1.integer(2));
+      }
+      function lambertForm(E, ks, kinds, x) {
+        if (ks.length !== 1) {
+          return void 0;
+        }
+        const k = ks[0];
+        const u = symbol_1.usr_symbol("solve_u");
+        const Eu = subst_1.subst(E, k, u);
+        const a = derivative_1.derivative(Eu, u);
+        const c = eval_1.Eval(add_1.subtract(Eu, multiply_1.multiply(a, u)));
+        if (find_1.Find(a, u) || find_1.Find(c, u) || is_1.isZeroAtomOrTensor(a)) {
+          return void 0;
+        }
+        const W = (z) => {
+          const f = float_1.zzfloat(z);
+          const two = defs_1.isdouble(f) ? f.d < 0 && f.d > -1 / Math.E : assume_1.isNegative(z);
+          return (two ? [call("lambertw", z, defs_1.Constants.negOne)] : []).concat([call("lambertw", z)]);
+        };
+        const linear = (p) => {
+          const alpha = derivative_1.derivative(p, x);
+          const delta = eval_1.Eval(add_1.subtract(p, multiply_1.multiply(alpha, x)));
+          return find_1.Find(alpha, x) || find_1.Find(delta, x) || is_1.isZeroAtomOrTensor(alpha) ? void 0 : [alpha, delta];
+        };
+        const product = (L, b, M, r) => {
+          const [l, m] = [linear(L), linear(M)];
+          if (!l || !m) {
+            return void 0;
+          }
+          const B = b === symbol_1.symbol(defs_1.YYE) ? m[0] : multiply_1.multiply(m[0], call(defs_1.LOG, b));
+          const shift = multiply_1.divide(l[1], l[0]);
+          const rest = power_1.power(b, add_1.subtract(multiply_1.multiply(m[0], shift), m[1]));
+          return W(multiply_1.multiply(multiply_1.multiply(multiply_1.divide(r, l[0]), rest), B)).map((w) => add_1.subtract(multiply_1.divide(w, B), shift));
+        };
+        if (defs_1.ispower(k) && misc_1.equal(defs_1.cadr(k), x) && misc_1.equal(defs_1.caddr(k), x)) {
+          return find_1.Find(a, x) || find_1.Find(c, x) ? void 0 : W(call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c), a))).map((w) => misc_1.exponential(w));
+        }
+        if (kinds[0] === "exp") {
+          return find_1.Find(a, x) ? find_1.Find(c, x) ? void 0 : product(a, defs_1.cadr(k), defs_1.caddr(k), multiply_1.negate(c)) : product(c, defs_1.cadr(k), multiply_1.negate(defs_1.caddr(k)), multiply_1.negate(a));
+        }
+        if (kinds[0] === "log") {
+          if (!find_1.Find(a, x)) {
+            return product(defs_1.cadr(k), symbol_1.symbol(defs_1.YYE), multiply_1.divide(c, a), defs_1.Constants.one);
+          }
+          const alpha = multiply_1.divide(a, x);
+          return !find_1.Find(alpha, x) && !find_1.Find(c, x) && misc_1.equal(defs_1.cadr(k), x) ? W(multiply_1.divide(multiply_1.negate(c), alpha)).map((w) => misc_1.exponential(w)) : void 0;
+        }
+        return void 0;
+      }
+      function viaKernel(Eu, u, kernel, x, depth) {
+        const P = numerator_1.numerator(rationalize_1.rationalize(Eu));
+        if (!is_1.ispolyexpandedform(P, u)) {
+          cannot(x);
+        }
+        const what = kind(kernel, x);
+        const result = [];
+        for (const c of exactRoots(P, u)) {
+          if (find_1.Find(c, x) && what !== "radical" && what !== "abs") {
+            cannot(x);
+          }
+          result.push(...invert(kernel, what, c, x, depth));
+        }
+        return result;
+      }
+      function invert(kernel, what, c, x, depth) {
+        const g = defs_1.cadr(kernel);
+        let eqs;
+        switch (what) {
+          case "exp":
+            if (is_1.isZeroAtomOrTensor(c)) {
+              return [];
+            }
+            eqs = [add_1.subtract(defs_1.caddr(kernel), logBase(g, c))];
+            break;
+          case "log":
+            eqs = [add_1.subtract(g, misc_1.exponential(c))];
+            break;
+          case "sin": {
+            if (notReal(c) || outsideUnitInterval(c)) {
+              return [];
+            }
+            const a = call(defs_1.ARCSIN, c);
+            eqs = distinctAngles(g, [a, add_1.subtract(defs_1.Constants.Pi(), a)]);
+            break;
+          }
+          case "cos": {
+            if (notReal(c) || outsideUnitInterval(c)) {
+              return [];
+            }
+            const a = call(defs_1.ARCCOS, c);
+            eqs = distinctAngles(g, [a, multiply_1.negate(a)]);
+            break;
+          }
+          case "tan":
+            if (notReal(c)) {
+              return [];
+            }
+            eqs = [add_1.subtract(g, periodic(call(defs_1.ARCTAN, c), defs_1.Constants.Pi()))];
+            break;
+          case "arcsin":
+            eqs = [add_1.subtract(g, call(defs_1.SIN, c))];
+            break;
+          case "arccos":
+            eqs = [add_1.subtract(g, call(defs_1.COS, c))];
+            break;
+          case "arctan":
+            eqs = [add_1.subtract(g, call(defs_1.TAN, c))];
+            break;
+          case "sinh":
+            if (notReal(c)) {
+              return [];
+            }
+            eqs = [add_1.subtract(g, oddCall(defs_1.ARCSINH, c))];
+            break;
+          case "cosh": {
+            if (notReal(c) || assume_1.isNegative(add_1.subtract(c, defs_1.Constants.one))) {
+              return [];
+            }
+            const a = call(defs_1.ARCCOSH, c);
+            eqs = is_1.isZeroAtomOrTensor(a) ? [g] : [add_1.subtract(g, a), add_1.add(g, a)];
+            break;
+          }
+          case "tanh":
+            if (notReal(c) || assume_1.isPositive(add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))) === false) {
+              return [];
+            }
+            eqs = [add_1.subtract(g, oddCall(defs_1.ARCTANH, c))];
+            break;
+          case "arcsinh":
+            eqs = [add_1.subtract(g, call(defs_1.SINH, c))];
+            break;
+          case "arccosh":
+            eqs = [add_1.subtract(g, call(defs_1.COSH, c))];
+            break;
+          case "arctanh":
+            eqs = [add_1.subtract(g, call(defs_1.TANH, c))];
+            break;
+          case "lambertw":
+            eqs = [add_1.subtract(g, multiply_1.multiply(c, misc_1.exponential(c)))];
+            break;
+          case "abs":
+            if (is_1.isnegativenumber(c)) {
+              return [];
+            }
+            eqs = [add_1.add(g, c), add_1.subtract(g, c)];
+            break;
+          case "radical": {
+            const e = defs_1.caddr(kernel);
+            if (!find_1.Find(c, x) && assume_1.isPositive(c)) {
+              eqs = principalRoots(c, e).map((r) => add_1.subtract(g, r));
+              break;
+            }
+            if (big_integer_1.default.max(e.a.abs(), e.b).greater(MAX_RADICAL)) {
+              cannot(x);
+            }
+            const p = bignum_1.integer(e.a.toJSNumber());
+            const q = bignum_1.integer(e.b.toJSNumber());
+            if (e.b.isEven() && is_1.isnegativenumber(c)) {
+              return [];
+            }
+            eqs = [add_1.subtract(power_1.power(g, p), power_1.power(c, q))];
+            break;
+          }
+          default:
+            cannot(x);
+        }
+        return eqs.reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
+      }
+      var MAX_RADICAL = 100;
+      function principalRoots(c, e) {
+        const inverse = multiply_1.divide(defs_1.Constants.one, e);
+        const size = power_1.power(c, inverse);
+        const last = Math.floor(Math.abs(toNumber(e)) / 2);
+        if (last > MAX_RADICAL) {
+          run_1.stop("solve: too many solutions");
+        }
+        const out = [size];
+        for (let k = 1; k <= last; k++) {
+          const angle = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2 * k), inverse), defs_1.Constants.Pi());
+          const [re, im] = [call(defs_1.COS, angle), multiply_1.multiply(defs_1.Constants.imaginaryunit, call(defs_1.SIN, angle))];
+          out.push(multiply_1.multiply(size, add_1.add(re, im)), multiply_1.multiply(size, add_1.subtract(re, im)));
+        }
+        return out;
+      }
+      function call(fn, ...args) {
+        return eval_1.Eval(list_1.makeList(symbol_1.usr_symbol(fn), ...args));
+      }
+      function oddCall(fn, c) {
+        return is_1.isnegativenumber(c) ? multiply_1.negate(call(fn, multiply_1.negate(c))) : call(fn, c);
+      }
+      function outsideUnitInterval(c) {
+        if (defs_1.isrational(c)) {
+          return c.a.abs().compare(c.b) > 0;
+        }
+        const f = float_1.zzfloat(c);
+        return defs_1.isdouble(f) && Math.abs(f.d) > 1 + 1e-9;
+      }
+      function notReal(c) {
+        const f = float_1.zzfloat(c);
+        return is_1.iscomplexnumberdouble(f) && Math.abs(toNumber(imag_1.imag(f))) > 1e-9;
+      }
+      function exactRoots(P, u) {
+        const roots = roots_1.rootsList(P, u);
+        const found = [];
+        let Q = P;
+        for (const c of roots) {
+          const f = defs_1.isrational(c) ? NaN : toNumber(c);
+          const sign = f < 0 ? defs_1.Constants.negOne : defs_1.Constants.one;
+          const square = nearRational(f * f);
+          const v = [
+            nearRational(f),
+            square && multiply_1.multiply(sign, power_1.power(square, bignum_1.rational(1, 2)))
+          ].find((v2) => v2 !== void 0 && !found.some((w) => misc_1.equal(v2, w)) && is_1.isZeroAtomOrTensor(simplify_1.simplify(eval_1.Eval(subst_1.subst(P, u, v2)))));
+          if (v !== void 0) {
+            found.push(v);
+            Q = quotient_1.divpoly(Q, add_1.subtract(u, v), u);
+          }
+        }
+        if (found.length > 0) {
+          return found.concat(find_1.Find(Q, u) ? exactRoots(Q, u) : []);
+        }
+        return roots.map((c) => realForm(!Number.isNaN(toNumber(c)) && hasNestedRadical(c) ? simplify_1.simplify(c) : c));
+      }
+      exports.exactRoots = exactRoots;
+      function realForm(c) {
+        const f = float_1.zzfloat(c);
+        if (!defs_1.isdouble(f) || !find_1.Find(c, defs_1.Constants.imaginaryunit)) {
+          return c;
+        }
+        const root = power_1.power(eval_1.Eval(misc_1.yyexpand(power_1.power(c, bignum_1.integer(2)))), bignum_1.rational(1, 2));
+        const r = f.d < 0 ? multiply_1.negate(root) : root;
+        return !find_1.Find(r, defs_1.Constants.imaginaryunit) && Math.abs(toNumber(r) - f.d) < 1e-12 ? r : c;
+      }
+      function hasNestedRadical(p, inside = false) {
+        if (!defs_1.iscons(p)) {
+          return false;
+        }
+        const radical = defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p));
+        return radical && inside || p.tail().some((q) => hasNestedRadical(q, inside || radical));
+      }
+      function nearRational(f) {
+        let [p0, q0, p1, q1] = [0, 1, 1, 0];
+        let r = f;
+        while (Number.isFinite(r) && Math.abs(f) < 1e6) {
+          const a = Math.floor(r);
+          [p0, q0, p1, q1] = [p1, q1, a * p1 + p0, a * q1 + q0];
+          if (q1 > 1e3) {
+            return void 0;
+          }
+          if (Math.abs(f - p1 / q1) < 1e-9 * Math.max(1, Math.abs(f))) {
+            return bignum_1.rational(p1, q1);
+          }
+          r = 1 / (r - a);
+        }
+        return void 0;
+      }
+      function distinctAngles(g, angles) {
+        const kept = [];
+        for (const a of angles) {
+          const same = kept.some((b) => {
+            const turns = float_1.zzfloat(multiply_1.divide(add_1.subtract(a, b), multiply_1.multiply(bignum_1.integer(2), defs_1.Constants.Pi())));
+            return defs_1.isdouble(turns) && Math.abs(turns.d - Math.round(turns.d)) < 1e-9;
+          });
+          if (!same) {
+            kept.push(a);
+          }
+        }
+        const twoPi = multiply_1.multiply(bignum_1.integer(2), defs_1.Constants.Pi());
+        return kept.map((a) => add_1.subtract(g, periodic(a, twoPi)));
+      }
+      function logBase(b, c) {
+        if (b === symbol_1.symbol(defs_1.E)) {
+          return call(defs_1.LOG, c);
+        }
+        if (defs_1.isrational(b) && defs_1.isrational(c) && !is_1.isnegativenumber(b) && !is_1.isnegativenumber(c)) {
+          const k = Math.round(Math.log(toNumber(c)) / Math.log(toNumber(b)));
+          if (misc_1.equal(power_1.power(b, bignum_1.integer(k)), c)) {
+            return bignum_1.integer(k);
+          }
+        }
+        return multiply_1.divide(call(defs_1.LOG, c), call(defs_1.LOG, b));
+      }
+      function toNumber(p) {
+        const f = float_1.zzfloat(p);
+        return defs_1.isdouble(f) ? f.d : NaN;
+      }
+      function commonExponential(E, ks, x, u) {
+        const bases = ks.map((k) => defs_1.cadr(k));
+        let exponents = ks.map((k) => defs_1.caddr(k));
+        let base = bases[0];
+        if (!bases.every((b) => misc_1.equal(b, base))) {
+          if (!bases.every((b) => defs_1.isrational(b) && !is_1.isnegativenumber(b))) {
+            cannot(x);
+          }
+          base = bases.reduce((m, b) => toNumber(b) < toNumber(m) ? b : m);
+          exponents = bases.map((b, i) => {
+            const k = Math.round(Math.log(toNumber(b)) / Math.log(toNumber(base)));
+            if (!misc_1.equal(power_1.power(base, bignum_1.integer(k)), b)) {
+              cannot(x);
+            }
+            return multiply_1.multiply(bignum_1.integer(k), exponents[i]);
+          });
+        }
+        const ratios = exponents.map((g) => misc_1.equal(g, exponents[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, exponents[0])));
+        if (!ratios.every(defs_1.isrational)) {
+          cannot(x);
+        }
+        const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
+        const h = multiply_1.divide(exponents[0], bignum_1.integer(L));
+        let Eu = E;
+        ks.forEach((k, i) => {
+          const r = ratios[i];
+          const ki = r.a.toJSNumber() * L / r.b.toJSNumber();
+          Eu = subst_1.subst(Eu, k, power_1.power(u, bignum_1.integer(ki)));
+        });
+        return [power_1.power(base, h), Eu];
+      }
+      function splitExponents(E, ks, x) {
+        const constants = ks.map((k) => is_1.ispolyexpandedform(defs_1.caddr(k), x) ? eval_1.Eval(subst_1.subst(defs_1.caddr(k), x, defs_1.Constants.zero)) : defs_1.Constants.zero);
+        if (constants.every(is_1.isZeroAtomOrTensor)) {
+          return void 0;
+        }
+        const vs = ks.map((_, i) => symbol_1.usr_symbol("solve_v" + i));
+        const bare = ks.map((k, i) => power_1.power(defs_1.cadr(k), add_1.subtract(defs_1.caddr(k), constants[i])));
+        const Ev = ks.reduce((acc, k, i) => subst_1.subst(acc, k, multiply_1.multiply(power_1.power(defs_1.cadr(k), constants[i]), vs[i])), E);
+        try {
+          const [base, Eu] = commonExponential(vs.reduce((acc, v, i) => subst_1.subst(acc, v, list_1.makeList(symbol_1.symbol(defs_1.POWER), defs_1.cadr(bare[i]), defs_1.caddr(bare[i]))), Ev), bare, x, symbol_1.usr_symbol("solve_u"));
+          return [base, eval_1.Eval(Eu)];
+        } catch (e) {
+          return void 0;
+        }
+      }
+      function logsOfBothSides(E, x) {
+        if (!defs_1.isadd(E) || E.tail().length !== 2) {
+          return void 0;
+        }
+        const parts = E.tail().map((t) => {
+          const fs = defs_1.ismultiply(t) ? t.tail() : [t];
+          const powers = fs.filter((f) => find_1.Find(f, x));
+          if (!powers.every((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), x))) {
+            return void 0;
+          }
+          const constant = multiply_1.multiply_all(fs.filter((f) => !find_1.Find(f, x)));
+          const log = add_1.add_all(powers.map((f) => multiply_1.multiply(defs_1.caddr(f), call(defs_1.LOG, defs_1.cadr(f)))));
+          return [constant, log];
+        });
+        if (parts.some((p) => p === void 0)) {
+          return void 0;
+        }
+        const [[c1, log1], [c2, log2]] = parts;
+        return add_1.subtract(add_1.subtract(log1, log2), call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c2), c1)));
+      }
+      function lcm(a, b) {
+        const gcd = (p, q) => q === 0 ? p : gcd(q, p % q);
+        return a * b / gcd(a, b);
+      }
+      function combineLogs(E, ks, x) {
+        const us = ks.map((_, i) => symbol_1.usr_symbol("solve_u" + i));
+        let Eu = ks.reduce((acc, k, i) => subst_1.subst(acc, k, us[i]), E);
+        let lhs = defs_1.Constants.one;
+        let rhs = defs_1.Constants.one;
+        ks.forEach((k, i) => {
+          const n = derivative_1.derivative(Eu, us[i]);
+          if (!is_1.isinteger(n) || us.some((v) => find_1.Find(n, v))) {
+            cannot(x);
+          }
+          Eu = add_1.subtract(Eu, multiply_1.multiply(n, us[i]));
+          if (is_1.isnegativenumber(n)) {
+            rhs = multiply_1.multiply(rhs, power_1.power(defs_1.cadr(k), multiply_1.negate(n)));
+          } else {
+            lhs = multiply_1.multiply(lhs, power_1.power(defs_1.cadr(k), n));
+          }
+        });
+        if (find_1.Find(Eu, x) || us.some((v) => find_1.Find(Eu, v))) {
+          cannot(x);
+        }
+        return misc_1.yyexpand(add_1.subtract(lhs, multiply_1.multiply(rhs, misc_1.exponential(multiply_1.negate(Eu)))));
+      }
+      function pythagorean(E, ks, kinds, x) {
+        const s = ks[kinds.indexOf("sin")];
+        const c = ks[kinds.indexOf("cos")];
+        if (!misc_1.equal(defs_1.cadr(s), defs_1.cadr(c))) {
+          return void 0;
+        }
+        for (const [from, to] of [
+          [s, c],
+          [c, s]
+        ]) {
+          const sq = power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(to, bignum_1.integer(2))), bignum_1.rational(1, 2));
+          const rewritten = misc_1.yyexpand(subst_1.subst(E, from, sq));
+          if (kernels(rewritten, x).every((k) => misc_1.equal(k, to))) {
+            return rewritten;
+          }
+        }
+        return void 0;
+      }
+      function asTangent(E, ks, kinds, x) {
+        const s = ks[kinds.indexOf("sin")];
+        const c = ks[kinds.indexOf("cos")];
+        if (!misc_1.equal(defs_1.cadr(s), defs_1.cadr(c))) {
+          return void 0;
+        }
+        const [us, uc] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = subst_1.subst(subst_1.subst(E, s, us), c, uc);
+        const a = derivative_1.derivative(Eu, us);
+        const b = derivative_1.derivative(Eu, uc);
+        const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us), multiply_1.multiply(b, uc))));
+        if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => find_1.Find(p, x) || find_1.Find(p, us) || find_1.Find(p, uc)) || is_1.isZeroAtomOrTensor(a)) {
+          return void 0;
+        }
+        return add_1.add(call(defs_1.TAN, defs_1.cadr(s)), multiply_1.divide(b, a));
+      }
+      function shiftedCosine(E, ks, kinds, x, depth) {
+        const g = defs_1.cadr(ks[0]);
+        const [us, uc] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = subst_1.subst(subst_1.subst(E, ks[kinds.indexOf("sin")], us), ks[kinds.indexOf("cos")], uc);
+        let [a, b] = [derivative_1.derivative(Eu, us), derivative_1.derivative(Eu, uc)];
+        let d = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us), multiply_1.multiply(b, uc))));
+        if (!misc_1.equal(g, defs_1.cadr(ks[1])) || is_1.isZeroAtomOrTensor(d) || [a, b, d].some((p) => [x, us, uc].some((v) => find_1.Find(p, v))) || ![a, b, d].some(assume_1.hasSymbol)) {
+          return void 0;
+        }
+        if (assume_1.isNegative(b)) {
+          [a, b, d] = [a, b, d].map(multiply_1.negate);
+        }
+        const R2 = add_1.add(power_1.power(a, bignum_1.integer(2)), power_1.power(b, bignum_1.integer(2)));
+        let angles;
+        if (assume_1.isPositive(b)) {
+          const phi = call(defs_1.ARCTAN, multiply_1.divide(a, b));
+          const c = multiply_1.divide(multiply_1.negate(d), power_1.power(R2, bignum_1.rational(1, 2)));
+          if (notReal(c) || outsideUnitInterval(c)) {
+            return [];
+          }
+          angles = [1, -1].map((s) => add_1.add(phi, multiply_1.multiply(bignum_1.integer(s), call(defs_1.ARCCOS, c))));
+        } else {
+          const root = power_1.power(misc_1.yyexpand(add_1.subtract(R2, power_1.power(d, bignum_1.integer(2)))), bignum_1.rational(1, 2));
+          angles = [1, -1].map((s) => multiply_1.multiply(bignum_1.integer(2), call(defs_1.ARCTAN, multiply_1.divide(add_1.add(a, multiply_1.multiply(bignum_1.integer(s), root)), add_1.subtract(b, d)))));
+        }
+        return distinctAngles(g, angles).reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
+      }
+      function commonAngle(gs) {
+        const ratios = gs.map((g) => misc_1.equal(g, gs[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, gs[0])));
+        if (!ratios.every(defs_1.isrational)) {
+          return void 0;
+        }
+        const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
+        const ks = ratios.map((r) => r.a.toJSNumber() * L / r.b.toJSNumber());
+        const d = ks.reduce((a, b) => a * b / lcm(a, b));
+        return [multiply_1.multiply(gs[0], bignum_1.rational(Math.abs(d), L)), ks.map((k) => k / Math.abs(d))];
+      }
+      function intoPeriod(s, period) {
+        const turns = toNumber(multiply_1.divide(s, period));
+        return family !== void 0 || Number.isNaN(turns) ? s : add_1.subtract(s, multiply_1.multiply(period, bignum_1.integer(Math.ceil(turns - 0.5 - 1e-9))));
+      }
+      function equalAngles(E, ks, kinds, x, depth) {
+        const isTan = kinds[0] === "tan";
+        if (ks.length !== 2 || isTan !== (kinds[1] === "tan")) {
+          return void 0;
+        }
+        const us = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = subst_1.subst(subst_1.subst(E, ks[0], us[0]), ks[1], us[1]);
+        const [a, b] = us.map((u) => derivative_1.derivative(Eu, u));
+        const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us[0]), multiply_1.multiply(b, us[1]))));
+        if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => [x, ...us].some((v) => find_1.Find(p, v)))) {
+          return void 0;
+        }
+        const opposite = misc_1.equal(a, multiply_1.negate(b));
+        if (!opposite && !misc_1.equal(a, b)) {
+          return void 0;
+        }
+        const pi = defs_1.Constants.Pi();
+        const slopes = ks.map((k) => derivative_1.derivative(defs_1.cadr(k), x));
+        const linear = !slopes.some((s) => find_1.Find(s, x) || is_1.isZeroAtomOrTensor(s));
+        const common = linear ? commonAngle(slopes) : void 0;
+        const turn = isTan ? pi : multiply_1.multiply(bignum_1.integer(2), pi);
+        let [A, B] = ks.map((k, i) => kinds[i] === "sin" ? add_1.subtract(defs_1.cadr(k), multiply_1.divide(pi, bignum_1.integer(2))) : defs_1.cadr(k));
+        if (isTan) {
+          B = opposite ? B : multiply_1.negate(B);
+        } else if (!opposite) {
+          B = add_1.add(B, pi);
+        }
+        const result = [];
+        for (const sign of isTan ? [-1] : [-1, 1]) {
+          let g = add_1.add(A, multiply_1.multiply(bignum_1.integer(sign), B));
+          if (!find_1.Find(g, x)) {
+            continue;
+          }
+          let count = 1;
+          if (common) {
+            const k = Math.round(toNumber(multiply_1.divide(derivative_1.derivative(g, x), common[0])));
+            g = k < 0 ? multiply_1.negate(g) : g;
+            count = family === void 0 ? Math.abs(k) : 1;
+            if (count > 100) {
+              return void 0;
+            }
+          }
+          for (let j = 0; j < count; j++) {
+            const eq = add_1.subtract(g, periodic(multiply_1.multiply(bignum_1.integer(j), turn), turn));
+            for (const s of solveEquation(misc_1.yyexpand(eq), x, depth + 1)) {
+              result.push(common ? intoPeriod(s, multiply_1.divide(turn, common[0])) : s);
+            }
+          }
+        }
+        return result;
+      }
+      var MAX_MULTIPLE = 12;
+      function onUnitCircle(E, ks, kinds, x, depth) {
+        const common = commonAngle(ks.map((k) => defs_1.cadr(k)));
+        if (!common || common[1].some((k) => Math.abs(k) > MAX_MULTIPLE)) {
+          return void 0;
+        }
+        const [t, multiples] = common;
+        const [s, c] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
+        const Eu = ks.reduce((acc, k, i) => {
+          let [sk, ck] = [defs_1.Constants.zero, defs_1.Constants.one];
+          for (let j = Math.abs(multiples[i]); j > 0; j--) {
+            [sk, ck] = [
+              misc_1.yyexpand(add_1.add(multiply_1.multiply(sk, c), multiply_1.multiply(ck, s))),
+              misc_1.yyexpand(add_1.subtract(multiply_1.multiply(ck, c), multiply_1.multiply(sk, s)))
+            ];
+          }
+          sk = multiples[i] < 0 ? multiply_1.negate(sk) : sk;
+          return subst_1.subst(acc, k, kinds[i] === "sin" ? sk : kinds[i] === "cos" ? ck : multiply_1.divide(sk, ck));
+        }, E);
+        const P = misc_1.yyexpand(numerator_1.numerator(rationalize_1.rationalize(eval_1.Eval(Eu))));
+        if (find_1.Find(P, x)) {
+          return void 0;
+        }
+        const normal = misc_1.yyexpand(subst_1.subst(P, power_1.power(s, bignum_1.integer(2)), add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))));
+        if (is_1.isZeroAtomOrTensor(normal)) {
+          run_1.stop("solve: infinitely many solutions");
+        }
+        const split = (s2, c2) => {
+          const parts = [defs_1.Constants.zero, defs_1.Constants.zero];
+          const square = add_1.subtract(defs_1.Constants.one, power_1.power(c2, bignum_1.integer(2)));
+          coeff_1.coeff(P, s2).forEach((q, j) => {
+            parts[j % 2] = add_1.add(parts[j % 2], multiply_1.multiply(q, power_1.power(square, bignum_1.integer(j >> 1))));
+          });
+          const [A, B] = parts.map(misc_1.yyexpand);
+          const g = gcd_1.gcd(A, B);
+          return find_1.Find(g, c2) ? [g, ...[A, B].map((p) => eval_1.Eval(quotient_1.divpoly(p, g, c2)))] : [defs_1.Constants.one, A, B];
+        };
+        const kernel = (f) => list_1.makeList(symbol_1.symbol(f), t);
+        const result = [];
+        const solved = (f, what, v) => result.push(...invert(kernel(f), what, v, x, depth));
+        const roots = (p, u) => {
+          try {
+            return find_1.Find(p, u) ? exactRoots(p, u) : [];
+          } catch (e) {
+            return cannot(x);
+          }
+        };
+        const free = (p) => !find_1.Find(p, s) && !find_1.Find(p, c);
+        const pi = defs_1.Constants.Pi();
+        const solvedTwice = (kernel2, what, v) => {
+          for (const r of invert(kernel2, what, v, x, depth)) {
+            result.push(r);
+            if (family === void 0) {
+              result.push(add_1.add(r, multiply_1.divide(pi, derivative_1.derivative(t, x))));
+            }
+          }
+        };
+        const [inC, inS] = [split(s, c), split(c, s)];
+        const simple = ([, A, B]) => free(A) && free(B);
+        if (simple(inC) || simple(inS)) {
+          const [[g, A, B], u, f, v, h] = simple(inC) ? [inC, c, defs_1.COS, defs_1.SIN, "sin"] : [inS, s, defs_1.SIN, defs_1.COS, "cos"];
+          roots(g, u).forEach((r) => solved(f, f === defs_1.COS ? "cos" : "sin", r));
+          if (!is_1.isZeroAtomOrTensor(B)) {
+            solved(v, h, multiply_1.negate(multiply_1.divide(A, B)));
+          }
+        } else {
+          const [g, A, B] = inC;
+          roots(g, c).forEach((r) => solved(defs_1.COS, "cos", r));
+          const [a1, b1] = [A, B].map((p) => derivative_1.derivative(p, c));
+          const proportional = (p) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(p, c, defs_1.Constants.zero)));
+          if (free(B) && free(a1) && proportional(A)) {
+            solvedTwice(kernel(defs_1.TAN), "tan", multiply_1.negate(multiply_1.divide(a1, B)));
+          } else if (free(A) && free(b1) && proportional(B)) {
+            const sin2t = list_1.makeList(symbol_1.symbol(defs_1.SIN), multiply_1.multiply(bignum_1.integer(2), t));
+            solvedTwice(sin2t, "sin", multiply_1.negate(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), A), b1)));
+          } else {
+            const square = add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)));
+            const R = misc_1.yyexpand(add_1.subtract(power_1.power(A, bignum_1.integer(2)), multiply_1.multiply(square, power_1.power(B, bignum_1.integer(2)))));
+            for (const r of roots(R, c)) {
+              if (notReal(r) || outsideUnitInterval(r)) {
+                continue;
+              }
+              const [a, b] = [A, B].map((p) => toNumber(eval_1.Eval(subst_1.subst(p, c, r))));
+              if (Number.isNaN(a) || Number.isNaN(b)) {
+                cannot(x);
+              }
+              const signs = Math.abs(b) < 1e-9 ? [1, -1] : [-a / b < 0 ? -1 : 1];
+              for (const sign of signs) {
+                const angle = multiply_1.multiply(bignum_1.integer(sign), call(defs_1.ARCCOS, r));
+                const eq = add_1.subtract(t, periodic(angle, multiply_1.multiply(bignum_1.integer(2), pi)));
+                result.push(...solveEquation(misc_1.yyexpand(eq), x, depth + 1));
+              }
+            }
+          }
+        }
+        const slope = derivative_1.derivative(t, x);
+        return find_1.Find(slope, x) ? result : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
+      }
+      function holds(E, x, c) {
+        const size = (p) => toNumber(abs_1.absval(float_1.zzfloat(p)));
+        try {
+          const v = eval_1.Eval(subst_1.subst(E, x, c));
+          if (is_1.isZeroAtomOrTensor(v)) {
+            return true;
+          }
+          let m = size(v);
+          if (Number.isNaN(m)) {
+            const w = simplify_1.simplify(v);
+            m = is_1.isZeroAtomOrTensor(w) ? 0 : size(w);
+          }
+          const scale = (defs_1.isadd(E) ? E.tail() : [E]).reduce((max, t) => {
+            const s = size(eval_1.Eval(subst_1.subst(t, x, c)));
+            return s > max ? s : max;
+          }, 1);
+          return Number.isNaN(m) || m < 1e-9 * scale || is_1.isZeroAtomOrTensor(simplify_1.simplify(v));
+        } catch (e) {
+          return false;
+        }
+      }
+      exports.holds = holds;
+      function tidySolutions(sols, n) {
+        let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
+        if (n !== void 0) {
+          uniq = mergePeriods(uniq, n);
+          uniq = uniq.filter((s) => !uniq.some((t) => t !== s && contains(t, s, n)));
+        }
+        const value = (s) => toNumber(n === void 0 ? s : offset(s, n));
+        if (uniq.every((s) => !Number.isNaN(value(s)))) {
+          uniq.sort((a, b) => value(a) - value(b));
+        }
+        return uniq;
+      }
+      exports.tidySolutions = tidySolutions;
+      function contains(t, s, n) {
+        const [p, q] = [t, s].map((f) => derivative_1.derivative(f, n));
+        if (is_1.isZeroAtomOrTensor(p) || find_1.Find(p, n) || find_1.Find(q, n)) {
+          return false;
+        }
+        return !misc_1.equal(p, q) && is_1.isinteger(eval_1.Eval(multiply_1.divide(q, p))) && is_1.isinteger(eval_1.Eval(multiply_1.divide(add_1.subtract(offset(s, n), offset(t, n)), p)));
+      }
+      function offset(s, n) {
+        return eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero));
+      }
+      function mergePeriods(sols, n) {
+        const out = [...sols];
+        for (let i = 0; i < out.length; i++) {
+          const period = derivative_1.derivative(out[i], n);
+          if (is_1.isZeroAtomOrTensor(period) || find_1.Find(period, n)) {
+            continue;
+          }
+          const a = offset(out[i], n);
+          const shifts = [];
+          for (let j = 0; j < out.length; j++) {
+            if (j === i || !misc_1.equal(derivative_1.derivative(out[j], n), period)) {
+              continue;
+            }
+            const q = eval_1.Eval(multiply_1.divide(add_1.subtract(offset(out[j], n), a), period));
+            if (defs_1.isrational(q)) {
+              shifts.push({ j, m: q.a.mod(q.b).add(q.b).mod(q.b), d: q.b });
+            }
+          }
+          const same = shifts.find((s) => s.m.isZero());
+          let merged;
+          let k = 1;
+          if (same) {
+            merged = [same.j];
+          } else {
+            for (k = 2; k <= 12 && !merged; k++) {
+              const js = Array.from({ length: k - 1 }, (_, t) => shifts.find((s) => s.m.multiply(k).equals(s.d.multiply(t + 1))));
+              merged = js.every((s) => s) ? js.map((s) => s.j) : void 0;
+            }
+            k--;
+          }
+          if (!merged) {
+            continue;
+          }
+          const offsets = [i, ...merged].map((j) => offset(out[j], n));
+          const best = offsets.reduce((b, c) => {
+            const [vb, vc] = [toNumber(b), toNumber(c)];
+            return Math.abs(vc) < Math.abs(vb) - 1e-12 || Math.abs(vc) <= Math.abs(vb) + 1e-12 && vc > vb ? c : b;
+          });
+          out[i] = add_1.add(best, multiply_1.multiply(multiply_1.divide(period, bignum_1.integer(k)), n));
+          merged.sort((x, y) => y - x).forEach((j) => out.splice(j, 1));
+          i = -1;
+        }
+        return out;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/solve_inequality.js
+  var require_solve_inequality = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/solve_inequality.js"(exports) {
+      "use strict";
+      var __importDefault = exports && exports.__importDefault || function(mod) {
+        return mod && mod.__esModule ? mod : { "default": mod };
+      };
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.solveInequalities = exports.solveInequality = void 0;
+      var big_integer_1 = __importDefault(require_BigInteger());
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var coeff_1 = require_coeff();
+      var derivative_1 = require_derivative();
+      var multiply_1 = require_multiply();
+      var piecewise_1 = require_piecewise();
+      var power_1 = require_power();
+      var simplify_1 = require_simplify();
+      var bignum_1 = require_bignum();
+      var cos_1 = require_cos();
+      var denominator_1 = require_denominator();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var numerator_1 = require_numerator();
+      var rationalize_1 = require_rationalize();
+      var solve_transcendental_1 = require_solve_transcendental();
+      var subst_1 = require_subst();
+      function solveInequality(rel, x, n) {
+        return solveInequalities([rel], x, n);
+      }
+      exports.solveInequality = solveInequality;
+      function solveInequalities(rels, x, n) {
+        const sides = rels.map((rel) => {
+          const E = add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)));
+          return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
+        });
+        if (sides.length === 1) {
+          const { op, E } = sides[0];
+          const direct = linearWithParameters(op, E, x) || quadraticWithParameters(op, E, x);
+          if (direct !== void 0) {
+            return direct;
+          }
+        }
+        const constant = sides.filter(({ E }) => !find_1.Find(E, x));
+        for (const { op, E } of constant) {
+          const t = truth(op, E);
+          if (t === void 0) {
+            run_1.stop("solve: inequalities with parameters are not supported");
+          }
+          if (!t) {
+            return defs_1.Constants.zero;
+          }
+        }
+        const active = sides.filter(({ E }) => find_1.Find(E, x));
+        if (active.length === 0) {
+          return defs_1.Constants.one;
+        }
+        if (active.some(({ E }) => hasTrig(E, x))) {
+          return solvePeriodic(active, x, n);
+        }
+        const cutSets = active.map(({ E }) => cutsOnLine(E, x));
+        const pts = sortedCuts(cutSets);
+        return joinPieces(x, pts, segmentsOfLine(pts, holdsFor(active, cutSets, x)));
+      }
+      exports.solveInequalities = solveInequalities;
+      function cutsOnLine(E, x) {
+        if (piecewise_1.hasExtremum(E, x)) {
+          return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
+        }
+        const R = rationalize_1.rationalize(E);
+        return {
+          zeros: realRoots(numerator_1.numerator(R), x),
+          others: [denominator_1.denominator(R), ...domainArgs(E, x)].reduce((acc, p) => acc.concat(realRoots(p, x)), [])
+        };
+      }
+      function sortedCuts(cutSets) {
+        const cuts = cutSets.reduce((acc, c) => acc.concat(c.zeros, c.others), []).concat([defs_1.Constants.zero]);
+        return cuts.filter((p, i) => cuts.findIndex((q) => toNumber(q) === toNumber(p)) === i).sort((a, b) => toNumber(a) - toNumber(b));
+      }
+      function isAmong(v, list) {
+        return list.some((q) => Math.abs(toNumber(q) - toNumber(v)) <= 1e-12 * Math.max(1, Math.abs(toNumber(v))));
+      }
+      function holdsFor(active, cutSets, x, assumed = true) {
+        return (v) => {
+          let parametric = false;
+          let result;
+          try {
+            result = !(assumed && assume_1.violatesAssumptions(v, x)) && active.every(({ op, E }, i) => {
+              if (isAmong(v, cutSets[i].zeros) && !isAmong(v, cutSets[i].others)) {
+                return op === symbol_1.symbol(defs_1.TESTLE) || op === symbol_1.symbol(defs_1.TESTGE);
+              }
+              const value = eval_1.Eval(subst_1.subst(E, x, v));
+              const f = float_1.zzfloat(value);
+              if (defs_1.isdouble(f) && !Number.isFinite(f.d)) {
+                return false;
+              }
+              if (!isNumberLike(f)) {
+                parametric = true;
+              }
+              return truth(op, value) === true;
+            });
+          } catch (e) {
+            result = false;
+          }
+          if (parametric) {
+            run_1.stop("solve: inequalities with parameters are not supported");
+          }
+          return result;
+        };
+      }
+      function segmentsOfLine(pts, holdsAt) {
+        const n = pts.length;
+        const segments = [];
+        for (let i = 0; i <= n; i++) {
+          const lo = i === 0 ? toNumber(pts[0]) - 1 : toNumber(pts[i - 1]);
+          const hi = i === n ? toNumber(pts[n - 1]) + 1 : toNumber(pts[i]);
+          segments.push(holdsAt(bignum_1.double((lo + hi) / 2)));
+          if (i < n) {
+            segments.push(holdsAt(pts[i]));
+          }
+        }
+        return segments;
+      }
+      function solvePeriodic(active, x, n) {
+        let trig = active.filter(({ E }) => hasTrig(E, x));
+        const rest = active.filter((s) => !trig.includes(s));
+        const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
+        const mixed = (s) => find_1.Find(withoutTrig(s.E), x);
+        const alone = trig.map((s) => mixed(s) ? void 0 : periodicPieces([s], x, n));
+        if (alone.some((p) => p === defs_1.Constants.zero)) {
+          return defs_1.Constants.zero;
+        }
+        trig = trig.filter((_, i) => alone[i] !== defs_1.Constants.one);
+        if (trig.length === 0) {
+          return rest.length === 0 ? defs_1.Constants.one : joinPieces(x, sortedCuts(restCuts), segmentsOfLine(sortedCuts(restCuts), holdsFor(rest, restCuts, x)));
+        }
+        let pts;
+        if (rest.length > 0) {
+          pts = sortedCuts(restCuts);
+          const segments = segmentsOfLine(pts, holdsFor(rest, restCuts, x));
+          if (!segments.some((s) => s)) {
+            return defs_1.Constants.zero;
+          }
+          if (segments[0] || segments[segments.length - 1]) {
+            run_1.stop("solve: infinitely many intervals, bound x on both sides");
+          }
+        } else {
+          if (trig.some(mixed)) {
+            run_1.stop("solve: infinitely many intervals, bound x on both sides");
+          }
+          const sign = [1, -1].filter((v) => !assume_1.violatesAssumptions(bignum_1.double(v), x));
+          if (n !== void 0 || sign.length !== 1) {
+            return trig.length === 1 ? alone.find((p) => p !== defs_1.Constants.one) : periodicPieces(trig, x, n);
+          }
+          const P = commonPeriod(trig, x);
+          pts = sign[0] > 0 ? [defs_1.Constants.zero, P] : [multiply_1.negate(P), defs_1.Constants.zero];
+        }
+        const [lo, hi] = [toNumber(pts[0]), toNumber(pts[pts.length - 1])];
+        const trigCuts = trig.map(({ E }) => {
+          const c = cutFamilies(E, x);
+          return { zeros: inRange(c.zeros, lo, hi), others: inRange(c.others, lo, hi) };
+        });
+        const bounds = { zeros: [], others: pts };
+        const all = distinctCuts([bounds, ...trigCuts]);
+        const holds = holdsFor([...rest, ...trig], [...restCuts, ...trigCuts], x);
+        const inside = (v) => toNumber(v) >= lo && toNumber(v) <= hi && holds(v);
+        return joinPieces(x, all, segmentsOfLine(all, inside));
+      }
+      function periodicPieces(active, x, n) {
+        let P = commonPeriod(active, x);
+        let period = toNumber(P);
+        const cutSets = active.map(({ E }) => {
+          const c = cutFamilies(E, x);
+          return { zeros: inRange(c.zeros, -period, period), others: inRange(c.others, -period, period) };
+        });
+        const holds = holdsFor(active, cutSets, x, false);
+        let pts = distinctCuts(cutSets).filter((p) => toNumber(p) >= -period / 2 - 1e-9 && toNumber(p) < period / 2 - 1e-9);
+        if (pts.length === 0) {
+          return holdsBetween(holds, 0, period, x) ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        let segments = [];
+        pts.forEach((p, i) => {
+          const next = i + 1 < pts.length ? toNumber(pts[i + 1]) : toNumber(pts[0]) + period;
+          segments.push(holds(p), holdsBetween(holds, toNumber(p), next, x));
+        });
+        if (segments.every((s) => s)) {
+          return defs_1.Constants.one;
+        }
+        if (!segments.some((s) => s)) {
+          return defs_1.Constants.zero;
+        }
+        const idle = (i) => segments[2 * i] === segments[2 * i + 1] && segments[2 * i] === segments[(2 * i + segments.length - 1) % segments.length];
+        const keep = pts.map((_, i) => !idle(i));
+        segments = segments.filter((_, i) => keep[i >> 1]);
+        pts = pts.filter((_, i) => keep[i]);
+        if (n !== void 0) {
+          for (let k = pts.length; k > 1; k--) {
+            const step = pts.length / k;
+            const num = (i) => toNumber(pts[i % pts.length]) + (i >= pts.length ? period : 0);
+            if (Number.isInteger(step) && pts.every((_, i) => Math.abs(num(i + step) - num(i) - period / k) < 1e-9) && segments.every((s, i) => s === segments[(i + 2 * step) % segments.length])) {
+              pts = pts.slice(0, step);
+              segments = segments.slice(0, 2 * step);
+              P = multiply_1.divide(P, bignum_1.integer(k));
+              period /= k;
+              break;
+            }
+          }
+        }
+        const m = segments.length;
+        const twice = [...pts, ...pts.map((p) => add_1.add(p, P))];
+        const pieces = [];
+        for (let start = 0; start < m; start++) {
+          if (!segments[start] || segments[(start + m - 1) % m]) {
+            continue;
+          }
+          let end = start;
+          while (segments[(end + 1) % m]) {
+            end++;
+          }
+          const lo = toNumber(twice[start >> 1]);
+          const hi = toNumber(twice[end + 1 >> 1]);
+          const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
+          const offset = multiply_1.multiply(P, n === void 0 ? bignum_1.integer(shift) : add_1.add(bignum_1.integer(shift), n));
+          const moved = twice.map((p) => add_1.add(p, offset));
+          pieces.push({ at: lo + shift * period, condition: piece(x, moved, start + 1, end + 1) });
+        }
+        const sorted = pieces.sort((a, b) => a.at - b.at).map((p) => p.condition);
+        return sorted.length === 1 ? sorted[0] : list_1.makeList(symbol_1.symbol(defs_1.OR), ...sorted);
+      }
+      function holdsBetween(holds, lo, hi, x) {
+        const [first, ...others] = [0.5, 0.137, 0.811].map((t) => holds(bignum_1.double(lo + t * (hi - lo))));
+        if (others.some((s) => s !== first)) {
+          run_1.stop("solve: cannot solve the inequality for " + x);
+        }
+        return first;
+      }
+      function distinctCuts(cutSets) {
+        return cutSets.reduce((acc, c) => acc.concat(c.zeros, c.others), []).reduce((acc, p) => isAmong(p, acc) ? acc : [...acc, p], []).sort((a, b) => toNumber(a) - toNumber(b));
+      }
+      function commonPeriod(active, x) {
+        const periods = [];
+        const collect = (p) => {
+          if (!defs_1.iscons(p) || !find_1.Find(p, x)) {
+            return;
+          }
+          if (!isTrig(p)) {
+            p.tail().forEach(collect);
+            return;
+          }
+          const c = derivative_1.derivative(defs_1.cadr(p), x);
+          const size = toNumber(c);
+          if (find_1.Find(c, x) || Number.isNaN(size)) {
+            run_1.stop(find_1.Find(c, x) ? "solve: periodic inequalities need sin, cos, tan of a linear argument" : "solve: inequalities with parameters are not supported");
+          }
+          const full = defs_1.car(p) === symbol_1.symbol(defs_1.TAN) ? symbol_1.symbol(defs_1.PI) : multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
+          periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
+        };
+        active.forEach(({ E }) => collect(E));
+        const ratios = periods.map((p) => simplify_1.simplify(multiply_1.divide(p, periods[0])));
+        let [a, b] = [big_integer_1.default(1), big_integer_1.default(0)];
+        for (const q of ratios) {
+          if (!defs_1.isrational(q)) {
+            return run_1.stop("solve: the inequality has no period");
+          }
+          [a, b] = [big_integer_1.default.lcm(a, q.a), big_integer_1.default.gcd(b, q.b)];
+        }
+        return multiply_1.multiply(periods[0], bignum_1.rational(a, b));
+      }
+      function cutFamilies(E, x) {
+        if (piecewise_1.hasExtremum(E, x)) {
+          return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
+        }
+        const R = rationalize_1.rationalize(E);
+        const solved = (p) => periodicRoots(p, x);
+        const tans = [];
+        const collect = (p) => {
+          if (defs_1.iscons(p)) {
+            if (defs_1.car(p) === symbol_1.symbol(defs_1.TAN) && find_1.Find(p, x)) {
+              tans.push(cos_1.cosine(defs_1.cadr(p)));
+            }
+            p.tail().forEach(collect);
+          }
+        };
+        collect(E);
+        return {
+          zeros: solved(numerator_1.numerator(R)),
+          others: [denominator_1.denominator(R), ...tans, ...domainArgs(E, x)].reduce((acc, p) => acc.concat(solved(p)), [])
+        };
+      }
+      var copies = () => symbol_1.usr_symbol("n of the period");
+      function periodicRoots(p, x) {
+        return realRoots(p, x, (E) => solve_transcendental_1.solveWithFamily(E, x, copies()));
+      }
+      function inRange(families, lo, hi) {
+        const out = [];
+        for (const s of families) {
+          const n = copies();
+          const [start, step] = [eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero)), derivative_1.derivative(s, n)];
+          const [a, d] = [toNumber(start), Math.abs(toNumber(step))];
+          if (d === 0) {
+            out.push(...a >= lo && a <= hi ? [start] : []);
+            continue;
+          }
+          const [from, to] = [Math.ceil((lo - a) / d - 1e-9), Math.floor((hi - a) / d + 1e-9)];
+          if (!(to - from <= MAX_COPIES)) {
+            run_1.stop("solve: too many intervals");
+          }
+          const sign = toNumber(step) < 0 ? -1 : 1;
+          for (let k = from; k <= to; k++) {
+            out.push(add_1.add(start, multiply_1.multiply(bignum_1.integer(sign * k), step)));
+          }
+        }
+        return out;
+      }
+      var MAX_COPIES = 200;
+      function zerosBetween(p, x, a, b) {
+        const [lo, hi] = [toNumber(a), toNumber(b)].sort((u, v) => u - v);
+        if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+          return null;
+        }
+        try {
+          return inRange(periodicRoots(p, x), lo, hi);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return null;
+        }
+      }
+      exports.zerosBetween = zerosBetween;
+      function cutsOfExtrema(E, x, cuts) {
+        const b = piecewise_1.extremaBranches(E, x);
+        if (!b) {
+          return run_1.stop("solve: cannot solve the inequality for " + x);
+        }
+        const all = [...b.forms, ...b.differences].filter((p) => find_1.Find(p, x)).map(cuts);
+        return { zeros: [], others: [].concat(...all.map((c) => [...c.zeros, ...c.others])) };
+      }
+      function joinPieces(x, pts, segments) {
+        const pieces = [];
+        let start = -1;
+        for (let i = 0; i <= segments.length; i++) {
+          if (i < segments.length && segments[i]) {
+            if (start < 0) {
+              start = i;
+            }
+            continue;
+          }
+          if (start >= 0) {
+            pieces.push(piece(x, pts, start, i - 1));
+            start = -1;
+          }
+        }
+        if (pieces.length === 0) {
+          return defs_1.Constants.zero;
+        }
+        return pieces.length === 1 ? pieces[0] : list_1.makeList(symbol_1.symbol(defs_1.OR), ...pieces);
+      }
+      exports.joinPieces = joinPieces;
+      function linearWithParameters(op, E, x) {
+        const slope = derivative_1.derivative(E, x);
+        if (!find_1.Find(E, x) || find_1.Find(slope, x)) {
+          return void 0;
+        }
+        const root = simplify_1.simplify(multiply_1.negate(multiply_1.divide(eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.zero)), slope)));
+        if (defs_1.isdouble(float_1.zzfloat(root)) && isNumberLike(float_1.zzfloat(slope))) {
+          return void 0;
+        }
+        const sign = assume_1.facts(slope);
+        if (!sign.positive && !sign.negative) {
+          signNeeded(slope);
+        }
+        return list_1.makeList(sign.positive ? op : flipped(op), x, root);
+      }
+      function signNeeded(p) {
+        const factors = defs_1.ismultiply(p) ? p.tail().filter((f) => !defs_1.isNumericAtom(f)) : [p];
+        return run_1.stop(`solve: the solution depends on the sign of ${multiply_1.multiply_all(factors)}, see assume`);
+      }
+      function flipped(op) {
+        const pairs = [[defs_1.TESTLT, defs_1.TESTGT], [defs_1.TESTGT, defs_1.TESTLT], [defs_1.TESTLE, defs_1.TESTGE], [defs_1.TESTGE, defs_1.TESTLE]];
+        return symbol_1.symbol(pairs.find(([from]) => op === symbol_1.symbol(from))[1]);
+      }
+      function quadraticWithParameters(op, E, x) {
+        if (!is_1.ispolyexpandedform(E, x) || coeff_1.coeff(E, x).length !== 3) {
+          return void 0;
+        }
+        let [C, B, A] = coeff_1.coeff(E, x);
+        if (![A, B, C].some(assume_1.hasSymbol)) {
+          return void 0;
+        }
+        const lead = assume_1.facts(A);
+        if (!lead.positive && !lead.negative) {
+          signNeeded(A);
+        }
+        if (lead.negative) {
+          op = flipped(op);
+          [A, B, C] = [A, B, C].map(multiply_1.negate);
+        }
+        const outside = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTGE);
+        const strict = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTLT);
+        const D = simplify_1.simplify(add_1.subtract(multiply_1.multiply(B, B), multiply_1.multiply(bignum_1.integer(4), multiply_1.multiply(A, C))));
+        const sign = is_1.isZeroAtomOrTensor(D) ? { zero: true } : assume_1.facts(D);
+        if (sign.negative) {
+          return outside ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        if (sign.negative === void 0 && !sign.zero) {
+          signNeeded(D);
+        }
+        const content = defs_1.ismultiply(D) && defs_1.isNumericAtom(defs_1.cadr(D)) ? abs_1.absval(defs_1.cadr(D)) : defs_1.Constants.one;
+        const root = multiply_1.multiply(power_1.power(content, bignum_1.rational(1, 2)), power_1.power(multiply_1.divide(D, content), bignum_1.rational(1, 2)));
+        const [r1, r2] = [multiply_1.negate(root), root].map((r) => simplify_1.simplify(multiply_1.divide(add_1.subtract(r, B), multiply_1.multiply(bignum_1.integer(2), A))));
+        if (sign.zero && !(outside && strict)) {
+          return outside ? defs_1.Constants.one : strict ? defs_1.Constants.zero : list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), x, r1);
+        }
+        const [less, greater] = strict ? [defs_1.TESTLT, defs_1.TESTGT] : [defs_1.TESTLE, defs_1.TESTGE];
+        return outside ? list_1.makeList(symbol_1.symbol(defs_1.OR), list_1.makeList(symbol_1.symbol(less), x, r1), list_1.makeList(symbol_1.symbol(greater), x, r2)) : list_1.makeList(symbol_1.symbol(defs_1.AND), list_1.makeList(symbol_1.symbol(greater), x, r1), list_1.makeList(symbol_1.symbol(less), x, r2));
+      }
+      function solveStep(E, x) {
+        const ks = solve_transcendental_1.kernels(E, x);
+        const k = ks[0];
+        const u = symbol_1.usr_symbol("solve_u");
+        const half = bignum_1.rational(1, 2);
+        const bounds = {
+          [defs_1.FLOOR]: (c) => [c, defs_1.TESTGE, add_1.add(c, defs_1.Constants.one), defs_1.TESTLT],
+          [defs_1.CEILING]: (c) => [add_1.subtract(c, defs_1.Constants.one), defs_1.TESTGT, c, defs_1.TESTLE],
+          [defs_1.ROUND]: (c) => [add_1.subtract(c, half), defs_1.TESTGE, add_1.add(c, half), defs_1.TESTLT]
+        };
+        const isSgn = ks.length === 1 && defs_1.car(k) === symbol_1.symbol(defs_1.SGN);
+        const name = Object.keys(bounds).find((f) => ks.length === 1 && defs_1.car(k) === symbol_1.symbol(f));
+        if (!isSgn && name === void 0) {
+          return void 0;
+        }
+        const Eu = subst_1.subst(E, k, u);
+        if (find_1.Find(Eu, x) || !is_1.ispolyexpandedform(Eu, u) || assume_1.hasSymbol(eval_1.Eval(subst_1.subst(Eu, u, half)))) {
+          return void 0;
+        }
+        const g = defs_1.cadr(k);
+        const pieces = solve_transcendental_1.exactRoots(Eu, u).filter(is_1.isinteger).map((c) => {
+          if (isSgn) {
+            const op = is_1.isZeroAtomOrTensor(c) ? defs_1.TESTEQ : toNumber(c) > 0 ? defs_1.TESTGT : defs_1.TESTLT;
+            return Math.abs(toNumber(c)) > 1 ? defs_1.Constants.zero : op === defs_1.TESTEQ ? solveInequalities([list_1.makeList(symbol_1.symbol(defs_1.TESTLE), g, c), list_1.makeList(symbol_1.symbol(defs_1.TESTGE), g, c)], x) : solveInequality(list_1.makeList(symbol_1.symbol(op), g, defs_1.Constants.zero), x);
+          }
+          const [lo, above, hi, below] = bounds[name](c);
+          return solveInequalities([list_1.makeList(symbol_1.symbol(above), g, lo), list_1.makeList(symbol_1.symbol(below), g, hi)], x);
+        }).filter((p) => p !== defs_1.Constants.zero);
+        if (pieces.length === 0) {
+          run_1.stop("solve: no solution");
+        }
+        return pieces.length === 1 ? pieces[0] : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.OR), ...pieces));
+      }
+      exports.solveStep = solveStep;
+      function piece(x, pts, a, b) {
+        const conds = [];
+        if (a % 2 === 1) {
+          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTGE), x, pts[(a - 1) / 2]));
+        } else if (a > 0) {
+          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTGT), x, pts[a / 2 - 1]));
+        }
+        if (b % 2 === 1) {
+          if (a === b) {
+            return list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), x, pts[(b - 1) / 2]);
+          }
+          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTLE), x, pts[(b - 1) / 2]));
+        } else if (b / 2 < pts.length) {
+          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTLT), x, pts[b / 2]));
+        }
+        if (conds.length === 0) {
+          return defs_1.Constants.one;
+        }
+        return conds.length === 1 ? conds[0] : list_1.makeList(symbol_1.symbol(defs_1.AND), ...conds);
+      }
+      function truth(op, v) {
+        try {
+          const r = eval_1.Eval(list_1.makeList(op, v, defs_1.Constants.zero));
+          if (is_1.isone(r)) {
+            return true;
+          }
+          return defs_1.isrational(r) || defs_1.isdouble(r) ? false : void 0;
+        } catch (e) {
+          return false;
+        }
+      }
+      function toNumber(p) {
+        const f = float_1.zzfloat(p);
+        return defs_1.isdouble(f) ? f.d : NaN;
+      }
+      function realRoots(p, x, solver = (E) => solve_transcendental_1.solveEquation(E, x)) {
+        if (!find_1.Find(p, x)) {
+          return [];
+        }
+        let sols;
+        try {
+          sols = solver(p);
+        } catch (e) {
+          run_1.stop("solve: cannot solve the inequality for " + x);
+        }
+        return sols.filter((s) => {
+          const f = float_1.zzfloat(subst_1.subst(s, copies(), defs_1.Constants.zero));
+          if (defs_1.isdouble(f)) {
+            return true;
+          }
+          if (!find_1.Find(f, x) && isNumberLike(f)) {
+            return false;
+          }
+          return run_1.stop("solve: inequalities with parameters are not supported");
+        });
+      }
+      function isNumberLike(p) {
+        return defs_1.isNumericAtom(p) || defs_1.iscons(p) && p.tail().every(isNumberLike);
+      }
+      function isTrig(p) {
+        return [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f));
+      }
+      function withoutTrig(p) {
+        return isTrig(p) ? defs_1.Constants.one : defs_1.iscons(p) ? list_1.makeList(...[...p].map(withoutTrig)) : p;
+      }
+      function hasTrig(p, x) {
+        return defs_1.iscons(p) && (isTrig(p) && find_1.Find(defs_1.cadr(p), x) || p.tail().some((el) => hasTrig(el, x)));
+      }
+      function domainArgs(p, x, acc = []) {
+        if (!defs_1.iscons(p)) {
+          return acc;
+        }
+        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && find_1.Find(defs_1.cadr(p), x)) {
+          acc.push(defs_1.cadr(p));
+        }
+        const [arg, one] = [defs_1.cadr(p), defs_1.Constants.one];
+        if (find_1.Find(arg, x) && [defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTANH].some((f) => defs_1.car(p) === symbol_1.symbol(f))) {
+          acc.push(add_1.subtract(arg, one), add_1.add(arg, one));
+        }
+        if (find_1.Find(arg, x) && defs_1.car(p) === symbol_1.symbol(defs_1.ARCCOSH)) {
+          acc.push(add_1.subtract(arg, one));
+        }
+        const e = defs_1.caddr(p);
+        if (defs_1.ispower(p) && find_1.Find(defs_1.cadr(p), x) && defs_1.isrational(e) && !is_1.isinteger(e) && e.b.isEven()) {
+          acc.push(defs_1.cadr(p));
+        }
+        p.tail().forEach((el) => domainArgs(el, x, acc));
+        return acc;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/logic_simplify.js
+  var require_logic_simplify = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/logic_simplify.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.evalNot = exports.evalLogic = exports.simplifyComparison = exports.comparable = exports.isLogical = void 0;
+      var count_1 = require_count();
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var gcd_1 = require_gcd();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var solve_inequality_1 = require_solve_inequality();
+      var subst_1 = require_subst();
+      var test_1 = require_test();
+      var flip = (op) => ({ [defs_1.TESTLT]: defs_1.TESTGT, [defs_1.TESTGT]: defs_1.TESTLT, [defs_1.TESTLE]: defs_1.TESTGE, [defs_1.TESTGE]: defs_1.TESTLE, [defs_1.TESTEQ]: defs_1.TESTEQ })[op];
+      var negated = (op) => ({ [defs_1.TESTLT]: defs_1.TESTGE, [defs_1.TESTGE]: defs_1.TESTLT, [defs_1.TESTGT]: defs_1.TESTLE, [defs_1.TESTLE]: defs_1.TESTGT })[op];
+      var opName = (p) => defs_1.issymbol(defs_1.car(p)) ? defs_1.car(p).printname : "";
+      var isComparison = (p) => flip(opName(p)) !== void 0;
+      var isLogical = (p) => isComparison(p) || [defs_1.AND, defs_1.OR, defs_1.NOT].includes(opName(p));
+      exports.isLogical = isLogical;
+      function comparable(...sides) {
+        return sides.every((s) => !defs_1.istensor(s) && !defs_1.isstr(s) && !find_1.Find(s, defs_1.Constants.imaginaryunit) && assume_1.allSymbolsReal(s));
+      }
+      exports.comparable = comparable;
+      var termsOf = (p) => defs_1.isadd(p) ? p.tail() : [p];
+      var coefficient = (t) => defs_1.ismultiply(t) && defs_1.isNumericAtom(defs_1.cadr(t)) ? defs_1.cadr(t) : defs_1.Constants.one;
+      function simplifyComparison(op, lhs, rhs) {
+        const asTyped = list_1.makeList(symbol_1.symbol(op), lhs, rhs);
+        const solvedFor = (a, b) => defs_1.issymbol(a) && !find_1.Find(b, a);
+        if (!comparable(lhs, rhs) || solvedFor(lhs, rhs) || solvedFor(rhs, lhs)) {
+          return asTyped;
+        }
+        let terms = termsOf(add_1.subtract(lhs, rhs));
+        if (terms.length <= 8 && !terms.some((t) => defs_1.isNumericAtom(t) || is_1.isfloating(t))) {
+          const g = terms.reduce(gcd_1.gcd);
+          for (const f of defs_1.ismultiply(g) ? g.tail() : [g]) {
+            const known = defs_1.isNumericAtom(f) ? {} : assume_1.facts(f);
+            if (op === defs_1.TESTEQ ? known.zero === false : known.positive || known.negative) {
+              terms = termsOf(add_1.add_all(terms.map((t) => multiply_1.divide(t, f))));
+              op = known.negative ? flip(op) : op;
+            }
+          }
+        }
+        const rest = terms.filter((t) => !defs_1.isNumericAtom(t));
+        const coeffs = rest.map(coefficient);
+        let k = defs_1.Constants.one;
+        if (rest.length === 1) {
+          k = is_1.isnegativenumber(coeffs[0]) ? multiply_1.negate(coeffs[0]) : coeffs[0];
+        } else if (coeffs.length > 0 && coeffs.every(defs_1.isrational)) {
+          k = coeffs.reduce(bignum_1.gcd_numbers);
+        }
+        if (coeffs.length > 0 && coeffs.every(is_1.isnegativenumber)) {
+          k = multiply_1.negate(k);
+          op = flip(op);
+        }
+        terms = terms.map((t) => rest.length === 1 && t === rest[0] && defs_1.ismultiply(t) && defs_1.isNumericAtom(defs_1.cadr(t)) ? multiply_1.multiply_all(t.tail().slice(1)) : multiply_1.divide(t, k));
+        const left = terms.filter((t) => !defs_1.isNumericAtom(t) && !is_1.isnegativenumber(coefficient(t)));
+        const right = terms.filter((t) => !left.includes(t)).map(multiply_1.negate);
+        const candidate = list_1.makeList(symbol_1.symbol(op), add_1.add_all(left), add_1.add_all(right));
+        return count_1.count(candidate) < count_1.count(asTyped) ? eval_1.Eval(candidate) : asTyped;
+      }
+      exports.simplifyComparison = simplifyComparison;
+      function evalLogic(p1, isAnd) {
+        const op = defs_1.car(p1);
+        const absorbing = isAnd ? defs_1.Constants.zero : defs_1.Constants.one;
+        let parts = [];
+        for (const arg of defs_1.iscons(p1) ? p1.tail() : []) {
+          const value = eval_1.Eval_predicate(arg);
+          for (const part of defs_1.car(value) === op && defs_1.iscons(value) ? value.tail() : [value]) {
+            const truth = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(part);
+            if (truth === !isAnd) {
+              return absorbing;
+            }
+            if (truth == null && !parts.some((q) => misc_1.equal(q, part))) {
+              parts.push(part);
+            }
+          }
+        }
+        const joined = numberLine(parts, isAnd);
+        if (joined === void 0) {
+          return absorbing;
+        }
+        parts = joined;
+        if (parts.length === 0) {
+          return isAnd ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        return parts.length === 1 ? parts[0] : list_1.makeList(op, ...parts);
+      }
+      exports.evalLogic = evalLogic;
+      function evalNot(p1) {
+        var _a;
+        const arg = eval_1.Eval_predicate(defs_1.cadr(p1));
+        const truth = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(arg);
+        if (truth != null) {
+          return truth ? defs_1.Constants.zero : defs_1.Constants.one;
+        }
+        return (_a = negation(arg)) !== null && _a !== void 0 ? _a : list_1.makeList(symbol_1.symbol(defs_1.NOT), arg);
+      }
+      exports.evalNot = evalNot;
+      function negation(p) {
+        const name = opName(p);
+        if (name === defs_1.NOT) {
+          return exports.isLogical(defs_1.cadr(p)) ? defs_1.cadr(p) : void 0;
+        }
+        if (isComparison(p)) {
+          if (!comparable(defs_1.cadr(p), defs_1.caddr(p))) {
+            return void 0;
+          }
+          return name === defs_1.TESTEQ ? list_1.makeList(symbol_1.symbol(defs_1.NOT), p) : list_1.makeList(symbol_1.symbol(negated(name)), defs_1.cadr(p), defs_1.caddr(p));
+        }
+        if ((name === defs_1.AND || name === defs_1.OR) && defs_1.iscons(p)) {
+          const parts = p.tail().map(negation);
+          if (parts.every((q) => q !== void 0)) {
+            return eval_1.Eval(list_1.makeList(symbol_1.symbol(name === defs_1.AND ? defs_1.OR : defs_1.AND), ...parts));
+          }
+        }
+        return void 0;
+      }
+      function condition(p) {
+        const name = opName(p);
+        if (isComparison(p)) {
+          return linearComparison(name, defs_1.cadr(p), defs_1.caddr(p));
+        }
+        if ([defs_1.AND, defs_1.OR, defs_1.NOT].includes(name) && defs_1.iscons(p)) {
+          const parts = p.tail().map(condition);
+          if (parts.every((q) => q !== void 0 && q.x === parts[0].x)) {
+            return { x: parts[0].x, op: name, parts };
+          }
+        }
+        return void 0;
+      }
+      function linearComparison(op, lhs, rhs) {
+        if (!comparable(lhs, rhs)) {
+          return void 0;
+        }
+        const E = add_1.subtract(lhs, rhs);
+        const vars = [];
+        symbol_1.collectUserSymbols(E, vars);
+        if (vars.length !== 1 || !is_1.ispolyexpandedform(E, vars[0])) {
+          return void 0;
+        }
+        const x = vars[0];
+        const c = eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.zero));
+        const s = add_1.subtract(eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.one)), c);
+        const sign = test_1.cmp_values(s, defs_1.Constants.zero);
+        if (!sign || !is_1.isZeroAtomOrTensor(add_1.subtract(E, add_1.add(multiply_1.multiply(s, x), c)))) {
+          return void 0;
+        }
+        const bound = multiply_1.divide(multiply_1.negate(c), s);
+        const value = float_1.zzfloat(bound);
+        if (!defs_1.isdouble(value) || !Number.isFinite(value.d)) {
+          return void 0;
+        }
+        return { x, op: sign < 0 ? flip(op) : op, bound };
+      }
+      var leaves = (c) => c.parts ? c.parts.reduce((acc, q) => acc.concat(leaves(q)), []) : [c];
+      function holds(c, i) {
+        switch (c.op) {
+          case defs_1.AND:
+            return c.parts.every((q) => holds(q, i));
+          case defs_1.OR:
+            return c.parts.some((q) => holds(q, i));
+          case defs_1.NOT:
+            return !holds(c.parts[0], i);
+        }
+        const sign = Math.sign(i - (2 * c.index + 1));
+        return {
+          [defs_1.TESTLT]: sign < 0,
+          [defs_1.TESTLE]: sign <= 0,
+          [defs_1.TESTGT]: sign > 0,
+          [defs_1.TESTGE]: sign >= 0,
+          [defs_1.TESTEQ]: sign === 0
+        }[c.op];
+      }
+      function numberLine(parts, isAnd) {
+        const conditions = parts.map(condition);
+        const result = [];
+        for (let i = 0; i < parts.length; i++) {
+          const group = conditions.filter((c) => {
+            var _a;
+            return c && c.x === ((_a = conditions[i]) === null || _a === void 0 ? void 0 : _a.x);
+          });
+          if (group.length < 2) {
+            result.push(parts[i]);
+            continue;
+          }
+          if (group[0] !== conditions[i]) {
+            continue;
+          }
+          const joined = joinConditions(group, isAnd);
+          if (joined === void 0) {
+            result.push(...parts.filter((_, j) => group.includes(conditions[j])));
+          } else if (defs_1.isNumericAtom(joined)) {
+            if (is_1.isZeroAtomOrTensor(joined) === isAnd) {
+              return void 0;
+            }
+          } else {
+            const same = opName(joined) === (isAnd ? defs_1.AND : defs_1.OR);
+            result.push(...same && defs_1.iscons(joined) ? joined.tail() : [joined]);
+          }
+        }
+        return result;
+      }
+      function joinConditions(group, isAnd) {
+        const all = group.reduce((acc, c) => acc.concat(leaves(c)), []);
+        let ordered = true;
+        const compare = (a, b) => {
+          const sign = test_1.cmp_values(a, b);
+          ordered = ordered && sign != null;
+          return sign !== null && sign !== void 0 ? sign : 0;
+        };
+        const sorted = all.map((c) => c.bound).sort(compare);
+        const pts = sorted.filter((b, i) => i === 0 || compare(sorted[i - 1], b) !== 0);
+        for (const c of all) {
+          c.index = pts.findIndex((b) => compare(b, c.bound) === 0);
+        }
+        if (!ordered) {
+          return void 0;
+        }
+        const segments = [];
+        for (let i = 0; i <= 2 * pts.length; i++) {
+          segments.push(isAnd ? group.every((c) => holds(c, i)) : group.some((c) => holds(c, i)));
+        }
+        return solve_inequality_1.joinPieces(group[0].x, pts, segments);
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/test.js
+  var require_test = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/test.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.compare = exports.cmp_values = exports.Eval_or = exports.Eval_and = exports.Eval_not = exports.Eval_testlt = exports.Eval_testle = exports.Eval_testgt = exports.Eval_testge = exports.Eval_testeq = exports.Eval_test = void 0;
+      var assume_1 = require_assume();
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var find_1 = require_find();
+      var logic_simplify_1 = require_logic_simplify();
+      var list_1 = require_list();
+      var misc_1 = require_misc();
+      var multiply_1 = require_multiply();
+      var quantity_1 = require_quantity();
+      var simplify_1 = require_simplify();
+      function Eval_test(p1) {
+        const orig = p1;
+        p1 = defs_1.cdr(p1);
+        while (defs_1.iscons(p1)) {
+          if (defs_1.cdr(p1) === symbol_1.symbol(defs_1.NIL)) {
+            return eval_1.Eval(defs_1.car(p1));
+          }
+          const checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(defs_1.car(p1));
+          if (checkResult == null) {
+            return orig;
+          } else if (checkResult) {
+            return eval_1.Eval(defs_1.cadr(p1));
+          } else {
+            p1 = defs_1.cddr(p1);
+          }
+        }
+        return defs_1.Constants.zero;
+      }
+      exports.Eval_test = Eval_test;
+      function Eval_testeq(p1) {
+        return onFractions(testeq, p1);
+      }
+      exports.Eval_testeq = Eval_testeq;
+      function testeq(_, lhs, rhs) {
+        if (misc_1.equal(lhs, rhs)) {
+          return defs_1.Constants.one;
+        }
+        let subtractionResult = add_1.subtract(lhs, rhs);
+        let checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
+        if (checkResult) {
+          return defs_1.Constants.zero;
+        } else if (checkResult != null && !checkResult) {
+          return defs_1.Constants.one;
+        }
+        const arg1 = simplify_1.simplify(lhs);
+        const arg2 = simplify_1.simplify(rhs);
+        subtractionResult = add_1.subtract(arg1, arg2);
+        checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
+        if (checkResult) {
+          return defs_1.Constants.zero;
+        } else if (checkResult != null && !checkResult) {
+          return defs_1.Constants.one;
+        }
+        if (assume_1.facts(subtractionResult).zero === false) {
+          return defs_1.Constants.zero;
+        }
+        return logic_simplify_1.simplifyComparison(defs_1.TESTEQ, lhs, rhs);
+      }
+      function Eval_relation(p1) {
+        return onFractions(relation, p1);
+      }
+      function onFractions(test, p1) {
+        const op = defs_1.car(p1).printname;
+        const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
+        if (!hasDecimals(sides)) {
+          return test(op, sides[0], sides[1]);
+        }
+        const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
+        const result = defs_1.noFloats(test, op, lhs, rhs);
+        if (!defs_1.iscons(result)) {
+          return result;
+        }
+        return misc_1.equal(result, list_1.makeList(defs_1.car(p1), lhs, rhs)) ? list_1.makeList(defs_1.car(p1), ...sides) : list_1.makeList(defs_1.car(result), ...result.tail().map(float_1.zzfloat));
+      }
+      var hasDecimals = (sides) => sides.some(assume_1.hasSymbol) && (defs_1.defs.evaluatingAsFloats || sides.some(is_1.isfloating));
+      function relation(name, lhs, rhs) {
+        const { sign, known } = compare(lhs, rhs);
+        const holds = (s) => ({ [defs_1.TESTGE]: s >= 0, [defs_1.TESTGT]: s > 0, [defs_1.TESTLE]: s <= 0, [defs_1.TESTLT]: s < 0 })[name];
+        if (sign != null) {
+          return holds(sign) ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        const weak = known.negative === false ? 1 : known.positive === false ? -1 : 0;
+        if (weak !== 0 && holds(0) === holds(weak)) {
+          return holds(0) ? defs_1.Constants.one : defs_1.Constants.zero;
+        }
+        return logic_simplify_1.simplifyComparison(name, lhs, rhs);
+      }
+      exports.Eval_testge = Eval_relation;
+      exports.Eval_testgt = Eval_relation;
+      exports.Eval_testle = Eval_relation;
+      exports.Eval_testlt = Eval_relation;
+      function Eval_not(p1) {
+        return logic_simplify_1.evalNot(p1);
+      }
+      exports.Eval_not = Eval_not;
+      function Eval_and(p1) {
+        return logic_simplify_1.evalLogic(p1, true);
+      }
+      exports.Eval_and = Eval_and;
+      function Eval_or(p1) {
+        return logic_simplify_1.evalLogic(p1, false);
+      }
+      exports.Eval_or = Eval_or;
+      function cmp_values(arg1, arg2) {
+        return compare(arg1, arg2).sign;
+      }
+      exports.cmp_values = cmp_values;
+      var infinite = (p) => p === symbol_1.symbol(defs_1.INF) ? 1 : misc_1.equal(p, multiply_1.negate(symbol_1.symbol(defs_1.INF))) ? -1 : 0;
+      function compare(arg1, arg2) {
+        if (misc_1.equal(arg1, arg2)) {
+          return { sign: 0, known: {} };
+        }
+        if (hasDecimals([arg1, arg2])) {
+          return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));
+        }
+        const finite = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && logic_simplify_1.comparable(p) && assume_1.facts(p).real === true;
+        if (infinite(arg1) !== infinite(arg2) && [arg1, arg2].every((p) => infinite(p) !== 0 || finite(p))) {
+          return { sign: infinite(arg1) > infinite(arg2) ? 1 : -1, known: {} };
+        }
+        let p1 = add_1.subtract(simplify_1.simplify(arg1), simplify_1.simplify(arg2));
+        if (quantity_1.isQuantity(p1)) {
+          p1 = defs_1.cadr(p1);
+        }
+        if (is_1.isZeroAtomOrTensor(p1)) {
+          return { sign: 0, known: {} };
+        }
+        if (p1.k === defs_1.NUM) {
+          return { sign: defs_1.MSIGN(p1.q.a) === -1 ? -1 : 1, known: {} };
+        }
+        if (p1.k === defs_1.DOUBLE) {
+          return { sign: p1.d < 0 ? -1 : 1, known: {} };
+        }
+        const known = assume_1.facts(p1);
+        let t = known.positive ? 1 : known.negative ? -1 : known.zero ? 0 : null;
+        if (t === null && !assume_1.hasSymbol(p1)) {
+          t = assume_1.constantSign(p1) || (is_1.isZeroAtomOrTensor(simplify_1.simplify(p1)) ? 0 : null);
+        }
+        return { sign: t, known };
+      }
+      exports.compare = compare;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/soft_builtins.js
+  var require_soft_builtins = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/soft_builtins.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.softBuiltin = void 0;
+      var defs_1 = require_defs();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var arctan_1 = require_arctan();
+      var eval_1 = require_eval();
+      var fourier_1 = require_fourier();
+      var gamma_1 = require_gamma();
+      var linalg_1 = require_linalg();
+      var list_1 = require_list();
+      var lists_1 = require_lists();
+      var numbers_1 = require_numbers();
+      var piecewise_1 = require_piecewise();
+      var special_1 = require_special();
+      var test_1 = require_test();
+      var zeta_1 = require_zeta();
+      var ALIASES = {
+        acos: "arccos",
+        acosh: "arccosh",
+        arcosh: "arccosh",
+        arsinh: "arcsinh",
+        artanh: "arctanh",
+        asin: "arcsin",
+        asinh: "arcsinh",
+        atan: "arctan",
+        atanh: "arctanh",
+        average: "mean",
+        ceil: "ceiling",
+        conjugate: "conj",
+        degree: "deg",
+        determinant: "det",
+        expm: "exp",
+        fact: "factorial",
+        integrate: "integral",
+        inverse: "inv",
+        matrixexp: "exp",
+        nCr: "binomial",
+        sign: "sgn"
+      };
+      function stopStdev(p1) {
+        return run_1.stop(`${defs_1.car(p1)}: use ssd (sample, n-1) or sd (population, n)`);
+      }
+      var table;
+      function softBuiltin(name) {
+        if (!table) {
+          table = {
+            arccot: arctan_1.Eval_arccot,
+            gamma: gamma_1.Eval_gamma,
+            zeta: zeta_1.Eval_zeta,
+            bernoulli: zeta_1.Eval_bernoulli,
+            beta: special_1.Eval_beta,
+            chebyshevt: special_1.evalChebyshev("chebyshevt"),
+            chebyshevu: special_1.evalChebyshev("chebyshevu"),
+            cfrac: special_1.Eval_cfrac,
+            fourier: fourier_1.Eval_fourier,
+            invfourier: fourier_1.Eval_invfourier,
+            fouriercoeff: fourier_1.Eval_fouriercoeff,
+            fourierseries: fourier_1.Eval_fourierseries,
+            fibonacci: numbers_1.Eval_fibonacci,
+            harmonic: numbers_1.Eval_harmonic,
+            totient: numbers_1.Eval_totient,
+            powermod: numbers_1.Eval_powermod,
+            nextprime: numbers_1.Eval_nextprime,
+            primes: numbers_1.Eval_primes,
+            norm: linalg_1.Eval_norm,
+            jacobian: linalg_1.Eval_jacobian,
+            gradient: linalg_1.Eval_jacobian,
+            hessian: linalg_1.Eval_hessian,
+            laplacian: linalg_1.Eval_laplacian,
+            lu: linalg_1.Eval_lu,
+            qr: linalg_1.Eval_qr,
+            cholesky: linalg_1.Eval_cholesky,
+            diag: linalg_1.Eval_diag,
+            std: stopStdev,
+            stddev: stopStdev,
+            stdev: stopStdev,
+            length: lists_1.Eval_length,
+            append: lists_1.Eval_append,
+            sort: lists_1.Eval_sort,
+            range: lists_1.Eval_range,
+            table: lists_1.Eval_table,
+            map: lists_1.Eval_map,
+            if: test_1.Eval_test,
+            piecewise: piecewise_1.Eval_piecewise,
+            aspiecewise: piecewise_1.Eval_aspiecewise
+          };
+          Object.keys(special_1.SPECIAL).forEach((name2) => table[name2] = special_1.evalSpecial(name2));
+          Object.keys(ALIASES).forEach((name2) => {
+            table[name2] = (p1) => eval_1.Eval(list_1.makeList(symbol_1.symbol(ALIASES[name2]), ...p1.tail()));
+          });
+          table.lambertw = special_1.Eval_lambertw;
+        }
+        return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : void 0;
+      }
+      exports.softBuiltin = softBuiltin;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/atomize.js
+  var require_atomize = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/atomize.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.atomize = exports.Eval_atomize = void 0;
+      var alloc_1 = require_alloc();
+      var defs_1 = require_defs();
+      var eval_1 = require_eval();
+      function Eval_atomize(p1) {
+        return atomize(eval_1.Eval(defs_1.cadr(p1)));
+      }
+      exports.Eval_atomize = Eval_atomize;
+      function atomize(p1) {
+        if (!defs_1.iscons(p1)) {
+          return p1;
+        }
+        const args = p1.tail();
+        if (args.length === 1) {
+          return args[0];
+        }
+        const t = alloc_1.alloc_tensor(args.length);
+        t.tensor.ndim = 1;
+        t.tensor.dim[0] = args.length;
+        t.tensor.elem = args;
+        return t;
+      }
+      exports.atomize = atomize;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/decomp.js
+  var require_decomp = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/decomp.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.decomp = exports.Eval_decomp = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var symbol_1 = require_symbol();
+      var misc_1 = require_misc();
+      var add_1 = require_add();
+      var atomize_1 = require_atomize();
+      var eval_1 = require_eval();
+      var guess_1 = require_guess();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      function Eval_decomp(p1) {
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        p1 = eval_1.Eval(defs_1.caddr(p1));
+        const variable = p1 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(arg) : p1;
+        const result = decomp(false, arg, variable);
+        return atomize_1.atomize(list_1.makeList(symbol_1.symbol(defs_1.NIL), ...result));
+      }
+      exports.Eval_decomp = Eval_decomp;
+      function pushTryNotToDuplicateLocal(localStack, item) {
+        if (localStack.length > 0 && misc_1.equal(item, localStack[localStack.length - 1])) {
+          return false;
+        }
+        localStack.push(item);
+        return true;
+      }
+      function decomp(generalTransform, p1, p2) {
+        if (defs_1.DEBUG) {
+          console.log(`DECOMPOSING ${p1}`);
+        }
+        if (generalTransform) {
+          if (!defs_1.iscons(p1)) {
+            if (defs_1.DEBUG) {
+              console.log(` ground thing: ${p1}`);
+            }
+            return [p1];
+          }
+        } else {
+          if (!find_1.Find(p1, p2)) {
+            if (defs_1.DEBUG) {
+              console.log(" entire expression is constant");
+            }
+            return [p1];
+          }
+        }
+        if (defs_1.isadd(p1)) {
+          return decomp_sum(generalTransform, p1, p2);
+        }
+        if (defs_1.ismultiply(p1)) {
+          return decomp_product(generalTransform, p1, p2);
+        }
+        let p3 = defs_1.cdr(p1);
+        if (defs_1.DEBUG) {
+          console.log(" naive decomp");
+          console.log(`startig p3: ${p3}`);
+        }
+        const stack = [];
+        while (defs_1.iscons(p3)) {
+          if (generalTransform) {
+            stack.push(defs_1.car(p3));
+          }
+          if (defs_1.DEBUG) {
+            console.log("recursive decomposition");
+            console.log(`car(p3): ${defs_1.car(p3)}`);
+            console.log(`p2: ${p2}`);
+          }
+          stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
+          p3 = defs_1.cdr(p3);
+        }
+        return stack;
+      }
+      exports.decomp = decomp;
+      function decomp_sum(generalTransform, p1, p2) {
+        if (defs_1.DEBUG) {
+          console.log(" decomposing the sum ");
+        }
+        let p3 = defs_1.cdr(p1);
+        const stack = [];
+        while (defs_1.iscons(p3)) {
+          if (find_1.Find(defs_1.car(p3), p2) || generalTransform) {
+            stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
+          }
+          p3 = defs_1.cdr(p3);
+        }
+        p3 = defs_1.cdr(p1);
+        const constantTerms = [...p3].filter((t) => !find_1.Find(t, p2));
+        if (constantTerms.length) {
+          p3 = add_1.add_all(constantTerms);
+          pushTryNotToDuplicateLocal(stack, p3);
+          stack.push(multiply_1.negate(p3));
+        }
+        return stack;
+      }
+      function decomp_product(generalTransform, p1, p2) {
+        if (defs_1.DEBUG) {
+          console.log(" decomposing the product ");
+        }
+        let p3 = defs_1.cdr(p1);
+        const stack = [];
+        while (defs_1.iscons(p3)) {
+          if (find_1.Find(defs_1.car(p3), p2) || generalTransform) {
+            stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
+          }
+          p3 = defs_1.cdr(p3);
+        }
+        p3 = defs_1.cdr(p1);
+        const constantFactors = [];
+        while (defs_1.iscons(p3)) {
+          const item = defs_1.car(p3);
+          if (!find_1.Find(item, p2)) {
+            if (constantFactors.length < 1 || !misc_1.equal(item, constantFactors[constantFactors.length - 1])) {
+              constantFactors.push(item);
+            }
+          }
+          p3 = defs_1.cdr(p3);
+        }
+        if (constantFactors.length > 0) {
+          stack.push(multiply_1.multiply_all(constantFactors));
+        }
+        return stack;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/transform.js
+  var require_transform = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/transform.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.transform = void 0;
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bake_1 = require_bake();
+      var decomp_1 = require_decomp();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var scan_1 = require_scan();
+      var subst_1 = require_subst();
+      function transform(F, X, s, generalTransform) {
+        if (defs_1.DEBUG) {
+          console.log(`         !!!!!!!!!   transform on: ${F}`);
+        }
+        const state = saveMetaBindings();
+        symbol_1.set_binding(symbol_1.symbol(defs_1.METAX), X);
+        const arg = bake_1.polyform(F, X);
+        const result = decomp_1.decomp(generalTransform, arg, X);
+        if (defs_1.DEBUG) {
+          console.log(`  ${result.length} decomposed elements ====== `);
+          for (let i = 0; i < result.length; i++) {
+            console.log(`  decomposition element ${i}: ${result[i]}`);
+          }
+        }
+        let transformationSuccessful = false;
+        let B;
+        if (generalTransform) {
+          if (!defs_1.isNumericAtom(F)) {
+            const theTransform = s;
+            if (defs_1.DEBUG) {
+              console.log(`applying transform: ${theTransform}`);
+              console.log(`scanning table entry ${theTransform}`);
+            }
+            let expr = subst_1.subst(theTransform, symbol_1.symbol(defs_1.SYMBOL_A_UNDERSCORE), symbol_1.symbol(defs_1.METAA));
+            expr = subst_1.subst(expr, symbol_1.symbol(defs_1.SYMBOL_B_UNDERSCORE), symbol_1.symbol(defs_1.METAB));
+            const p1 = subst_1.subst(expr, symbol_1.symbol(defs_1.SYMBOL_X_UNDERSCORE), symbol_1.symbol(defs_1.METAX));
+            const A = defs_1.car(p1);
+            if (defs_1.DEBUG) {
+              console.log(`template expression: ${A}`);
+            }
+            B = defs_1.cadr(p1);
+            const C = defs_1.cddr(p1);
+            if (f_equals_a([defs_1.Constants.one, ...result], generalTransform, F, A, C)) {
+              transformationSuccessful = true;
+            } else {
+              if (defs_1.DEBUG) {
+                console.log(`p3 at this point: ${F}`);
+                console.log(`car(p3): ${defs_1.car(F)}`);
+              }
+              const transformedTerms = [];
+              let restTerm = F;
+              if (defs_1.iscons(restTerm)) {
+                transformedTerms.push(defs_1.car(F));
+                restTerm = defs_1.cdr(F);
+              }
+              while (defs_1.iscons(restTerm)) {
+                const secondTerm = defs_1.car(restTerm);
+                restTerm = defs_1.cdr(restTerm);
+                if (defs_1.DEBUG) {
+                  console.log(`testing: ${secondTerm}`);
+                  console.log(`about to try to simplify other term: ${secondTerm}`);
+                }
+                const [t, success] = transform(secondTerm, symbol_1.symbol(defs_1.NIL), s, generalTransform);
+                transformationSuccessful = transformationSuccessful || success;
+                transformedTerms.push(t);
+                if (defs_1.DEBUG) {
+                  console.log(`tried to simplify other term: ${secondTerm} ...successful?: ${success} ...transformed: ${transformedTerms[transformedTerms.length - 1]}`);
+                }
+              }
+              if (transformedTerms.length !== 0) {
+                B = list_1.makeList(...transformedTerms);
+              }
+            }
+          }
+        } else {
+          for (let eachTransformEntry of Array.from(s)) {
+            if (defs_1.DEBUG) {
+              console.log(`scanning table entry ${eachTransformEntry}`);
+              if ((eachTransformEntry + "").indexOf("f(sqrt(a+b*x),2/3*1/b*sqrt((a+b*x)^3))") !== -1) {
+                defs_1.breakpoint;
+              }
+            }
+            if (eachTransformEntry) {
+              const temp2 = scan_1.scan_meta(eachTransformEntry);
+              const p5 = defs_1.cadr(temp2);
+              B = defs_1.caddr(temp2);
+              const p7 = defs_1.cdddr(temp2);
+              if (f_equals_a([defs_1.Constants.one, ...result], generalTransform, F, p5, p7)) {
+                transformationSuccessful = true;
+                break;
+              }
+            }
+          }
+        }
+        const temp = transformationSuccessful ? eval_1.Eval(B) : generalTransform ? F : symbol_1.symbol(defs_1.NIL);
+        restoreMetaBindings(state);
+        return [temp, transformationSuccessful];
+      }
+      exports.transform = transform;
+      function saveMetaBindings() {
+        return {
+          METAA: symbol_1.get_binding(symbol_1.symbol(defs_1.METAA)),
+          METAB: symbol_1.get_binding(symbol_1.symbol(defs_1.METAB)),
+          METAX: symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))
+        };
+      }
+      function restoreMetaBindings(state) {
+        symbol_1.set_binding(symbol_1.symbol(defs_1.METAX), state.METAX);
+        symbol_1.set_binding(symbol_1.symbol(defs_1.METAB), state.METAB);
+        symbol_1.set_binding(symbol_1.symbol(defs_1.METAA), state.METAA);
+      }
+      function f_equals_a(stack, generalTransform, F, A, C) {
+        for (const fea_i of stack) {
+          symbol_1.set_binding(symbol_1.symbol(defs_1.METAA), fea_i);
+          if (defs_1.DEBUG) {
+            console.log(`  binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))}`);
+          }
+          for (const fea_j of stack) {
+            symbol_1.set_binding(symbol_1.symbol(defs_1.METAB), fea_j);
+            if (defs_1.DEBUG) {
+              console.log(`  binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))}`);
+            }
+            let temp = C;
+            while (defs_1.iscons(temp)) {
+              const p2 = eval_1.Eval(defs_1.car(temp));
+              if (generalTransform ? is_1.isZeroLikeOrNonZeroLikeOrUndetermined(p2) !== true : is_1.isZeroAtomOrTensor(p2)) {
+                break;
+              }
+              temp = defs_1.cdr(temp);
+            }
+            if (defs_1.iscons(temp)) {
+              continue;
+            }
+            const arg2 = generalTransform ? defs_1.noexpand(eval_1.Eval, A) : eval_1.Eval(A);
+            if (defs_1.DEBUG) {
+              console.log(`about to evaluate template expression: ${A} binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))} and binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))} and binding METAX to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))}`);
+              console.log(`  comparing ${arg2} to: ${F}`);
+            }
+            if (is_1.isZeroAtomOrTensor(add_1.subtract(F, arg2))) {
+              if (defs_1.DEBUG) {
+                console.log(`binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))}`);
+                console.log(`binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))}`);
+                console.log(`binding METAX to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))}`);
+                console.log(`comparing ${F} to: ${A}`);
+              }
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/integral.js
+  var require_integral = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/integral.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.make_hashed_itab = exports.hasUnknownFunction = exports.integral = exports.realLogs = exports.Eval_integral = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var misc_1 = require_misc();
+      var abs_1 = require_abs();
+      var add_1 = require_add();
+      var at_1 = require_at();
+      var assume_1 = require_assume();
+      var log_1 = require_log();
+      var bignum_1 = require_bignum();
+      var derivative_1 = require_derivative();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var guess_1 = require_guess();
+      var denominator_1 = require_denominator();
+      var expand_1 = require_expand();
+      var integral_algebraic_1 = require_integral_algebraic();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var piecewise_1 = require_piecewise();
+      var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var partition_1 = require_partition();
+      var scan_1 = require_scan();
+      var simplify_1 = require_simplify();
+      var soft_builtins_1 = require_soft_builtins();
+      var transform_1 = require_transform();
+      var quantity_1 = require_quantity();
+      var integral_heuristic_1 = require_integral_heuristic();
+      var itab = [
+        "f(a,a*x)",
+        "f(1/x,log(-x),and(number(x<0),x<0))",
+        "f(1/x,log(x))",
+        "f(x^a,x^(a+1)/(a+1))",
+        "f(x^(-2),-x^(-1))",
+        "f(x^(-1/2),2*x^(1/2))",
+        "f(x^(1/2),2/3*x^(3/2))",
+        "f(x,x^2/2)",
+        "f(x^2,x^3/3)",
+        "f(exp(a*x),1/a*exp(a*x))",
+        "f(exp(a*x+b),1/a*exp(a*x+b))",
+        "f(x*exp(a*x^2),exp(a*x^2)/(2*a))",
+        "f(x*exp(a*x^2+b),exp(a*x^2+b)/(2*a))",
+        "f(log(a*x),x*log(a*x)-x)",
+        "f(a^x,a^x/log(a),a>0)",
+        "f(1/(a+x^2),1/sqrt(a)*arctan(x/sqrt(a)),a>0)",
+        "f(1/(a-x^2),1/sqrt(a)*arctanh(x/sqrt(a)),a>0)",
+        "f(1/sqrt(a-x^2),arcsin(x/(sqrt(a))),a>0)",
+        "f(1/sqrt(a-x^2),-i*log(x+sqrt(x^2-a)),a<0)",
+        "f(1/sqrt(a+x^2),log(x+sqrt(a+x^2)))",
+        "f(1/(a+b*x),1/b*log(a+b*x))",
+        "f(1/(a+b*x)^2,-1/(b*(a+b*x)))",
+        "f(1/(a+b*x)^3,-1/(2*b)*1/(a+b*x)^2)",
+        "f(x/(a+b*x),x/b-a*log(a+b*x)/b/b)",
+        "f(x/(a+b*x)^2,1/b^2*(log(a+b*x)+a/(a+b*x)))",
+        "f(x^2/(a+b*x),x^2/(2*b)-a*x/b^2+a^2*log(a+b*x)/b^3)",
+        "f(x^2/(a+b*x)^2,1/b^3*(a+b*x-2*a*log(a+b*x)-a^2/(a+b*x)))",
+        "f(x^2/(a+b*x)^3,1/b^3*(log(a+b*x)+2*a/(a+b*x)-1/2*a^2/(a+b*x)^2))",
+        "f(1/x*1/(a+b*x),-1/a*log((a+b*x)/x))",
+        "f(1/x*1/(a+b*x)^2,1/a*1/(a+b*x)-1/a^2*log((a+b*x)/x))",
+        "f(1/x*1/(a+b*x)^3,1/a^3*(1/2*((2*a+b*x)/(a+b*x))^2+log(x/(a+b*x))))",
+        "f(1/x^2*1/(a+b*x),-1/(a*x)+b/a^2*log((a+b*x)/x))",
+        "f(1/x^3*1/(a+b*x),(2*b*x-a)/(2*a^2*x^2)+b^2/a^3*log(x/(a+b*x)))",
+        "f(1/x^2*1/(a+b*x)^2,-(a+2*b*x)/(a^2*x*(a+b*x))+2*b/a^3*log((a+b*x)/x))",
+        "f(1/(a+b*x^2),1/sqrt(a*b)*arctan(x*sqrt(a*b)/a),a*b>0)",
+        "f(1/(a+b*x^2),1/(2*sqrt(-a*b))*log((a+x*sqrt(-a*b))/(a-x*sqrt(-a*b))),a*b<0)",
+        "f(1/(x^2+a*x+b),2/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
+        "f(1/(x^2+a*x+b),log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b)))/sqrt(a^2-4*b),and(not(number(a^2-4*b)),a^2-4*b>0))",
+        "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
+        "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/(2*sqrt(a^2-4*b))*log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b))),and(not(number(a^2-4*b)),a^2-4*b>0))",
+        "f(x/(a+b*x^2),1/2*1/b*log(a+b*x^2))",
+        "f(x^2/(a+b*x^2),x/b-a/b*integral(1/(a+b*x^2),x))",
+        "f(1/(a+b*x^2)^2,x/(2*a*(a+b*x^2))+1/2*1/a*integral(1/(a+b*x^2),x))",
+        "f(1/x*1/(a+b*x^2),1/2*1/a*log(x^2/(a+b*x^2)))",
+        "f(1/x^2*1/(a+b*x^2),-1/(a*x)-b/a*integral(1/(a+b*x^2),x))",
+        "f(1/(a+b*x^3),(a/b)^(1/3)/(3*a)*(log(x+(a/b)^(1/3))-1/2*log(x^2-(a/b)^(1/3)*x+(a/b)^(2/3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))/((a/b)^(1/3)*sqrt(3)))),and(number(a*b>0),a*b>0))",
+        "f(1/(a+b*x^3),-(-a/b)^(1/3)/(3*a)*(log(x-(-a/b)^(1/3))-1/2*log(x^2+(-a/b)^(1/3)*x+(-a/b)^(2/3))-sqrt(3)*arctan((2*x+(-a/b)^(1/3))/((-a/b)^(1/3)*sqrt(3)))),and(number(a*b<0),a*b<0))",
+        "f(1/(a+b*x^3),1/3*1/a*(a/b)^(1/3)*(1/2*log(((a/b)^(1/3)+x)^3/(a+b*x^3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))*(a/b)^(-1/3)/sqrt(3))))",
+        "f(x^2/(a+b*x^3),1/3*1/b*log(a+b*x^3))",
+        "f(x/(a+b*x^4),1/2*sqrt(b/a)/b*arctan(x^2*sqrt(b/a)),a*b>0)",
+        "f(x/(a+b*x^4),1/4*sqrt(-b/a)/b*log((x^2-sqrt(-a/b))/(x^2+sqrt(-a/b))),a*b<0)",
+        "f(x^3/(a+b*x^4),1/4*1/b*log(a+b*x^4))",
+        "f(sqrt(a+b*x),2/3*1/b*(a+b*x)^(3/2))",
+        "f(x*sqrt(a+b*x),-2*(2*a-3*b*x)*(a+b*x)^(3/2)/15/b^2)",
+        "f(x^2*sqrt(a+b*x),2*(8*a^2-12*a*b*x+15*b^2*x^2)*(a+b*x)^(3/2)/105/b^3)",
+        "f(sqrt(a+b*x)/x,2*sqrt(a+b*x)+a*integral(1/x*1/sqrt(a+b*x),x))",
+        "f(sqrt(a+b*x)/x^2,-sqrt(a+b*x)/x+b/2*integral(1/x*1/sqrt(a+b*x),x))",
+        "f(1/sqrt(a+b*x),2*sqrt(a+b*x)/b)",
+        "f(x/sqrt(a+b*x),-2/3*(2*a-b*x)*sqrt(a+b*x)/b^2)",
+        "f(x^2/sqrt(a+b*x),2/15*(8*a^2-4*a*b*x+3*b^2*x^2)*sqrt(a+b*x)/b^3)",
+        "f(1/x*1/sqrt(a+b*x),1/sqrt(a)*log((sqrt(a+b*x)-sqrt(a))^2/abs(x)),a>0)",
+        "f(1/x*1/sqrt(a+b*x),2/sqrt(-a)*arctan(sqrt(-(a+b*x)/a)),a<0)",
+        "f(1/x^2*1/sqrt(a+b*x),-sqrt(a+b*x)/a/x-1/2*b/a*integral(1/x*1/sqrt(a+b*x),x))",
+        "f(sqrt(x^2+a),1/2*(x*sqrt(x^2+a)+a*log(x+sqrt(x^2+a))))",
+        "f(1/sqrt(x^2+a),log(x+sqrt(x^2+a)))",
+        "f(1/x*1/sqrt(x^2+a),arctan(sqrt(x^2+a)/sqrt(-a))/sqrt(-a),a<0)",
+        "f(1/x*1/sqrt(x^2+a),-1/sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
+        "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
+        "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(-a)*arctan(sqrt(x^2+a)/sqrt(-a)),a<0)",
+        "f(x/sqrt(x^2+a),sqrt(x^2+a))",
+        "f(x*sqrt(x^2+a),1/3*(x^2+a)^(3/2))",
+        "f(sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2+a^(1/3))^(3/2)+3/2*a^(1/3)*x*sqrt(x^2+a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2+a^(1/3)))))",
+        "f(sqrt(-a+x^6-3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2-a^(1/3))^(3/2)-3/2*a^(1/3)*x*sqrt(x^2-a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2-a^(1/3)))))",
+        "f(1/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),x/a^(1/3)/sqrt(x^2+a^(1/3)))",
+        "f(x/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),-1/sqrt(x^2+a^(1/3)))",
+        "f(x*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/5*(x^2+a^(1/3))^(5/2))",
+        "f(x^2*sqrt(x^2+a),1/4*x*(x^2+a)^(3/2)-1/8*a*x*sqrt(x^2+a)-1/8*a^2*log(x+sqrt(x^2+a)))",
+        "f(x^3*sqrt(x^2+a),(1/5*x^2-2/15*a)*(x^2+a)^(3/2),and(number(a>0),a>0))",
+        "f(x^3*sqrt(x^2+a),(x^2+a)^(5/2)/5-a*(x^2+a)^(3/2)/3,and(number(a<0),a<0))",
+        "f(x^2/sqrt(x^2+a),1/2*x*sqrt(x^2+a)-1/2*a*log(x+sqrt(x^2+a)))",
+        "f(x^3/sqrt(x^2+a),1/3*(x^2+a)^(3/2)-a*sqrt(x^2+a))",
+        "f(1/x^2*1/sqrt(x^2+a),-sqrt(x^2+a)/a/x)",
+        "f(1/x^3*1/sqrt(x^2+a),-1/2*sqrt(x^2+a)/a/x^2+1/2*log((sqrt(a)+sqrt(x^2+a))/x)/a^(3/2),a>0)",
+        "f(1/x^3*1/sqrt(x^2-a),1/2*sqrt(x^2-a)/a/x^2+1/2*1/(a^(3/2))*arctan(sqrt(x^2-a)/a^(1/2)),a>0)",
+        "f(x^2*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/6*x*(x^2+a^(1/3))^(5/2)-1/24*a^(1/3)*x*(x^2+a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2+a^(1/3))-1/16*a*log(x+sqrt(x^2+a^(1/3))),a>0)",
+        "f(x^2*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/6*x*(x^2-a^(1/3))^(5/2)+1/24*a^(1/3)*x*(x^2-a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2-a^(1/3))+1/16*a*log(x+sqrt(x^2-a^(1/3))),a>0)",
+        "f(x^3*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/7*(x^2+a^(1/3))^(7/2)-1/5*a^(1/3)*(x^2+a^(1/3))^(5/2),a>0)",
+        "f(x^3*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/7*(x^2-a^(1/3))^(7/2)+1/5*a^(1/3)*(x^2-a^(1/3))^(5/2),a>0)",
+        "f(1/(x-a)/sqrt(x^2-a^2),-sqrt(x^2-a^2)/a/(x-a))",
+        "f(1/(x+a)/sqrt(x^2-a^2),sqrt(x^2-a^2)/a/(x+a))",
+        "f(sqrt(a-x^2),1/2*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(abs(a)))))",
+        "f(1/x*1/sqrt(a-x^2),-1/sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)",
+        "f(sqrt(a-x^2)/x,sqrt(a-x^2)-sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)",
+        "f(x/sqrt(a-x^2),-sqrt(a-x^2))",
+        "f(x*sqrt(a-x^2),-1/3*(a-x^2)^(3/2))",
+        "f(x^2*sqrt(a-x^2),-x/4*(a-x^2)^(3/2)+1/8*a*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(a))),a>0)",
+        "f(x^3*sqrt(a-x^2),(-1/5*x^2-2/15*a)*(a-x^2)^(3/2),a>0)",
+        "f(x^2/sqrt(a-x^2),-x/2*sqrt(a-x^2)+a/2*arcsin(x/sqrt(a)),a>0)",
+        "f(1/x^2*1/sqrt(a-x^2),-sqrt(a-x^2)/a/x,a>0)",
+        "f(sqrt(a-x^2)/x^2,-sqrt(a-x^2)/x-arcsin(x/sqrt(a)),a>0)",
+        "f(sqrt(a-x^2)/x^3,-1/2*sqrt(a-x^2)/x^2+1/2*log((sqrt(a)+sqrt(a-x^2))/abs(x))/sqrt(a),a>0)",
+        "f(sqrt(a-x^2)/x^4,-1/3*(a-x^2)^(3/2)/a/x^3,a>0)",
+        "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*log(x*sqrt(a)+sqrt(a*x^2+b))/2/sqrt(a),and(number(a>0),a>0))",
+        "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*arcsin(x*sqrt(-a/b))/2/sqrt(-a),and(number(a<0),a<0))",
+        "f(1/sqrt(a*x^2+b),log(x*sqrt(a)+sqrt(a*x^2+b))/sqrt(a),and(number(a>0),a>0))",
+        "f(1/sqrt(a*x^2+b),arcsin(x*sqrt(-a/b))/sqrt(-a),and(number(a<0),a<0))",
+        "f(x/sqrt(a*x^2+b),sqrt(a*x^2+b)/a)",
+        "f(x*sqrt(a*x^2+b),(a*x^2+b)^(3/2)/(3*a))",
+        "f(1/(a*x^2+b)^(3/2),x/(b*sqrt(a*x^2+b)))",
+        "f(x/(a*x^2+b)^(3/2),-1/(a*sqrt(a*x^2+b)))",
+        "f(sin(a*x),-cos(a*x)/a)",
+        "f(cos(a*x),sin(a*x)/a)",
+        "f(tan(a*x),-log(cos(a*x))/a)",
+        "f(1/tan(a*x),log(sin(a*x))/a)",
+        "f(1/cos(a*x),log(tan(pi/4+a*x/2))/a)",
+        "f(1/sin(a*x),log(tan(a*x/2))/a)",
+        "f(sin(a*x)^2,x/2-sin(2*a*x)/(4*a))",
+        "f(sin(a*x)^3,-cos(a*x)*(sin(a*x)^2+2)/(3*a))",
+        "f(sin(a*x)^4,3/8*x-sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))",
+        "f(cos(a*x)^2,x/2+sin(2*a*x)/(4*a))",
+        "f(cos(a*x)^3,sin(a*x)*(cos(a*x)^2+2)/(3*a))",
+        "f(cos(a*x)^4,3/8*x+sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))",
+        "f(1/sin(a*x)^2,-1/(a*tan(a*x)))",
+        "f(1/cos(a*x)^2,tan(a*x)/a)",
+        "f(sin(a*x)*cos(a*x),sin(a*x)^2/(2*a))",
+        "f(sin(a*x)^2*cos(a*x)^2,-sin(4*a*x)/(32*a)+x/8)",
+        "f(sin(a*x)/cos(a*x)^2,1/(a*cos(a*x)))",
+        "f(sin(a*x)^2/cos(a*x),(log(tan(pi/4+a*x/2))-sin(a*x))/a)",
+        "f(cos(a*x)/sin(a*x)^2,-1/(a*sin(a*x)))",
+        "f(1/(sin(a*x)*cos(a*x)),log(tan(a*x))/a)",
+        "f(1/(sin(a*x)*cos(a*x)^2),(1/cos(a*x)+log(tan(a*x/2)))/a)",
+        "f(1/(sin(a*x)^2*cos(a*x)),(log(tan(pi/4+a*x/2))-1/sin(a*x))/a)",
+        "f(1/(sin(a*x)^2*cos(a*x)^2),-2/(a*tan(2*a*x)))",
+        "f(sin(a+b*x),-cos(a+b*x)/b)",
+        "f(cos(a+b*x),sin(a+b*x)/b)",
+        "f(1/(b+b*sin(a*x)),-tan(pi/4-a*x/2)/a/b)",
+        "f(1/(b-b*sin(a*x)),tan(pi/4+a*x/2)/a/b)",
+        "f(1/(b+b*cos(a*x)),tan(a*x/2)/a/b)",
+        "f(1/(b-b*cos(a*x)),-1/tan(a*x/2)/a/b)",
+        "f(1/(a+b*sin(x)),1/sqrt(b^2-a^2)*log((a*tan(x/2)+b-sqrt(b^2-a^2))/(a*tan(x/2)+b+sqrt(b^2-a^2))),b^2-a^2)",
+        "f(1/(a+b*cos(x)),1/sqrt(b^2-a^2)*log((sqrt(b^2-a^2)*tan(x/2)+a+b)/(sqrt(b^2-a^2)*tan(x/2)-a-b)),b^2-a^2)",
+        "f(x*sin(a*x),sin(a*x)/a^2-x*cos(a*x)/a)",
+        "f(x^2*sin(a*x),2*x*sin(a*x)/a^2-(a^2*x^2-2)*cos(a*x)/a^3)",
+        "f(x*cos(a*x),cos(a*x)/a^2+x*sin(a*x)/a)",
+        "f(x^2*cos(a*x),2*x*cos(a*x)/a^2+(a^2*x^2-2)*sin(a*x)/a^3)",
+        "f(arcsin(a*x),x*arcsin(a*x)+sqrt(1-a^2*x^2)/a)",
+        "f(arccos(a*x),x*arccos(a*x)-sqrt(1-a^2*x^2)/a)",
+        "f(arctan(a*x),x*arctan(a*x)-1/2*log(1+a^2*x^2)/a)",
+        "f(x*log(a*x),x^2*log(a*x)/2-x^2/4)",
+        "f(x^2*log(a*x),x^3*log(a*x)/3-1/9*x^3)",
+        "f(log(x)^2,x*log(x)^2-2*x*log(x)+2*x)",
+        "f(1/x*1/(a+log(x)),log(a+log(x)))",
+        "f(1/x*1/log(a*x),log(log(a*x)))",
+        "f(log(a*x+b),(a*x+b)*log(a*x+b)/a-x)",
+        "f(log(a*x+b)/x^2,a/b*log(x)-(a*x+b)*log(a*x+b)/b/x)",
+        "f(sinh(x),cosh(x))",
+        "f(cosh(x),sinh(x))",
+        "f(tanh(x),log(cosh(x)))",
+        "f(x*sinh(x),x*cosh(x)-sinh(x))",
+        "f(x*cosh(x),x*sinh(x)-cosh(x))",
+        "f(sinh(x)^2,sinh(2*x)/4-x/2)",
+        "f(tanh(x)^2,x-tanh(x))",
+        "f(cosh(x)^2,sinh(2*x)/4+x/2)",
+        "f(x^3*exp(a*x^2),exp(a*x^2)*(x^2/a-1/(a^2))/2)",
+        "f(x^3*exp(a*x^2+b),exp(a*x^2)*exp(b)*(x^2/a-1/(a^2))/2)",
+        "f(exp(a*x^2),-i*sqrt(pi)*erf(i*sqrt(a)*x)/sqrt(a)/2)",
+        "f(erf(a*x),x*erf(a*x)+exp(-a^2*x^2)/a/sqrt(pi))",
+        "f(x^2*(1-x^2)^(3/2),(x*sqrt(1-x^2)*(-8*x^4+14*x^2-3)+3*arcsin(x))/48)",
+        "f(x^2*(1-x^2)^(5/2),(x*sqrt(1-x^2)*(48*x^6-136*x^4+118*x^2-15)+15*arcsin(x))/384)",
+        "f(x^4*(1-x^2)^(3/2),(-x*sqrt(1-x^2)*(16*x^6-24*x^4+2*x^2+3)+3*arcsin(x))/128)",
+        "f(x*exp(a*x),exp(a*x)*(a*x-1)/(a^2))",
+        "f(x*exp(a*x+b),exp(a*x+b)*(a*x-1)/(a^2))",
+        "f(x^2*exp(a*x),exp(a*x)*(a^2*x^2-2*a*x+2)/(a^3))",
+        "f(x^2*exp(a*x+b),exp(a*x+b)*(a^2*x^2-2*a*x+2)/(a^3))",
+        "f(x^3*exp(a*x),exp(a*x)*x^3/a-3/a*integral(x^2*exp(a*x),x))",
+        "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
+      ];
+      function Eval_integral(p1) {
+        return at_1.evalAtValue(p1, (p) => float_1.evalExactly(evalIntegral, p));
+      }
+      exports.Eval_integral = Eval_integral;
+      function evalIntegral(p1) {
+        misc_1.checkArgCount(p1, 1, Infinity);
+        let n = 0;
+        let F = eval_1.Eval(defs_1.cadr(p1));
+        if (decimals_1.hasDouble(F)) {
+          return float_1.evalExactly(evalIntegral, list_1.makeList(defs_1.car(p1), F, ...p1.tail().slice(1)));
+        }
+        p1 = defs_1.cdr(p1);
+        p1 = defs_1.cdr(p1);
+        const p2 = eval_1.Eval(defs_1.car(p1));
+        let N, X;
+        if (p2 === symbol_1.symbol(defs_1.NIL)) {
+          X = guess_1.guess(F);
+          N = symbol_1.symbol(defs_1.NIL);
+        } else if (defs_1.isNumericAtom(p2)) {
+          X = guess_1.guess(F);
+          N = p2;
+        } else {
+          X = p2;
+          p1 = defs_1.cdr(p1);
+          N = eval_1.Eval(defs_1.car(p1));
+        }
+        while (true) {
+          if (defs_1.isNumericAtom(N)) {
+            n = bignum_1.nativeInt(N);
+            if (isNaN(n)) {
+              run_1.stop("nth integral: check n");
+            }
+          } else {
+            n = 1;
+          }
+          let temp = F;
+          if (n >= 0) {
+            for (let i = 0; i < n; i++) {
+              const I = integral(temp, X);
+              if (integral_heuristic_1.isFinalForm(I)) {
+                temp = I;
+                continue;
+              }
+              const G = withoutConstant(I, X);
+              temp = find_1.Find(temp, symbol_1.symbol(defs_1.LOG)) ? G : integral_heuristic_1.realRootLogs(realLogs(G, X), X);
+            }
+          } else {
+            n = -n;
+            for (let i = 0; i < n; i++) {
+              temp = derivative_1.derivative(temp, X);
+            }
+          }
+          F = temp;
+          if (N === symbol_1.symbol(defs_1.NIL)) {
+            break;
+          }
+          if (defs_1.isNumericAtom(N)) {
+            p1 = defs_1.cdr(p1);
+            N = eval_1.Eval(defs_1.car(p1));
+            if (N === symbol_1.symbol(defs_1.NIL)) {
+              break;
+            }
+            if (!defs_1.isNumericAtom(N)) {
+              X = N;
+              p1 = defs_1.cdr(p1);
+              N = eval_1.Eval(defs_1.car(p1));
+            }
+          } else {
+            X = N;
+            p1 = defs_1.cdr(p1);
+            N = eval_1.Eval(defs_1.car(p1));
+          }
+        }
+        return F;
+      }
+      function withoutConstant(F, X) {
+        return defs_1.isadd(F) ? F.tail().filter((t) => find_1.Find(t, X) || !defs_1.isdouble(float_1.zzfloat(t))).reduce(add_1.add, defs_1.Constants.zero) : F;
+      }
+      function realLogs(F, X) {
+        const terms = defs_1.isadd(F) ? F.tail() : [F];
+        return terms.reduce((acc, t) => add_1.add(acc, realLogTerm(t, X)), defs_1.Constants.zero);
+      }
+      exports.realLogs = realLogs;
+      function realLogTerm(t, X) {
+        const factors = defs_1.ismultiply(t) ? t.tail() : [t];
+        const withX = factors.filter((f) => find_1.Find(f, X));
+        const log = withX[0];
+        if (withX.length !== 1 || defs_1.car(log) !== symbol_1.symbol(defs_1.LOG)) {
+          return t;
+        }
+        const u = defs_1.cadr(log);
+        if (assume_1.isReal(u) !== true || assume_1.isPositive(u)) {
+          return t;
+        }
+        const c = factors.filter((f) => f !== log).reduce(multiply_1.multiply, defs_1.Constants.one);
+        return multiply_1.multiply(c, log_1.logarithm(abs_1.abs(u)));
+      }
+      function integral(F, X, depth = 0) {
+        const q = quantity_1.mapQuantity(F, (magnitude) => integral(magnitude, X, depth));
+        if (q) {
+          return q;
+        }
+        if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
+          return piecewise_1.piecewiseIntegral(piecewise_1.extremaAsCases(F, X), X) || integral(piecewise_1.extremaAsAbs(F, X), X, depth);
+        }
+        if (piecewise_1.hasPiecewise(F)) {
+          return piecewise_1.piecewiseIntegral(F, X) || list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
+        }
+        const real = integral_heuristic_1.realTrigReciprocal(F, X, depth);
+        if (real !== void 0) {
+          return real;
+        }
+        const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) || integral_heuristic_1.biquadraticDenominator(F, X, depth) : void 0;
+        if (cubic !== void 0) {
+          return cubic;
+        }
+        let integ;
+        if (defs_1.isadd(F)) {
+          try {
+            integ = integral_of_sum(F, X, depth);
+            if (integral_heuristic_1.isFinalForm(integ)) {
+              return integ;
+            }
+          } catch (e) {
+            const P = productRule(F, X, depth);
+            if (P === void 0) {
+              throw e;
+            }
+            integ = P;
+          }
+        } else if (defs_1.ismultiply(F)) {
+          integ = integral_of_product(F, X);
+        } else {
+          integ = integral_of_form(F, X);
+        }
+        if (find_1.Find(integ, symbol_1.symbol(defs_1.INTEGRAL))) {
+          const open = depth === 0 ? integralOfUnknown(F, X, integ) : void 0;
+          if (open !== void 0) {
+            return open;
+          }
+          if (isrationalfunction(F, X)) {
+            const B = integral_algebraic_1.binomialDenominator(F, X);
+            if (B !== void 0) {
+              return B;
+            }
+            const G = expand_1.apart(F, X);
+            if (!misc_1.equal(G, F)) {
+              return integral(G, X, depth);
+            }
+          }
+          const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
+          if (H === void 0) {
+            if (depth === 0 && hasUnknownFunction(F, X)) {
+              const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
+              return multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), G, X));
+            }
+            run_1.stop("integral: sorry, could not find a solution");
+          }
+          if (integral_heuristic_1.isFinalForm(H)) {
+            return H;
+          }
+          integ = H;
+        }
+        return eval_1.Eval(simplify_1.simplify(integ));
+      }
+      exports.integral = integral;
+      function hasUnknownFunction(F, X) {
+        if (!defs_1.iscons(F) || !find_1.Find(F, X)) {
+          return false;
+        }
+        const f = defs_1.car(F);
+        return defs_1.issymbol(f) && symbol_1.is_usr_symbol(f) && symbol_1.get_binding(f) === f && f !== symbol_1.symbol(defs_1.SYMBOL_D) && !soft_builtins_1.softBuiltin(f.printname) || F.tail().some((p) => hasUnknownFunction(p, X));
+      }
+      exports.hasUnknownFunction = hasUnknownFunction;
+      function integralOfUnknown(F, X, integ) {
+        if (!defs_1.isadd(F) || !hasUnknownFunction(F, X)) {
+          return void 0;
+        }
+        try {
+          return productRule(F, X, 0) || integ;
+        } catch (e) {
+          return integ;
+        }
+      }
+      function productRule(F, X, depth) {
+        const terms = defs_1.isadd(F) ? F.tail() : [F];
+        for (const term of terms) {
+          const factors = defs_1.ismultiply(term) ? term.tail() : [term];
+          const D = factors.find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.DERIVATIVE) && misc_1.equal(defs_1.caddr(f), X));
+          if (!D) {
+            continue;
+          }
+          const P = factors.reduce((acc, f) => multiply_1.multiply(acc, f === D ? defs_1.cadr(D) : f), defs_1.Constants.one);
+          const rest = eval_1.Eval(add_1.add(F, multiply_1.multiply(defs_1.Constants.negOne, derivative_1.derivative(P, X))));
+          if ((defs_1.isadd(rest) ? rest.tail().length : 1) < terms.length) {
+            return add_1.add(P, integral(rest, X, depth + 1));
+          }
+        }
+        return void 0;
+      }
+      function isrationalfunction(F, X) {
+        const ispoly = (p) => !find_1.Find(p, X) || is_1.ispolyfactoredorexpandedform(p, X);
+        return ispoly(numerator_1.numerator(F)) && ispoly(denominator_1.denominator(F));
+      }
+      function integral_of_sum(F, X, depth) {
+        const parts = F.tail().map((t) => integral(t, X, depth));
+        const isFinal = depth === 0 && parts.some(integral_heuristic_1.isFinalForm);
+        const sum = parts.map((p) => isFinal && !integral_heuristic_1.isFinalForm(p) ? realLogs(p, X) : p).reduce(add_1.add, defs_1.Constants.zero);
+        return isFinal ? integral_heuristic_1.finished(sum) : sum;
+      }
+      function integral_of_product(F, X) {
+        const [constantExpr, variableExpr] = partition_1.partition(F, X);
+        return multiply_1.multiply(constantExpr, integral_of_form(variableExpr, X));
+      }
+      function integral_of_form(F, X) {
+        const hc = italu_hashcode(F, X).toFixed(6);
+        const tab = hashed_itab[hc];
+        if (!tab) {
+          return list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
+        }
+        const [p3, _] = transform_1.transform(F, X, tab, false);
+        if (p3 === symbol_1.symbol(defs_1.NIL)) {
+          return list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
+        }
+        return p3;
+      }
+      var hashcode_values = {
+        "x": 0.95532,
+        "constexp": 1.43762,
+        "constant": 1.1441659362941434,
+        "constbase": 1.2036412230421882,
+        "sin": 1.7330548251830322,
+        "arcsin": 1.6483368529465805,
+        "cos": 1.0586721236863401,
+        "arccos": 1.8405225918106694,
+        "tan": 1.1224943776292506,
+        "arctan": 1.1297397925394963,
+        "sinh": 1.8176164926060079,
+        "cosh": 1.9404934661708022,
+        "tanh": 1.6421307715103122,
+        "log": 1.477443701354924,
+        "erf": 1.0825269225702916
+      };
+      function italu_hashcode(u, x) {
+        if (defs_1.issymbol(u)) {
+          if (misc_1.equal(u, x)) {
+            return hashcode_values.x;
+          } else {
+            return hashcode_values.constant;
+          }
+        } else if (defs_1.iscons(u)) {
+          const sym = defs_1.car(u);
+          switch (defs_1.issymbol(sym) && sym.printname) {
+            case defs_1.ADD:
+              return hash_addition(defs_1.cdr(u), x);
+            case defs_1.MULTIPLY:
+              return hash_multiplication(defs_1.cdr(u), x);
+            case defs_1.POWER:
+              return hash_power(defs_1.cadr(u), defs_1.caddr(u), x);
+            case defs_1.EXP:
+              return hash_power(symbol_1.symbol(defs_1.E), defs_1.cadr(u), x);
+            case defs_1.SQRT:
+              var half = bignum_1.double(0.5);
+              return hash_power(defs_1.cadr(u), half, x);
+            default:
+              return hash_function(u, x);
+          }
+        }
+        return hashcode_values.constant;
+      }
+      function hash_function(u, x) {
+        if (!find_1.Find(defs_1.cadr(u), x)) {
+          return hashcode_values.constant;
+        }
+        const name = defs_1.car(u);
+        const arg_hash = italu_hashcode(defs_1.cadr(u), x);
+        const base = hashcode_values[name.printname];
+        if (!base) {
+          return NaN;
+        }
+        return Math.pow(base, arg_hash);
+      }
+      function hash_addition(terms, x) {
+        const term_set = {};
+        while (defs_1.iscons(terms)) {
+          const term = defs_1.car(terms);
+          terms = defs_1.cdr(terms);
+          let term_hash = 0;
+          if (find_1.Find(term, x)) {
+            term_hash = italu_hashcode(term, x);
+          } else {
+            term_hash = hashcode_values.constant;
+          }
+          term_set[term_hash.toFixed(6)] = true;
+        }
+        let sum = 0;
+        for (let k of Object.keys(term_set || {})) {
+          const v = term_set[k];
+          sum = sum + Number(k);
+        }
+        return sum;
+      }
+      function hash_multiplication(terms, x) {
+        let product = 1;
+        if (defs_1.iscons(terms)) {
+          [...terms].forEach((term) => {
+            if (find_1.Find(term, x)) {
+              product = product * italu_hashcode(term, x);
+            }
+          });
+        }
+        return product;
+      }
+      function hash_power(base, power, x) {
+        let base_hash = hashcode_values.constant;
+        let exp_hash = hashcode_values.constexp;
+        if (find_1.Find(base, x)) {
+          base_hash = italu_hashcode(base, x);
+        }
+        if (find_1.Find(power, x)) {
+          exp_hash = italu_hashcode(power, x);
+        } else {
+          if (base_hash === hashcode_values.constant) {
+            return hashcode_values.constant;
+          }
+          if (is_1.isminusone(power)) {
+            exp_hash = -1;
+          } else if (is_1.isoneovertwo(power)) {
+            exp_hash = 0.5;
+          } else if (is_1.isminusoneovertwo(power)) {
+            exp_hash = -0.5;
+          } else if (is_1.equalq(power, 2, 1)) {
+            exp_hash = 2;
+          } else if (is_1.equalq(power, -2, 1)) {
+            exp_hash = -2;
+          }
+        }
+        return Math.pow(base_hash, exp_hash);
+      }
+      function make_hashed_itab() {
+        const tab = {};
+        for (let s of Array.from(itab)) {
+          const f = scan_1.scan_meta(s);
+          const u = defs_1.cadr(f);
+          const h = italu_hashcode(u, symbol_1.symbol(defs_1.METAX));
+          const key = h.toFixed(6);
+          if (!tab[key]) {
+            tab[key] = [];
+          }
+          tab[key].push(s);
+        }
+        console.log(`hashed_itab = ${JSON.stringify(tab, null, 2)}`);
+        return tab;
+      }
+      exports.make_hashed_itab = make_hashed_itab;
+      var hashed_itab = {
+        "1.144166": ["f(a,a*x)"],
+        "1.046770": [
+          "f(1/x,log(-x),and(number(x<0),x<0))",
+          "f(1/x,log(x))"
+        ],
+        "0.936400": ["f(x^a,x^(a+1)/(a+1))"],
+        "1.095727": ["f(x^(-2),-x^(-1))"],
+        "1.023118": ["f(x^(-1/2),2*x^(1/2))"],
+        "0.977405": ["f(x^(1/2),2/3*x^(3/2))"],
+        "0.955320": ["f(x,x^2/2)"],
+        "0.912636": ["f(x^2,x^3/3)"],
+        "1.137302": [
+          "f(exp(a*x),1/a*exp(a*x))",
+          "f(a^x,a^x/log(a),a>0)"
+        ],
+        "1.326774": ["f(exp(a*x+b),1/a*exp(a*x+b))"],
+        "1.080259": ["f(x*exp(a*x^2),exp(a*x^2)/(2*a))"],
+        "1.260228": ["f(x*exp(a*x^2+b),exp(a*x^2+b)/(2*a))"],
+        "1.451902": ["f(log(a*x),x*log(a*x)-x)"],
+        "0.486192": [
+          "f(1/(a+x^2),1/sqrt(a)*arctan(x/sqrt(a)),a>0)",
+          "f(1/(a-x^2),1/sqrt(a)*arctanh(x/sqrt(a)),a>0)",
+          "f(1/(a+b*x^2),1/sqrt(a*b)*arctan(x*sqrt(a*b)/a),a*b>0)",
+          "f(1/(a+b*x^2),1/(2*sqrt(-a*b))*log((a+x*sqrt(-a*b))/(a-x*sqrt(-a*b))),a*b<0)"
+        ],
+        "0.697274": [
+          "f(1/sqrt(a-x^2),arcsin(x/(sqrt(a))),a>0)",
+          "f(1/sqrt(a-x^2),-i*log(x+sqrt(x^2-a)),a<0)",
+          "f(1/sqrt(a+x^2),log(x+sqrt(a+x^2)))",
+          "f(1/sqrt(x^2+a),log(x+sqrt(x^2+a)))",
+          "f(1/sqrt(a*x^2+b),log(x*sqrt(a)+sqrt(a*x^2+b))/sqrt(a),and(number(a>0),a>0))",
+          "f(1/sqrt(a*x^2+b),arcsin(x*sqrt(-a/b))/sqrt(-a),and(number(a<0),a<0))"
+        ],
+        "0.476307": ["f(1/(a+b*x),1/b*log(a+b*x))"],
+        "0.226868": ["f(1/(a+b*x)^2,-1/(b*(a+b*x)))"],
+        "2.904531": ["f(1/(a+b*x)^3,-1/(2*b)*1/(a+b*x)^2)"],
+        "0.455026": ["f(x/(a+b*x),x/b-a*log(a+b*x)/b/b)"],
+        "0.216732": ["f(x/(a+b*x)^2,1/b^2*(log(a+b*x)+a/(a+b*x)))"],
+        "0.434695": [
+          "f(x^2/(a+b*x),x^2/(2*b)-a*x/b^2+a^2*log(a+b*x)/b^3)"
+        ],
+        "0.207048": ["f(x^2/(a+b*x)^2,1/b^3*(a+b*x-2*a*log(a+b*x)-a^2/(a+b*x)))"],
+        "2.650781": [
+          "f(x^2/(a+b*x)^3,1/b^3*(log(a+b*x)+2*a/(a+b*x)-1/2*a^2/(a+b*x)^2))"
+        ],
+        "0.498584": ["f(1/x*1/(a+b*x),-1/a*log((a+b*x)/x))"],
+        "0.237479": ["f(1/x*1/(a+b*x)^2,1/a*1/(a+b*x)-1/a^2*log((a+b*x)/x))"],
+        "3.040375": [
+          "f(1/x*1/(a+b*x)^3,1/a^3*(1/2*((2*a+b*x)/(a+b*x))^2+log(x/(a+b*x))))"
+        ],
+        "0.521902": ["f(1/x^2*1/(a+b*x),-1/(a*x)+b/a^2*log((a+b*x)/x))"],
+        "0.446014": [
+          "f(1/x^3*1/(a+b*x),(2*b*x-a)/(2*a^2*x^2)+b^2/a^3*log(x/(a+b*x)))"
+        ],
+        "0.248586": [
+          "f(1/x^2*1/(a+b*x)^2,-(a+2*b*x)/(a^2*x*(a+b*x))+2*b/a^3*log((a+b*x)/x))"
+        ],
+        "0.464469": ["f(x/(a+b*x^2),1/2*1/b*log(a+b*x^2))"],
+        "0.443716": ["f(x^2/(a+b*x^2),x/b-a/b*integral(1/(a+b*x^2),x))"],
+        "0.236382": [
+          "f(1/(a+b*x^2)^2,x/(2*a*(a+b*x^2))+1/2*1/a*integral(1/(a+b*x^2),x))"
+        ],
+        "0.508931": ["f(1/x*1/(a+b*x^2),1/2*1/a*log(x^2/(a+b*x^2)))"],
+        "0.532733": ["f(1/x^2*1/(a+b*x^2),-1/(a*x)-b/a*integral(1/(a+b*x^2),x))"],
+        "0.480638": [
+          "f(1/(a+b*x^3),(a/b)^(1/3)/(3*a)*(log(x+(a/b)^(1/3))-1/2*log(x^2-(a/b)^(1/3)*x+(a/b)^(2/3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))/((a/b)^(1/3)*sqrt(3)))),and(number(a*b>0),a*b>0))",
+          "f(1/(a+b*x^3),-(-a/b)^(1/3)/(3*a)*(log(x-(-a/b)^(1/3))-1/2*log(x^2+(-a/b)^(1/3)*x+(-a/b)^(2/3))-sqrt(3)*arctan((2*x+(-a/b)^(1/3))/((-a/b)^(1/3)*sqrt(3)))),and(number(a*b<0),a*b<0))",
+          "f(1/(a+b*x^3),1/3*1/a*(a/b)^(1/3)*(1/2*log(((a/b)^(1/3)+x)^3/(a+b*x^3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))*(a/b)^(-1/3)/sqrt(3))))"
+        ],
+        "0.438648": ["f(x^2/(a+b*x^3),1/3*1/b*log(a+b*x^3))"],
+        "0.459164": [
+          "f(x/(a+b*x^4),1/2*sqrt(b/a)/b*arctan(x^2*sqrt(b/a)),a*b>0)",
+          "f(x/(a+b*x^4),1/4*sqrt(-b/a)/b*log((x^2-sqrt(-a/b))/(x^2+sqrt(-a/b))),a*b<0)"
+        ],
+        "0.450070": ["f(x^3/(a+b*x^4),1/4*1/b*log(a+b*x^4))"],
+        "1.448960": ["f(sqrt(a+b*x),2/3*1/b*(a+b*x)^(3/2))"],
+        "1.384221": ["f(x*sqrt(a+b*x),-2*(2*a-3*b*x)*(a+b*x)^(3/2)/15/b^2)"],
+        "1.322374": [
+          "f(x^2*sqrt(a+b*x),2*(8*a^2-12*a*b*x+15*b^2*x^2)*(a+b*x)^(3/2)/105/b^3)"
+        ],
+        "1.516728": [
+          "f(sqrt(a+b*x)/x,2*sqrt(a+b*x)+a*integral(1/x*1/sqrt(a+b*x),x))"
+        ],
+        "1.587665": [
+          "f(sqrt(a+b*x)/x^2,-sqrt(a+b*x)/x+b/2*integral(1/x*1/sqrt(a+b*x),x))"
+        ],
+        "0.690150": ["f(1/sqrt(a+b*x),2*sqrt(a+b*x)/b)"],
+        "0.659314": ["f(x/sqrt(a+b*x),-2/3*(2*a-b*x)*sqrt(a+b*x)/b^2)"],
+        "0.629856": [
+          "f(x^2/sqrt(a+b*x),2/15*(8*a^2-4*a*b*x+3*b^2*x^2)*sqrt(a+b*x)/b^3)"
+        ],
+        "0.722428": [
+          "f(1/x*1/sqrt(a+b*x),1/sqrt(a)*log((sqrt(a+b*x)-sqrt(a))^2/abs(x)),a>0)",
+          "f(1/x*1/sqrt(a+b*x),2/sqrt(-a)*arctan(sqrt(-(a+b*x)/a)),a<0)"
+        ],
+        "0.756216": [
+          "f(1/x^2*1/sqrt(a+b*x),-sqrt(a+b*x)/a/x-1/2*b/a*integral(1/x*1/sqrt(a+b*x),x))"
+        ],
+        "1.434156": [
+          "f(sqrt(x^2+a),1/2*(x*sqrt(x^2+a)+a*log(x+sqrt(x^2+a))))",
+          "f(sqrt(a-x^2),1/2*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(abs(a)))))",
+          "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*log(x*sqrt(a)+sqrt(a*x^2+b))/2/sqrt(a),and(number(a>0),a>0))",
+          "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*arcsin(x*sqrt(-a/b))/2/sqrt(-a),and(number(a<0),a<0))"
+        ],
+        "0.729886": [
+          "f(1/x*1/sqrt(x^2+a),arctan(sqrt(x^2+a)/sqrt(-a))/sqrt(-a),a<0)",
+          "f(1/x*1/sqrt(x^2+a),-1/sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
+          "f(1/x*1/sqrt(a-x^2),-1/sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)"
+        ],
+        "1.501230": [
+          "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
+          "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(-a)*arctan(sqrt(x^2+a)/sqrt(-a)),a<0)",
+          "f(sqrt(a-x^2)/x,sqrt(a-x^2)-sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)"
+        ],
+        "0.666120": [
+          "f(x/sqrt(x^2+a),sqrt(x^2+a))",
+          "f(x/sqrt(a-x^2),-sqrt(a-x^2))",
+          "f(x/sqrt(a*x^2+b),sqrt(a*x^2+b)/a)"
+        ],
+        "1.370077": [
+          "f(x*sqrt(x^2+a),1/3*(x^2+a)^(3/2))",
+          "f(x*sqrt(a-x^2),-1/3*(a-x^2)^(3/2))",
+          "f(x*sqrt(a*x^2+b),(a*x^2+b)^(3/2)/(3*a))"
+        ],
+        "1.730087": [
+          "f(sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2+a^(1/3))^(3/2)+3/2*a^(1/3)*x*sqrt(x^2+a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2+a^(1/3)))))",
+          "f(sqrt(-a+x^6-3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2-a^(1/3))^(3/2)-3/2*a^(1/3)*x*sqrt(x^2-a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2-a^(1/3)))))"
+        ],
+        "0.578006": [
+          "f(1/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),x/a^(1/3)/sqrt(x^2+a^(1/3)))"
+        ],
+        "0.552180": [
+          "f(x/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),-1/sqrt(x^2+a^(1/3)))"
+        ],
+        "1.652787": [
+          "f(x*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/5*(x^2+a^(1/3))^(5/2))"
+        ],
+        "1.308862": [
+          "f(x^2*sqrt(x^2+a),1/4*x*(x^2+a)^(3/2)-1/8*a*x*sqrt(x^2+a)-1/8*a^2*log(x+sqrt(x^2+a)))",
+          "f(x^2*sqrt(a-x^2),-x/4*(a-x^2)^(3/2)+1/8*a*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(a))),a>0)"
+        ],
+        "1.342944": [
+          "f(x^3*sqrt(x^2+a),(1/5*x^2-2/15*a)*(x^2+a)^(3/2),and(number(a>0),a>0))",
+          "f(x^3*sqrt(x^2+a),(x^2+a)^(5/2)/5-a*(x^2+a)^(3/2)/3,and(number(a<0),a<0))",
+          "f(x^3*sqrt(a-x^2),(-1/5*x^2-2/15*a)*(a-x^2)^(3/2),a>0)",
+          "f(sqrt(a-x^2)/x^3,-1/2*sqrt(a-x^2)/x^2+1/2*log((sqrt(a)+sqrt(a-x^2))/abs(x))/sqrt(a),a>0)",
+          "f(sqrt(a-x^2)/x^4,-1/3*(a-x^2)^(3/2)/a/x^3,a>0)"
+        ],
+        "0.636358": [
+          "f(x^2/sqrt(x^2+a),1/2*x*sqrt(x^2+a)-1/2*a*log(x+sqrt(x^2+a)))",
+          "f(x^2/sqrt(a-x^2),-x/2*sqrt(a-x^2)+a/2*arcsin(x/sqrt(a)),a>0)"
+        ],
+        "0.652928": [
+          "f(x^3/sqrt(x^2+a),1/3*(x^2+a)^(3/2)-a*sqrt(x^2+a))",
+          "f(1/x^3*1/sqrt(x^2+a),-1/2*sqrt(x^2+a)/a/x^2+1/2*log((sqrt(a)+sqrt(x^2+a))/x)/a^(3/2),a>0)",
+          "f(1/x^3*1/sqrt(x^2-a),1/2*sqrt(x^2-a)/a/x^2+1/2*1/(a^(3/2))*arctan(sqrt(x^2-a)/a^(1/2)),a>0)"
+        ],
+        "0.764022": [
+          "f(1/x^2*1/sqrt(x^2+a),-sqrt(x^2+a)/a/x)",
+          "f(1/x^2*1/sqrt(a-x^2),-sqrt(a-x^2)/a/x,a>0)"
+        ],
+        "1.578940": [
+          "f(x^2*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/6*x*(x^2+a^(1/3))^(5/2)-1/24*a^(1/3)*x*(x^2+a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2+a^(1/3))-1/16*a*log(x+sqrt(x^2+a^(1/3))),a>0)",
+          "f(x^2*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/6*x*(x^2-a^(1/3))^(5/2)+1/24*a^(1/3)*x*(x^2-a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2-a^(1/3))+1/16*a*log(x+sqrt(x^2-a^(1/3))),a>0)"
+        ],
+        "1.620055": [
+          "f(x^3*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/7*(x^2+a^(1/3))^(7/2)-1/5*a^(1/3)*(x^2+a^(1/3))^(5/2),a>0)",
+          "f(x^3*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/7*(x^2-a^(1/3))^(7/2)+1/5*a^(1/3)*(x^2-a^(1/3))^(5/2),a>0)"
+        ],
+        "0.332117": [
+          "f(1/(x-a)/sqrt(x^2-a^2),-sqrt(x^2-a^2)/a/(x-a))",
+          "f(1/(x+a)/sqrt(x^2-a^2),sqrt(x^2-a^2)/a/(x+a))"
+        ],
+        "1.571443": [
+          "f(sqrt(a-x^2)/x^2,-sqrt(a-x^2)/x-arcsin(x/sqrt(a)),a>0)"
+        ],
+        "1.690994": ["f(sin(a*x),-cos(a*x)/a)"],
+        "1.055979": ["f(cos(a*x),sin(a*x)/a)"],
+        "1.116714": ["f(tan(a*x),-log(cos(a*x))/a)"],
+        "0.895484": ["f(1/tan(a*x),log(sin(a*x))/a)"],
+        "0.946989": ["f(1/cos(a*x),log(tan(pi/4+a*x/2))/a)"],
+        "0.591368": ["f(1/sin(a*x),log(tan(a*x/2))/a)"],
+        "2.859462": ["f(sin(a*x)^2,x/2-sin(2*a*x)/(4*a))"],
+        "2.128050": [
+          "f(sin(a*x)^3,-cos(a*x)*(sin(a*x)^2+2)/(3*a))",
+          "f(sin(a*x)^4,3/8*x-sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))"
+        ],
+        "1.115091": ["f(cos(a*x)^2,x/2+sin(2*a*x)/(4*a))"],
+        "1.081452": [
+          "f(cos(a*x)^3,sin(a*x)*(cos(a*x)^2+2)/(3*a))",
+          "f(cos(a*x)^4,3/8*x+sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))"
+        ],
+        "0.349716": ["f(1/sin(a*x)^2,-1/(a*tan(a*x)))"],
+        "0.896788": ["f(1/cos(a*x)^2,tan(a*x)/a)"],
+        "1.785654": ["f(sin(a*x)*cos(a*x),sin(a*x)^2/(2*a))"],
+        "3.188560": ["f(sin(a*x)^2*cos(a*x)^2,-sin(4*a*x)/(32*a)+x/8)"],
+        "1.516463": ["f(sin(a*x)/cos(a*x)^2,1/(a*cos(a*x)))"],
+        "2.707879": ["f(sin(a*x)^2/cos(a*x),(log(tan(pi/4+a*x/2))-sin(a*x))/a)"],
+        "0.369293": ["f(cos(a*x)/sin(a*x)^2,-1/(a*sin(a*x)))"],
+        "0.560019": ["f(1/(sin(a*x)*cos(a*x)),log(tan(a*x))/a)"],
+        "0.530332": ["f(1/(sin(a*x)*cos(a*x)^2),(1/cos(a*x)+log(tan(a*x/2)))/a)"],
+        "0.331177": [
+          "f(1/(sin(a*x)^2*cos(a*x)),(log(tan(pi/4+a*x/2))-1/sin(a*x))/a)"
+        ],
+        "0.313621": ["f(1/(sin(a*x)^2*cos(a*x)^2),-2/(a*tan(2*a*x)))"],
+        "3.172365": ["f(sin(a+b*x),-cos(a+b*x)/b)"],
+        "1.127162": ["f(cos(a+b*x),sin(a+b*x)/b)"],
+        "0.352714": [
+          "f(1/(b+b*sin(a*x)),-tan(pi/4-a*x/2)/a/b)",
+          "f(1/(b-b*sin(a*x)),tan(pi/4+a*x/2)/a/b)",
+          "f(1/(a+b*sin(x)),1/sqrt(b^2-a^2)*log((a*tan(x/2)+b-sqrt(b^2-a^2))/(a*tan(x/2)+b+sqrt(b^2-a^2))),b^2-a^2)"
+        ],
+        "0.454515": [
+          "f(1/(b+b*cos(a*x)),tan(a*x/2)/a/b)",
+          "f(1/(b-b*cos(a*x)),-1/tan(a*x/2)/a/b)",
+          "f(1/(a+b*cos(x)),1/sqrt(b^2-a^2)*log((sqrt(b^2-a^2)*tan(x/2)+a+b)/(sqrt(b^2-a^2)*tan(x/2)-a-b)),b^2-a^2)"
+        ],
+        "1.615441": ["f(x*sin(a*x),sin(a*x)/a^2-x*cos(a*x)/a)"],
+        "1.543263": ["f(x^2*sin(a*x),2*x*sin(a*x)/a^2-(a^2*x^2-2)*cos(a*x)/a^3)"],
+        "1.008798": ["f(x*cos(a*x),cos(a*x)/a^2+x*sin(a*x)/a)"],
+        "0.963724": ["f(x^2*cos(a*x),2*x*cos(a*x)/a^2+(a^2*x^2-2)*sin(a*x)/a^3)"],
+        "1.611938": ["f(arcsin(a*x),x*arcsin(a*x)+sqrt(1-a^2*x^2)/a)"],
+        "1.791033": ["f(arccos(a*x),x*arccos(a*x)-sqrt(1-a^2*x^2)/a)"],
+        "1.123599": ["f(arctan(a*x),x*arctan(a*x)-1/2*log(1+a^2*x^2)/a)"],
+        "1.387031": ["f(x*log(a*x),x^2*log(a*x)/2-x^2/4)"],
+        "1.325058": ["f(x^2*log(a*x),x^3*log(a*x)/3-1/9*x^3)"],
+        "2.108018": ["f(log(x)^2,x*log(x)^2-2*x*log(x)+2*x)"],
+        "0.403214": ["f(1/x*1/(a+log(x)),log(a+log(x)))"],
+        "0.720965": ["f(1/x*1/log(a*x),log(log(a*x)))"],
+        "2.269268": ["f(log(a*x+b),(a*x+b)*log(a*x+b)/a-x)"],
+        "2.486498": ["f(log(a*x+b)/x^2,a/b*log(x)-(a*x+b)*log(a*x+b)/b/x)"],
+        "1.769733": ["f(sinh(x),cosh(x))"],
+        "1.883858": ["f(cosh(x),sinh(x))"],
+        "1.606140": ["f(tanh(x),log(cosh(x)))"],
+        "1.690661": ["f(x*sinh(x),x*cosh(x)-sinh(x))"],
+        "1.799688": ["f(x*cosh(x),x*sinh(x)-cosh(x))"],
+        "3.131954": ["f(sinh(x)^2,sinh(2*x)/4-x/2)"],
+        "2.579685": ["f(tanh(x)^2,x-tanh(x))"],
+        "3.548923": ["f(cosh(x)^2,sinh(2*x)/4+x/2)"],
+        "1.058866": ["f(x^3*exp(a*x^2),exp(a*x^2)*(x^2/a-1/(a^2))/2)"],
+        "1.235270": ["f(x^3*exp(a*x^2+b),exp(a*x^2)*exp(b)*(x^2/a-1/(a^2))/2)"],
+        "1.130783": ["f(exp(a*x^2),-i*sqrt(pi)*erf(i*sqrt(a)*x)/sqrt(a)/2)"],
+        "1.078698": ["f(erf(a*x),x*erf(a*x)+exp(-a^2*x^2)/a/sqrt(pi))"],
+        "2.573650": [
+          "f(x^2*(1-x^2)^(3/2),(x*sqrt(1-x^2)*(-8*x^4+14*x^2-3)+3*arcsin(x))/48)",
+          "f(x^2*(1-x^2)^(5/2),(x*sqrt(1-x^2)*(48*x^6-136*x^4+118*x^2-15)+15*arcsin(x))/384)"
+        ],
+        "2.640666": [
+          "f(x^4*(1-x^2)^(3/2),(-x*sqrt(1-x^2)*(16*x^6-24*x^4+2*x^2+3)+3*arcsin(x))/128)"
+        ],
+        "1.086487": ["f(x*exp(a*x),exp(a*x)*(a*x-1)/(a^2))"],
+        "1.267493": ["f(x*exp(a*x+b),exp(a*x+b)*(a*x-1)/(a^2))"],
+        "1.037943": ["f(x^2*exp(a*x),exp(a*x)*(a^2*x^2-2*a*x+2)/(a^3))"],
+        "1.210862": ["f(x^2*exp(a*x+b),exp(a*x+b)*(a^2*x^2-2*a*x+2)/(a^3))"],
+        "1.064970": ["f(x^3*exp(a*x),exp(a*x)*x^3/a-3/a*integral(x^2*exp(a*x),x))"],
+        "1.242392": [
+          "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
+        ],
+        "2.820017": ["f(1/(a*x^2+b)^(3/2),x/(b*sqrt(a*x^2+b)))"],
+        "2.694019": ["f(x/(a*x^2+b)^(3/2),-1/(a*sqrt(a*x^2+b)))"],
+        "0.331992": [
+          "f(1/(x^2+a*x+b),2/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
+          "f(1/(x^2+a*x+b),log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b)))/sqrt(a^2-4*b),and(not(number(a^2-4*b)),a^2-4*b>0))"
+        ],
+        "0.317158": [
+          "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
+          "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/(2*sqrt(a^2-4*b))*log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b))),and(not(number(a^2-4*b)),a^2-4*b>0))"
+        ]
+      };
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/sgn.js
+  var require_sgn = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/sgn.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.sgn = exports.Eval_sgn = void 0;
+      var assume_1 = require_assume();
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var abs_1 = require_abs();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var mmul_1 = require_mmul();
+      var multiply_1 = require_multiply();
+      var quantity_1 = require_quantity();
+      function Eval_sgn(p1) {
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        return quantity_1.mapQuantity(arg, sgn, false) || sgn(arg);
+      }
+      exports.Eval_sgn = Eval_sgn;
+      function sgn(X) {
+        if (defs_1.isdouble(X)) {
+          if (X.d > 0) {
+            return defs_1.Constants.one;
+          }
+          if (X.d === 0) {
+            return defs_1.Constants.zero;
+          }
+          return defs_1.Constants.negOne;
+        }
+        if (defs_1.isrational(X)) {
+          if (defs_1.MSIGN(mmul_1.mmul(X.q.a, X.q.b)) === -1) {
+            return defs_1.Constants.negOne;
+          }
+          if (defs_1.MZERO(mmul_1.mmul(X.q.a, X.q.b))) {
+            return defs_1.Constants.zero;
+          }
+          return defs_1.Constants.one;
+        }
+        if (is_1.iscomplexnumber(X)) {
+          return multiply_1.divide(X, abs_1.absval(X));
+        }
+        const known = assume_1.facts(X);
+        if (known.positive || known.negative || known.zero) {
+          return known.positive ? defs_1.Constants.one : known.negative ? defs_1.Constants.negOne : defs_1.Constants.zero;
+        }
+        if (is_1.isnegativeterm(X)) {
+          return multiply_1.multiply(list_1.makeList(symbol_1.symbol(defs_1.SGN), multiply_1.negate(X)), defs_1.Constants.negOne);
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.SGN), X);
+      }
+      exports.sgn = sgn;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/sinh.js
+  var require_sinh = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/sinh.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.ysinh = exports.Eval_sinh = void 0;
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var quantity_1 = require_quantity();
+      var sin_1 = require_sin();
+      function Eval_sinh(p1) {
+        return ysinh(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "sinh"));
+      }
+      exports.Eval_sinh = Eval_sinh;
+      function ysinh(p1) {
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
+          return defs_1.cadr(p1);
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
+          return power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
+          return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
+        }
+        if (defs_1.isdouble(p1)) {
+          return bignum_1.double(Math.sinh(p1.d));
+        }
+        if (is_1.isZeroAtomOrTensor(p1)) {
+          return defs_1.Constants.zero;
+        }
+        if (is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1))) {
+          return multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.SINH), multiply_1.negate(p1)));
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.SINH), p1);
+      }
+      exports.ysinh = ysinh;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/derivative.js
+  var require_derivative = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/derivative.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.derivative = exports.regularDerivative = exports.Eval_derivative = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var misc_1 = require_misc();
+      var add_1 = require_add();
+      var at_1 = require_at();
+      var besselj_1 = require_besselj();
+      var special_1 = require_special();
+      var bessely_1 = require_bessely();
+      var bignum_1 = require_bignum();
+      var cos_1 = require_cos();
+      var cosh_1 = require_cosh();
+      var dirac_1 = require_dirac();
+      var eval_1 = require_eval();
+      var guess_1 = require_guess();
+      var hermite_1 = require_hermite();
+      var integral_1 = require_integral();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var log_2 = require_log();
+      var multiply_1 = require_multiply();
+      var piecewise_1 = require_piecewise();
+      var power_1 = require_power();
+      var sgn_1 = require_sgn();
+      var simplify_1 = require_simplify();
+      var sin_1 = require_sin();
+      var sinh_1 = require_sinh();
+      var subst_1 = require_subst();
+      var tensor_1 = require_tensor();
+      var quantity_1 = require_quantity();
+      function Eval_derivative(p1) {
+        return at_1.evalAtValue(p1, evalDerivative);
+      }
+      exports.Eval_derivative = Eval_derivative;
+      function evalDerivative(p1) {
+        misc_1.checkArgCount(p1, 1, Infinity);
+        p1 = defs_1.cdr(p1);
+        let F = eval_1.Eval(defs_1.car(p1));
+        p1 = defs_1.cdr(p1);
+        let X, N;
+        const p2 = eval_1.Eval(defs_1.car(p1));
+        if (p2 === symbol_1.symbol(defs_1.NIL)) {
+          X = guess_1.guess(F);
+          N = symbol_1.symbol(defs_1.NIL);
+        } else if (defs_1.isNumericAtom(p2)) {
+          X = guess_1.guess(F);
+          N = p2;
+        } else {
+          X = p2;
+          p1 = defs_1.cdr(p1);
+          N = eval_1.Eval(defs_1.car(p1));
+        }
+        while (true) {
+          let n;
+          if (defs_1.isNumericAtom(N)) {
+            n = bignum_1.nativeInt(N);
+            if (isNaN(n)) {
+              run_1.stop("nth derivative: check n");
+            }
+          } else {
+            n = 1;
+          }
+          let temp = F;
+          if (n >= 0) {
+            for (let i = 0; i < n; i++) {
+              temp = derivative(temp, X);
+            }
+          } else {
+            n = -n;
+            for (let i = 0; i < n; i++) {
+              temp = integral_1.integral(temp, X);
+            }
+          }
+          F = temp;
+          if (N === symbol_1.symbol(defs_1.NIL)) {
+            break;
+          }
+          if (defs_1.isNumericAtom(N)) {
+            p1 = defs_1.cdr(p1);
+            N = eval_1.Eval(defs_1.car(p1));
+            if (N === symbol_1.symbol(defs_1.NIL)) {
+              break;
+            }
+            if (!defs_1.isNumericAtom(N)) {
+              X = N;
+              p1 = defs_1.cdr(p1);
+              N = eval_1.Eval(defs_1.car(p1));
+            }
+          } else {
+            X = N;
+            p1 = defs_1.cdr(p1);
+            N = eval_1.Eval(defs_1.car(p1));
+          }
+        }
+        return F;
+      }
+      var regularAtZero = false;
+      function regularDerivative(p1, p2) {
+        const previous = regularAtZero;
+        regularAtZero = true;
+        try {
+          return derivative(p1, p2);
+        } finally {
+          regularAtZero = previous;
+        }
+      }
+      exports.regularDerivative = regularDerivative;
+      function derivative(p1, p2) {
+        const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
+        if (q) {
+          return q;
+        }
+        if (defs_1.isNumericAtom(p2)) {
+          run_1.stop("undefined function");
+        }
+        if (defs_1.istensor(p1)) {
+          if (defs_1.istensor(p2)) {
+            return tensor_1.d_tensor_tensor(p1, p2);
+          } else {
+            return tensor_1.d_tensor_scalar(p1, p2);
+          }
+        } else {
+          if (defs_1.istensor(p2)) {
+            return tensor_1.d_scalar_tensor(p1, p2);
+          } else {
+            return d_scalar_scalar(p1, p2);
+          }
+        }
+      }
+      exports.derivative = derivative;
+      function d_scalar_scalar(p1, p2) {
+        if (defs_1.issymbol(p2)) {
+          return d_scalar_scalar_1(p1, p2);
+        }
+        const arg1 = subst_1.subst(p1, p2, symbol_1.symbol(defs_1.SECRETX));
+        return subst_1.subst(derivative(arg1, symbol_1.symbol(defs_1.SECRETX)), symbol_1.symbol(defs_1.SECRETX), p2);
+      }
+      function d_scalar_scalar_1(p1, p2) {
+        if (misc_1.equal(p1, p2)) {
+          return defs_1.Constants.one;
+        }
+        if (!defs_1.iscons(p1)) {
+          return defs_1.Constants.zero;
+        }
+        if (defs_1.isadd(p1)) {
+          return dsum(p1, p2);
+        }
+        switch (defs_1.car(p1)) {
+          case symbol_1.symbol(defs_1.MULTIPLY):
+            return dproduct(p1, p2);
+          case symbol_1.symbol(defs_1.POWER):
+            return dpower(p1, p2);
+          case symbol_1.symbol(defs_1.DERIVATIVE):
+            return dd(p1, p2);
+          case symbol_1.symbol(defs_1.LOG):
+            return dlog(p1, p2);
+          case symbol_1.symbol(defs_1.SIN):
+            return dsin(p1, p2);
+          case symbol_1.symbol(defs_1.COS):
+            return dcos(p1, p2);
+          case symbol_1.symbol(defs_1.TAN):
+            return dtan(p1, p2);
+          case symbol_1.symbol(defs_1.ARCSIN):
+            return darcsin(p1, p2);
+          case symbol_1.symbol(defs_1.ARCCOS):
+            return darccos(p1, p2);
+          case symbol_1.symbol(defs_1.ARCTAN):
+            return darctan(p1, p2);
+          case symbol_1.symbol(defs_1.SINH):
+            return dsinh(p1, p2);
+          case symbol_1.symbol(defs_1.COSH):
+            return dcosh(p1, p2);
+          case symbol_1.symbol(defs_1.TANH):
+            return dtanh(p1, p2);
+          case symbol_1.symbol(defs_1.ARCSINH):
+            return darcsinh(p1, p2);
+          case symbol_1.symbol(defs_1.ARCCOSH):
+            return darccosh(p1, p2);
+          case symbol_1.symbol(defs_1.ARCTANH):
+            return darctanh(p1, p2);
+          case symbol_1.symbol(defs_1.ABS):
+            return dabs(p1, p2);
+          case symbol_1.symbol(defs_1.SGN):
+            return dsgn(p1, p2);
+          case symbol_1.symbol(defs_1.HERMITE):
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dhermite(p1, p2);
+          case symbol_1.symbol(defs_1.ERF):
+            return derf(p1, p2);
+          case symbol_1.symbol(defs_1.ERFC):
+            return derfc(p1, p2);
+          case symbol_1.symbol(defs_1.BESSELJ):
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
+          case symbol_1.symbol(defs_1.BESSELY):
+            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
+          case symbol_1.symbol(defs_1.FACTORIAL):
+            return dfactorial(p1, p2);
+          case symbol_1.symbol(defs_1.MIN):
+          case symbol_1.symbol(defs_1.MAX):
+            return regularAtZero ? dfunction(p1, p2) : derivative(eval_1.Eval(piecewise_1.extremumCases(p1)), p2);
+          default:
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL)) {
+          return defs_1.caddr(p1) === p2 ? derivative_of_integral(p1) : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), derivative(defs_1.cadr(p1), p2), defs_1.caddr(p1)));
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.AT) && defs_1.car(defs_1.cadr(p1)) === symbol_1.symbol(defs_1.INTEGRAL)) {
+          return dAntiderivativeAt(p1, p2);
+        }
+        if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT) && misc_1.length(p1) === 5) {
+          return ddefint(p1, p2) || dfunction(p1, p2);
+        }
+        if (piecewise_1.isPiecewise(p1)) {
+          return piecewise_1.mapPiecewiseValues(p1, (v) => derivative(v, p2));
+        }
+        const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2), regularAtZero);
+        if (viaSpecial !== void 0) {
+          return viaSpecial;
+        }
+        return dfunction(p1, p2);
+      }
+      function dsum(p1, p2) {
+        const toAdd = defs_1.iscons(p1) ? p1.tail().map((el) => derivative(el, p2)) : [];
+        return add_1.add_all(toAdd);
+      }
+      function dproduct(p1, p2) {
+        const n = misc_1.length(p1) - 1;
+        const toAdd = [];
+        for (let i = 0; i < n; i++) {
+          const arr = [];
+          let p3 = defs_1.cdr(p1);
+          for (let j = 0; j < n; j++) {
+            let temp = defs_1.car(p3);
+            if (i === j) {
+              temp = derivative(temp, p2);
+            }
+            arr.push(temp);
+            p3 = defs_1.cdr(p3);
+          }
+          toAdd.push(multiply_1.multiply_all(arr));
+        }
+        return add_1.add_all(toAdd);
+      }
+      function dpower(p1, p2) {
+        const arg1 = multiply_1.divide(defs_1.caddr(p1), defs_1.cadr(p1));
+        const deriv_1 = derivative(defs_1.cadr(p1), p2);
+        const log_1 = log_2.logarithm(defs_1.cadr(p1));
+        const deriv_2 = derivative(defs_1.caddr(p1), p2);
+        return multiply_1.multiply(add_1.add(multiply_1.multiply(arg1, deriv_1), multiply_1.multiply(log_1, deriv_2)), p1);
+      }
+      function dlog(p1, p2) {
+        const u = defs_1.car(defs_1.cadr(p1)) === symbol_1.symbol(defs_1.ABS) ? defs_1.cadr(defs_1.cadr(p1)) : defs_1.cadr(p1);
+        return multiply_1.divide(derivative(u, p2), u);
+      }
+      function dd(p1, p2) {
+        const p3 = derivative(defs_1.cadr(p1), p2);
+        if (defs_1.car(p3) === symbol_1.symbol(defs_1.DERIVATIVE)) {
+          if (misc_1.lessp(defs_1.caddr(p3), defs_1.caddr(p1))) {
+            return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), defs_1.cadr(p3), defs_1.caddr(p3)), defs_1.caddr(p1));
+          } else {
+            return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), defs_1.cadr(p3), defs_1.caddr(p1)), defs_1.caddr(p3));
+          }
+        }
+        return derivative(p3, defs_1.caddr(p1));
+      }
+      function dfunction(p1, p2) {
+        const p3 = defs_1.cdr(p1);
+        if (p3 === symbol_1.symbol(defs_1.NIL) || find_1.Find(p3, p2)) {
+          return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), p1, p2);
+        }
+        return defs_1.Constants.zero;
+      }
+      function dsin(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, cos_1.cosine(defs_1.cadr(p1)));
+      }
+      function dcos(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.negate(multiply_1.multiply(deriv, sin_1.sine(defs_1.cadr(p1))));
+      }
+      function dtan(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, power_1.power(cos_1.cosine(defs_1.cadr(p1)), bignum_1.integer(-2)));
+      }
+      function darcsin(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2)));
+      }
+      function darccos(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.negate(multiply_1.multiply(deriv, power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2))));
+      }
+      function darctan(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return simplify_1.simplify(multiply_1.multiply(deriv, multiply_1.inverse(add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))))));
+      }
+      function dsinh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, cosh_1.ycosh(defs_1.cadr(p1)));
+      }
+      function dcosh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, sinh_1.ysinh(defs_1.cadr(p1)));
+      }
+      function dtanh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, power_1.power(cosh_1.ycosh(defs_1.cadr(p1)), bignum_1.integer(-2)));
+      }
+      function darcsinh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(-1, 2)));
+      }
+      function darccosh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne), bignum_1.rational(-1, 2)));
+      }
+      function darctanh(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, multiply_1.inverse(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2)))));
+      }
+      function dabs(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(deriv, sgn_1.sgn(defs_1.cadr(p1)));
+      }
+      function dsgn(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(multiply_1.multiply(deriv, dirac_1.dirac(defs_1.cadr(p1))), bignum_1.integer(2));
+      }
+      function dhermite(p1, p2) {
+        const n = defs_1.cadr(p1);
+        const x = defs_1.caddr(p1);
+        return multiply_1.multiply(multiply_1.multiply(derivative(x, p2), multiply_1.multiply(bignum_1.integer(2), n)), hermite_1.hermite(x, add_1.add(n, defs_1.Constants.negOne)));
+      }
+      function dfactorial(p1, p2) {
+        const x = defs_1.cadr(p1);
+        const digamma = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("digamma"), add_1.add(x, defs_1.Constants.one)));
+        return multiply_1.multiply(multiply_1.multiply(p1, digamma), derivative(x, p2));
+      }
+      function derf(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(2)), deriv);
+      }
+      function derfc(p1, p2) {
+        const deriv = derivative(defs_1.cadr(p1), p2);
+        return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(-2)), deriv);
+      }
+      function dbesselj(p1, p2) {
+        const [n, x] = [defs_1.cadr(p1), defs_1.caddr(p1)];
+        if (regularAtZero && is_1.isposint(n)) {
+          const neighbours = add_1.subtract(besselj_1.besselj(x, add_1.subtract(n, defs_1.Constants.one)), besselj_1.besselj(x, add_1.add(n, defs_1.Constants.one)));
+          return multiply_1.multiply(multiply_1.multiply(bignum_1.rational(1, 2), derivative(x, p2)), neighbours);
+        }
+        return dbessel(besselj_1.besselj, n, x, p2);
+      }
+      function dbessely(p1, p2) {
+        return dbessel(bessely_1.bessely, defs_1.cadr(p1), defs_1.caddr(p1), p2);
+      }
+      function dbessel(f, n, x, p2) {
+        const deriv = derivative(x, p2);
+        if (is_1.isZeroAtomOrTensor(n)) {
+          return multiply_1.negate(multiply_1.multiply(deriv, f(x, defs_1.Constants.one)));
+        }
+        return multiply_1.multiply(deriv, add_1.subtract(f(x, add_1.subtract(n, defs_1.Constants.one)), multiply_1.multiply(multiply_1.divide(n, x), f(x, n))));
+      }
+      function ddefint(p1, p2) {
+        const [f, t, a, b] = p1.tail();
+        const at = (bound) => {
+          const slope = derivative(bound, p2);
+          return is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(f, t, bound)), slope);
+        };
+        const df = t === p2 ? defs_1.Constants.zero : derivative(f, p2);
+        try {
+          const inner = is_1.isZeroAtomOrTensor(df) ? df : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DEFINT), df, t, a, b));
+          return add_1.add(add_1.subtract(at(b), at(a)), inner);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return void 0;
+        }
+      }
+      function dAntiderivativeAt(p1, p2) {
+        const [F, t, v] = p1.tail();
+        const slope = derivative(v, p2);
+        const chain = is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(defs_1.cadr(F), t, v)), slope);
+        return t === p2 ? chain : add_1.add(chain, at_1.at(derivative(F, p2), t, v));
+      }
+      function derivative_of_integral(p1) {
+        return defs_1.cadr(p1);
+      }
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/asymptotic.js
   var require_asymptotic = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/asymptotic.js"(exports) {
@@ -11679,7 +16009,7 @@
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.hasExtremum = exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+      exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var assume_1 = require_assume();
@@ -11840,7 +16170,7 @@
             run_1.stop(oscillates ? "limit: the limit does not exist: piecewise keeps switching between branches with different limits" : "limit: could not decide which branch of piecewise holds for large values");
           }
         }
-        if (hasExtremum(F, X)) {
+        if (piecewise_1.hasExtremum(F, X)) {
           const G = sides.map((side) => eval_1.Eval(resolveExtrema(F, X, A, side)));
           if (G.every((g) => misc_1.equal(g, G[0]))) {
             F = G[0];
@@ -12730,17 +17060,12 @@
         }
         return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
       }
-      var isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
-      function hasExtremum(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
-      }
-      exports.hasExtremum = hasExtremum;
       function resolveExtrema(p, X, A, side) {
-        if (!hasExtremum(p, X)) {
+        if (!piecewise_1.hasExtremum(p, X)) {
           return p;
         }
         const args = p.tail().map((q) => resolveExtrema(q, X, A, side));
-        if (!isExtremum(p)) {
+        if (!piecewise_1.isExtremum(p)) {
           return list_1.makeList(defs_1.car(p), ...args);
         }
         const sign = defs_1.car(p) === symbol_1.symbol(defs_1.MAX) ? 1 : -1;
@@ -13010,62 +17335,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/sgn.js
-  var require_sgn = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/sgn.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.sgn = exports.Eval_sgn = void 0;
-      var assume_1 = require_assume();
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var mmul_1 = require_mmul();
-      var multiply_1 = require_multiply();
-      var quantity_1 = require_quantity();
-      function Eval_sgn(p1) {
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        return quantity_1.mapQuantity(arg, sgn, false) || sgn(arg);
-      }
-      exports.Eval_sgn = Eval_sgn;
-      function sgn(X) {
-        if (defs_1.isdouble(X)) {
-          if (X.d > 0) {
-            return defs_1.Constants.one;
-          }
-          if (X.d === 0) {
-            return defs_1.Constants.zero;
-          }
-          return defs_1.Constants.negOne;
-        }
-        if (defs_1.isrational(X)) {
-          if (defs_1.MSIGN(mmul_1.mmul(X.q.a, X.q.b)) === -1) {
-            return defs_1.Constants.negOne;
-          }
-          if (defs_1.MZERO(mmul_1.mmul(X.q.a, X.q.b))) {
-            return defs_1.Constants.zero;
-          }
-          return defs_1.Constants.one;
-        }
-        if (is_1.iscomplexnumber(X)) {
-          return multiply_1.divide(X, abs_1.absval(X));
-        }
-        const known = assume_1.facts(X);
-        if (known.positive || known.negative || known.zero) {
-          return known.positive ? defs_1.Constants.one : known.negative ? defs_1.Constants.negOne : defs_1.Constants.zero;
-        }
-        if (is_1.isnegativeterm(X)) {
-          return multiply_1.multiply(list_1.makeList(symbol_1.symbol(defs_1.SGN), multiply_1.negate(X)), defs_1.Constants.negOne);
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.SGN), X);
-      }
-      exports.sgn = sgn;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/defint.js
   var require_defint = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/defint.js"(exports) {
@@ -13133,6 +17402,15 @@
         }
         const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.DEFINT), F, X, A, B);
         let antiderivative;
+        if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
+          for (const form of [piecewise_1.extremaAsCases, piecewise_1.extremaAsAbs]) {
+            const value = definite(form(F, X), X, A, B);
+            if (![defs_1.DEFINT, defs_1.INTEGRAL].some((f) => find_1.Find(value, symbol_1.symbol(f)))) {
+              return value;
+            }
+          }
+          return unevaluated;
+        }
         if (piecewise_1.hasPiecewise(F)) {
           const [a, b] = [toNumber(A), toNumber(B)];
           if (!isNaN(a) && !isNaN(b)) {
@@ -13668,52 +17946,6 @@
         return list_1.makeList(symbol_1.symbol(defs_1.ARCTANH), x);
       }
       exports.arctanh = arctanh;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/sinh.js
-  var require_sinh = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/sinh.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.ysinh = exports.Eval_sinh = void 0;
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var quantity_1 = require_quantity();
-      var sin_1 = require_sin();
-      function Eval_sinh(p1) {
-        return ysinh(quantity_1.requireDimensionless(eval_1.Eval(defs_1.cadr(p1)), "sinh"));
-      }
-      exports.Eval_sinh = Eval_sinh;
-      function ysinh(p1) {
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCSINH)) {
-          return defs_1.cadr(p1);
-        }
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCCOSH)) {
-          return power_1.power(add_1.subtract(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(1, 2));
-        }
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.ARCTANH)) {
-          return multiply_1.divide(defs_1.cadr(p1), sin_1.rootOneMinusSquare(defs_1.cadr(p1)));
-        }
-        if (defs_1.isdouble(p1)) {
-          return bignum_1.double(Math.sinh(p1.d));
-        }
-        if (is_1.isZeroAtomOrTensor(p1)) {
-          return defs_1.Constants.zero;
-        }
-        if (is_1.isnegative(p1) && !is_1.isnegative(multiply_1.negate(p1))) {
-          return multiply_1.negate(list_1.makeList(symbol_1.symbol(defs_1.SINH), multiply_1.negate(p1)));
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.SINH), p1);
-      }
-      exports.ysinh = ysinh;
     }
   });
 
@@ -15595,1833 +19827,6 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js
-  var require_solve_transcendental = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/solve_transcendental.js"(exports) {
-      "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.tidySolutions = exports.holds = exports.exactRoots = exports.kernels = exports.solveEquation = exports.solveWithFamily = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var assume_1 = require_assume();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var coeff_1 = require_coeff();
-      var denominator_1 = require_denominator();
-      var imag_1 = require_imag();
-      var derivative_1 = require_derivative();
-      var eval_1 = require_eval();
-      var factorpoly_1 = require_factorpoly();
-      var float_1 = require_float();
-      var gcd_1 = require_gcd();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var numerator_1 = require_numerator();
-      var power_1 = require_power();
-      var quotient_1 = require_quotient();
-      var rationalize_1 = require_rationalize();
-      var roots_1 = require_roots();
-      var simplify_1 = require_simplify();
-      var subst_1 = require_subst();
-      var MAX_DEPTH = 6;
-      var family;
-      function solveWithFamily(E, x, n) {
-        if (n === void 0) {
-          return solveEquation(E, x);
-        }
-        family = n;
-        try {
-          return assume_1.withSign(n, "integer", () => solveEquation(E, x));
-        } finally {
-          family = void 0;
-        }
-      }
-      exports.solveWithFamily = solveWithFamily;
-      function periodic(angle, period) {
-        return family === void 0 ? angle : add_1.add(angle, multiply_1.multiply(period, family));
-      }
-      function solveEquation(E, x, depth = 0) {
-        if (!find_1.Find(E, x)) {
-          if (is_1.isZeroAtomOrTensor(simplify_1.simplify(E))) {
-            run_1.stop("solve: infinitely many solutions");
-          }
-          return [];
-        }
-        if (is_1.ispolyexpandedform(E, x)) {
-          return exactRoots(E, x);
-        }
-        if (depth > MAX_DEPTH) {
-          cannot(x);
-        }
-        const factors = factorsWith(E, x);
-        if (factors.length > 1) {
-          return factors.reduce((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), []).filter((c) => holds(E, x, c) && factors.every((f) => isFiniteAt(f, x, c)));
-        }
-        const R = rationalize_1.rationalize(E);
-        const candidates = is_1.isone(denominator_1.denominator(R)) ? solveInKernel(E, x, depth) : solveEquation(numerator_1.numerator(R), x, depth + 1);
-        return candidates.filter((c) => holds(E, x, c));
-      }
-      exports.solveEquation = solveEquation;
-      function cannot(x) {
-        return run_1.stop(`solve: cannot solve the equation for ${x}, try nsolve`);
-      }
-      function isFiniteAt(p, x, c) {
-        const infinite = (q) => defs_1.isdouble(q) ? !Number.isFinite(q.d) : defs_1.iscons(q) && q.tail().some(infinite);
-        return !infinite(float_1.zzfloat(eval_1.Eval(subst_1.subst(p, x, c))));
-      }
-      function factorsWith(E, x) {
-        const split = (p) => defs_1.ismultiply(p) ? p.tail().reduce((acc, f) => acc.concat(split(f)), []) : defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && assume_1.isPositive(defs_1.caddr(p)) ? split(defs_1.cadr(p)) : find_1.Find(p, x) ? [p] : [];
-        const direct = split(E);
-        if (direct.length !== 1 || !defs_1.isadd(E)) {
-          return direct;
-        }
-        const ks = kernels(E, x);
-        const us = ks.map((_, i) => symbol_1.usr_symbol("solve_u" + i));
-        const Eu = ks.reduce((acc, k, i) => subst_1.subst(acc, k, us[i]), E);
-        if (!find_1.Find(Eu, x) && new Set(ks.map((k) => kind(k, x))).size < 2) {
-          return direct;
-        }
-        if (![x, ...us].every((v) => !find_1.Find(Eu, v) || is_1.ispolyexpandedform(Eu, v))) {
-          return direct;
-        }
-        return split(us.reduce((acc, u, i) => subst_1.subst(acc, u, ks[i]), factorpoly_1.factorpoly(Eu, us[0])));
-      }
-      function kernels(p, x, acc = []) {
-        if (!find_1.Find(p, x) || misc_1.equal(p, x)) {
-          return acc;
-        }
-        if (defs_1.isadd(p) || defs_1.ismultiply(p)) {
-          p.tail().forEach((el) => kernels(el, x, acc));
-        } else if (defs_1.ispower(p) && !find_1.Find(defs_1.caddr(p), x) && is_1.isinteger(defs_1.caddr(p))) {
-          kernels(defs_1.cadr(p), x, acc);
-        } else if (!acc.some((k) => misc_1.equal(k, p))) {
-          acc.push(p);
-        }
-        return acc;
-      }
-      exports.kernels = kernels;
-      function kind(k, x) {
-        if (defs_1.ispower(k)) {
-          if (find_1.Find(defs_1.caddr(k), x)) {
-            return find_1.Find(defs_1.cadr(k), x) ? "other" : "exp";
-          }
-          return defs_1.isrational(defs_1.caddr(k)) ? "radical" : "other";
-        }
-        const fns = {
-          [defs_1.LOG]: "log",
-          [defs_1.SIN]: "sin",
-          [defs_1.COS]: "cos",
-          [defs_1.TAN]: "tan",
-          [defs_1.ARCSIN]: "arcsin",
-          [defs_1.ARCCOS]: "arccos",
-          [defs_1.ARCTAN]: "arctan",
-          [defs_1.SINH]: "sinh",
-          [defs_1.COSH]: "cosh",
-          [defs_1.TANH]: "tanh",
-          [defs_1.ARCSINH]: "arcsinh",
-          [defs_1.ARCCOSH]: "arccosh",
-          [defs_1.ARCTANH]: "arctanh",
-          [defs_1.ABS]: "abs",
-          lambertw: "lambertw"
-        };
-        const f = defs_1.car(k);
-        const name = defs_1.issymbol(f) ? f.printname : "";
-        return fns[name] && !find_1.Find(defs_1.cadr(k), f) ? fns[name] : "other";
-      }
-      function solveInKernel(E, x, depth) {
-        const ks = kernels(E, x);
-        const kinds = ks.map((k) => kind(k, x));
-        const lambert = lambertForm(E, ks, kinds, x);
-        if (lambert !== void 0) {
-          return lambert;
-        }
-        if (kinds.includes("other")) {
-          return residues(E, ks, x) || cannot(x);
-        }
-        const u = symbol_1.usr_symbol("solve_u");
-        if (ks.length > 1 && kinds.some(isHyperbolic)) {
-          const inExp = ks.reduce((acc, k, i2) => isHyperbolic(kinds[i2]) ? subst_1.subst(acc, k, asExp(k)) : acc, E);
-          return solveEquation(eval_1.Eval(inExp), x, depth + 1).filter((s) => !notReal(s));
-        }
-        if (kinds.every((k) => k === "exp")) {
-          let common;
-          try {
-            common = commonExponential(E, ks, x, u);
-          } catch (e) {
-            const split = splitExponents(E, ks, x);
-            if (split !== void 0) {
-              return viaKernel(split[1], u, split[0], x, depth);
-            }
-            const L = logsOfBothSides(E, x);
-            if (L === void 0) {
-              throw e;
-            }
-            return solveEquation(L, x, depth + 1);
-          }
-          return viaKernel(common[1], u, common[0], x, depth);
-        }
-        if (ks.length === 1) {
-          return viaKernel(subst_1.subst(E, ks[0], u), u, ks[0], x, depth);
-        }
-        if (kinds.every((k) => k === "log")) {
-          return solveEquation(combineLogs(E, ks, x), x, depth + 1);
-        }
-        if (ks.length === 2 && kinds.includes("sin") && kinds.includes("cos")) {
-          const shifted = shiftedCosine(E, ks, kinds, x, depth);
-          if (shifted !== void 0) {
-            return shifted;
-          }
-          const rewritten = pythagorean(E, ks, kinds, x) || asTangent(E, ks, kinds, x);
-          if (rewritten !== void 0) {
-            return solveEquation(rewritten, x, depth + 1);
-          }
-        }
-        if (kinds.every((k) => k === "sin" || k === "cos" || k === "tan")) {
-          return equalAngles(E, ks, kinds, x, depth) || onUnitCircle(E, ks, kinds, x, depth) || cannot(x);
-        }
-        const i = kinds.findIndex((k) => k === "radical" || k === "abs");
-        if (i < 0) {
-          cannot(x);
-        }
-        return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
-      }
-      var MAX_RESIDUES = 1e4;
-      function residues(E, ks, x) {
-        const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x) && coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
-        const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
-        if (!ks.every(isMod) || find_1.Find(rest, x) || assume_1.hasSymbol(rest)) {
-          return void 0;
-        }
-        const L = ks.reduce((l, k) => big_integer_1.default.lcm(l, defs_1.caddr(k).a), big_integer_1.default.one);
-        if (L.greater(MAX_RESIDUES)) {
-          return run_1.stop("solve: the modulus is too large");
-        }
-        const out = [];
-        for (let r = 0; r < L.toJSNumber(); r++) {
-          if (is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(E, x, bignum_1.integer(r))))) {
-            out.push(periodic(bignum_1.integer(r), bignum_1.integer(L.toJSNumber())));
-          }
-        }
-        return out;
-      }
-      var isHyperbolic = (k) => k === "sinh" || k === "cosh" || k === "tanh";
-      function asExp(k) {
-        const [p, m] = [misc_1.exponential(defs_1.cadr(k)), misc_1.exponential(multiply_1.negate(defs_1.cadr(k)))];
-        const [s, c] = [add_1.subtract(p, m), add_1.add(p, m)];
-        return defs_1.car(k) === symbol_1.symbol(defs_1.TANH) ? multiply_1.divide(s, c) : multiply_1.divide(defs_1.car(k) === symbol_1.symbol(defs_1.SINH) ? s : c, bignum_1.integer(2));
-      }
-      function lambertForm(E, ks, kinds, x) {
-        if (ks.length !== 1) {
-          return void 0;
-        }
-        const k = ks[0];
-        const u = symbol_1.usr_symbol("solve_u");
-        const Eu = subst_1.subst(E, k, u);
-        const a = derivative_1.derivative(Eu, u);
-        const c = eval_1.Eval(add_1.subtract(Eu, multiply_1.multiply(a, u)));
-        if (find_1.Find(a, u) || find_1.Find(c, u) || is_1.isZeroAtomOrTensor(a)) {
-          return void 0;
-        }
-        const W = (z) => {
-          const f = float_1.zzfloat(z);
-          const two = defs_1.isdouble(f) ? f.d < 0 && f.d > -1 / Math.E : assume_1.isNegative(z);
-          return (two ? [call("lambertw", z, defs_1.Constants.negOne)] : []).concat([call("lambertw", z)]);
-        };
-        const linear = (p) => {
-          const alpha = derivative_1.derivative(p, x);
-          const delta = eval_1.Eval(add_1.subtract(p, multiply_1.multiply(alpha, x)));
-          return find_1.Find(alpha, x) || find_1.Find(delta, x) || is_1.isZeroAtomOrTensor(alpha) ? void 0 : [alpha, delta];
-        };
-        const product = (L, b, M, r) => {
-          const [l, m] = [linear(L), linear(M)];
-          if (!l || !m) {
-            return void 0;
-          }
-          const B = b === symbol_1.symbol(defs_1.YYE) ? m[0] : multiply_1.multiply(m[0], call(defs_1.LOG, b));
-          const shift = multiply_1.divide(l[1], l[0]);
-          const rest = power_1.power(b, add_1.subtract(multiply_1.multiply(m[0], shift), m[1]));
-          return W(multiply_1.multiply(multiply_1.multiply(multiply_1.divide(r, l[0]), rest), B)).map((w) => add_1.subtract(multiply_1.divide(w, B), shift));
-        };
-        if (defs_1.ispower(k) && misc_1.equal(defs_1.cadr(k), x) && misc_1.equal(defs_1.caddr(k), x)) {
-          return find_1.Find(a, x) || find_1.Find(c, x) ? void 0 : W(call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c), a))).map((w) => misc_1.exponential(w));
-        }
-        if (kinds[0] === "exp") {
-          return find_1.Find(a, x) ? find_1.Find(c, x) ? void 0 : product(a, defs_1.cadr(k), defs_1.caddr(k), multiply_1.negate(c)) : product(c, defs_1.cadr(k), multiply_1.negate(defs_1.caddr(k)), multiply_1.negate(a));
-        }
-        if (kinds[0] === "log") {
-          if (!find_1.Find(a, x)) {
-            return product(defs_1.cadr(k), symbol_1.symbol(defs_1.YYE), multiply_1.divide(c, a), defs_1.Constants.one);
-          }
-          const alpha = multiply_1.divide(a, x);
-          return !find_1.Find(alpha, x) && !find_1.Find(c, x) && misc_1.equal(defs_1.cadr(k), x) ? W(multiply_1.divide(multiply_1.negate(c), alpha)).map((w) => misc_1.exponential(w)) : void 0;
-        }
-        return void 0;
-      }
-      function viaKernel(Eu, u, kernel, x, depth) {
-        const P = numerator_1.numerator(rationalize_1.rationalize(Eu));
-        if (!is_1.ispolyexpandedform(P, u)) {
-          cannot(x);
-        }
-        const what = kind(kernel, x);
-        const result = [];
-        for (const c of exactRoots(P, u)) {
-          if (find_1.Find(c, x) && what !== "radical" && what !== "abs") {
-            cannot(x);
-          }
-          result.push(...invert(kernel, what, c, x, depth));
-        }
-        return result;
-      }
-      function invert(kernel, what, c, x, depth) {
-        const g = defs_1.cadr(kernel);
-        let eqs;
-        switch (what) {
-          case "exp":
-            if (is_1.isZeroAtomOrTensor(c)) {
-              return [];
-            }
-            eqs = [add_1.subtract(defs_1.caddr(kernel), logBase(g, c))];
-            break;
-          case "log":
-            eqs = [add_1.subtract(g, misc_1.exponential(c))];
-            break;
-          case "sin": {
-            if (notReal(c) || outsideUnitInterval(c)) {
-              return [];
-            }
-            const a = call(defs_1.ARCSIN, c);
-            eqs = distinctAngles(g, [a, add_1.subtract(defs_1.Constants.Pi(), a)]);
-            break;
-          }
-          case "cos": {
-            if (notReal(c) || outsideUnitInterval(c)) {
-              return [];
-            }
-            const a = call(defs_1.ARCCOS, c);
-            eqs = distinctAngles(g, [a, multiply_1.negate(a)]);
-            break;
-          }
-          case "tan":
-            if (notReal(c)) {
-              return [];
-            }
-            eqs = [add_1.subtract(g, periodic(call(defs_1.ARCTAN, c), defs_1.Constants.Pi()))];
-            break;
-          case "arcsin":
-            eqs = [add_1.subtract(g, call(defs_1.SIN, c))];
-            break;
-          case "arccos":
-            eqs = [add_1.subtract(g, call(defs_1.COS, c))];
-            break;
-          case "arctan":
-            eqs = [add_1.subtract(g, call(defs_1.TAN, c))];
-            break;
-          case "sinh":
-            if (notReal(c)) {
-              return [];
-            }
-            eqs = [add_1.subtract(g, oddCall(defs_1.ARCSINH, c))];
-            break;
-          case "cosh": {
-            if (notReal(c) || assume_1.isNegative(add_1.subtract(c, defs_1.Constants.one))) {
-              return [];
-            }
-            const a = call(defs_1.ARCCOSH, c);
-            eqs = is_1.isZeroAtomOrTensor(a) ? [g] : [add_1.subtract(g, a), add_1.add(g, a)];
-            break;
-          }
-          case "tanh":
-            if (notReal(c) || assume_1.isPositive(add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))) === false) {
-              return [];
-            }
-            eqs = [add_1.subtract(g, oddCall(defs_1.ARCTANH, c))];
-            break;
-          case "arcsinh":
-            eqs = [add_1.subtract(g, call(defs_1.SINH, c))];
-            break;
-          case "arccosh":
-            eqs = [add_1.subtract(g, call(defs_1.COSH, c))];
-            break;
-          case "arctanh":
-            eqs = [add_1.subtract(g, call(defs_1.TANH, c))];
-            break;
-          case "lambertw":
-            eqs = [add_1.subtract(g, multiply_1.multiply(c, misc_1.exponential(c)))];
-            break;
-          case "abs":
-            if (is_1.isnegativenumber(c)) {
-              return [];
-            }
-            eqs = [add_1.add(g, c), add_1.subtract(g, c)];
-            break;
-          case "radical": {
-            const e = defs_1.caddr(kernel);
-            if (!find_1.Find(c, x) && assume_1.isPositive(c)) {
-              eqs = principalRoots(c, e).map((r) => add_1.subtract(g, r));
-              break;
-            }
-            if (big_integer_1.default.max(e.a.abs(), e.b).greater(MAX_RADICAL)) {
-              cannot(x);
-            }
-            const p = bignum_1.integer(e.a.toJSNumber());
-            const q = bignum_1.integer(e.b.toJSNumber());
-            if (e.b.isEven() && is_1.isnegativenumber(c)) {
-              return [];
-            }
-            eqs = [add_1.subtract(power_1.power(g, p), power_1.power(c, q))];
-            break;
-          }
-          default:
-            cannot(x);
-        }
-        return eqs.reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
-      }
-      var MAX_RADICAL = 100;
-      function principalRoots(c, e) {
-        const inverse = multiply_1.divide(defs_1.Constants.one, e);
-        const size = power_1.power(c, inverse);
-        const last = Math.floor(Math.abs(toNumber(e)) / 2);
-        if (last > MAX_RADICAL) {
-          run_1.stop("solve: too many solutions");
-        }
-        const out = [size];
-        for (let k = 1; k <= last; k++) {
-          const angle = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2 * k), inverse), defs_1.Constants.Pi());
-          const [re, im] = [call(defs_1.COS, angle), multiply_1.multiply(defs_1.Constants.imaginaryunit, call(defs_1.SIN, angle))];
-          out.push(multiply_1.multiply(size, add_1.add(re, im)), multiply_1.multiply(size, add_1.subtract(re, im)));
-        }
-        return out;
-      }
-      function call(fn, ...args) {
-        return eval_1.Eval(list_1.makeList(symbol_1.usr_symbol(fn), ...args));
-      }
-      function oddCall(fn, c) {
-        return is_1.isnegativenumber(c) ? multiply_1.negate(call(fn, multiply_1.negate(c))) : call(fn, c);
-      }
-      function outsideUnitInterval(c) {
-        if (defs_1.isrational(c)) {
-          return c.a.abs().compare(c.b) > 0;
-        }
-        const f = float_1.zzfloat(c);
-        return defs_1.isdouble(f) && Math.abs(f.d) > 1 + 1e-9;
-      }
-      function notReal(c) {
-        const f = float_1.zzfloat(c);
-        return is_1.iscomplexnumberdouble(f) && Math.abs(toNumber(imag_1.imag(f))) > 1e-9;
-      }
-      function exactRoots(P, u) {
-        const roots = roots_1.rootsList(P, u);
-        const found = [];
-        let Q = P;
-        for (const c of roots) {
-          const f = defs_1.isrational(c) ? NaN : toNumber(c);
-          const sign = f < 0 ? defs_1.Constants.negOne : defs_1.Constants.one;
-          const square = nearRational(f * f);
-          const v = [
-            nearRational(f),
-            square && multiply_1.multiply(sign, power_1.power(square, bignum_1.rational(1, 2)))
-          ].find((v2) => v2 !== void 0 && !found.some((w) => misc_1.equal(v2, w)) && is_1.isZeroAtomOrTensor(simplify_1.simplify(eval_1.Eval(subst_1.subst(P, u, v2)))));
-          if (v !== void 0) {
-            found.push(v);
-            Q = quotient_1.divpoly(Q, add_1.subtract(u, v), u);
-          }
-        }
-        if (found.length > 0) {
-          return found.concat(find_1.Find(Q, u) ? exactRoots(Q, u) : []);
-        }
-        return roots.map((c) => realForm(!Number.isNaN(toNumber(c)) && hasNestedRadical(c) ? simplify_1.simplify(c) : c));
-      }
-      exports.exactRoots = exactRoots;
-      function realForm(c) {
-        const f = float_1.zzfloat(c);
-        if (!defs_1.isdouble(f) || !find_1.Find(c, defs_1.Constants.imaginaryunit)) {
-          return c;
-        }
-        const root = power_1.power(eval_1.Eval(misc_1.yyexpand(power_1.power(c, bignum_1.integer(2)))), bignum_1.rational(1, 2));
-        const r = f.d < 0 ? multiply_1.negate(root) : root;
-        return !find_1.Find(r, defs_1.Constants.imaginaryunit) && Math.abs(toNumber(r) - f.d) < 1e-12 ? r : c;
-      }
-      function hasNestedRadical(p, inside = false) {
-        if (!defs_1.iscons(p)) {
-          return false;
-        }
-        const radical = defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p));
-        return radical && inside || p.tail().some((q) => hasNestedRadical(q, inside || radical));
-      }
-      function nearRational(f) {
-        let [p0, q0, p1, q1] = [0, 1, 1, 0];
-        let r = f;
-        while (Number.isFinite(r) && Math.abs(f) < 1e6) {
-          const a = Math.floor(r);
-          [p0, q0, p1, q1] = [p1, q1, a * p1 + p0, a * q1 + q0];
-          if (q1 > 1e3) {
-            return void 0;
-          }
-          if (Math.abs(f - p1 / q1) < 1e-9 * Math.max(1, Math.abs(f))) {
-            return bignum_1.rational(p1, q1);
-          }
-          r = 1 / (r - a);
-        }
-        return void 0;
-      }
-      function distinctAngles(g, angles) {
-        const kept = [];
-        for (const a of angles) {
-          const same = kept.some((b) => {
-            const turns = float_1.zzfloat(multiply_1.divide(add_1.subtract(a, b), multiply_1.multiply(bignum_1.integer(2), defs_1.Constants.Pi())));
-            return defs_1.isdouble(turns) && Math.abs(turns.d - Math.round(turns.d)) < 1e-9;
-          });
-          if (!same) {
-            kept.push(a);
-          }
-        }
-        const twoPi = multiply_1.multiply(bignum_1.integer(2), defs_1.Constants.Pi());
-        return kept.map((a) => add_1.subtract(g, periodic(a, twoPi)));
-      }
-      function logBase(b, c) {
-        if (b === symbol_1.symbol(defs_1.E)) {
-          return call(defs_1.LOG, c);
-        }
-        if (defs_1.isrational(b) && defs_1.isrational(c) && !is_1.isnegativenumber(b) && !is_1.isnegativenumber(c)) {
-          const k = Math.round(Math.log(toNumber(c)) / Math.log(toNumber(b)));
-          if (misc_1.equal(power_1.power(b, bignum_1.integer(k)), c)) {
-            return bignum_1.integer(k);
-          }
-        }
-        return multiply_1.divide(call(defs_1.LOG, c), call(defs_1.LOG, b));
-      }
-      function toNumber(p) {
-        const f = float_1.zzfloat(p);
-        return defs_1.isdouble(f) ? f.d : NaN;
-      }
-      function commonExponential(E, ks, x, u) {
-        const bases = ks.map((k) => defs_1.cadr(k));
-        let exponents = ks.map((k) => defs_1.caddr(k));
-        let base = bases[0];
-        if (!bases.every((b) => misc_1.equal(b, base))) {
-          if (!bases.every((b) => defs_1.isrational(b) && !is_1.isnegativenumber(b))) {
-            cannot(x);
-          }
-          base = bases.reduce((m, b) => toNumber(b) < toNumber(m) ? b : m);
-          exponents = bases.map((b, i) => {
-            const k = Math.round(Math.log(toNumber(b)) / Math.log(toNumber(base)));
-            if (!misc_1.equal(power_1.power(base, bignum_1.integer(k)), b)) {
-              cannot(x);
-            }
-            return multiply_1.multiply(bignum_1.integer(k), exponents[i]);
-          });
-        }
-        const ratios = exponents.map((g) => misc_1.equal(g, exponents[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, exponents[0])));
-        if (!ratios.every(defs_1.isrational)) {
-          cannot(x);
-        }
-        const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
-        const h = multiply_1.divide(exponents[0], bignum_1.integer(L));
-        let Eu = E;
-        ks.forEach((k, i) => {
-          const r = ratios[i];
-          const ki = r.a.toJSNumber() * L / r.b.toJSNumber();
-          Eu = subst_1.subst(Eu, k, power_1.power(u, bignum_1.integer(ki)));
-        });
-        return [power_1.power(base, h), Eu];
-      }
-      function splitExponents(E, ks, x) {
-        const constants = ks.map((k) => is_1.ispolyexpandedform(defs_1.caddr(k), x) ? eval_1.Eval(subst_1.subst(defs_1.caddr(k), x, defs_1.Constants.zero)) : defs_1.Constants.zero);
-        if (constants.every(is_1.isZeroAtomOrTensor)) {
-          return void 0;
-        }
-        const vs = ks.map((_, i) => symbol_1.usr_symbol("solve_v" + i));
-        const bare = ks.map((k, i) => power_1.power(defs_1.cadr(k), add_1.subtract(defs_1.caddr(k), constants[i])));
-        const Ev = ks.reduce((acc, k, i) => subst_1.subst(acc, k, multiply_1.multiply(power_1.power(defs_1.cadr(k), constants[i]), vs[i])), E);
-        try {
-          const [base, Eu] = commonExponential(vs.reduce((acc, v, i) => subst_1.subst(acc, v, list_1.makeList(symbol_1.symbol(defs_1.POWER), defs_1.cadr(bare[i]), defs_1.caddr(bare[i]))), Ev), bare, x, symbol_1.usr_symbol("solve_u"));
-          return [base, eval_1.Eval(Eu)];
-        } catch (e) {
-          return void 0;
-        }
-      }
-      function logsOfBothSides(E, x) {
-        if (!defs_1.isadd(E) || E.tail().length !== 2) {
-          return void 0;
-        }
-        const parts = E.tail().map((t) => {
-          const fs = defs_1.ismultiply(t) ? t.tail() : [t];
-          const powers = fs.filter((f) => find_1.Find(f, x));
-          if (!powers.every((f) => defs_1.ispower(f) && !find_1.Find(defs_1.cadr(f), x))) {
-            return void 0;
-          }
-          const constant = multiply_1.multiply_all(fs.filter((f) => !find_1.Find(f, x)));
-          const log = add_1.add_all(powers.map((f) => multiply_1.multiply(defs_1.caddr(f), call(defs_1.LOG, defs_1.cadr(f)))));
-          return [constant, log];
-        });
-        if (parts.some((p) => p === void 0)) {
-          return void 0;
-        }
-        const [[c1, log1], [c2, log2]] = parts;
-        return add_1.subtract(add_1.subtract(log1, log2), call(defs_1.LOG, multiply_1.divide(multiply_1.negate(c2), c1)));
-      }
-      function lcm(a, b) {
-        const gcd = (p, q) => q === 0 ? p : gcd(q, p % q);
-        return a * b / gcd(a, b);
-      }
-      function combineLogs(E, ks, x) {
-        const us = ks.map((_, i) => symbol_1.usr_symbol("solve_u" + i));
-        let Eu = ks.reduce((acc, k, i) => subst_1.subst(acc, k, us[i]), E);
-        let lhs = defs_1.Constants.one;
-        let rhs = defs_1.Constants.one;
-        ks.forEach((k, i) => {
-          const n = derivative_1.derivative(Eu, us[i]);
-          if (!is_1.isinteger(n) || us.some((v) => find_1.Find(n, v))) {
-            cannot(x);
-          }
-          Eu = add_1.subtract(Eu, multiply_1.multiply(n, us[i]));
-          if (is_1.isnegativenumber(n)) {
-            rhs = multiply_1.multiply(rhs, power_1.power(defs_1.cadr(k), multiply_1.negate(n)));
-          } else {
-            lhs = multiply_1.multiply(lhs, power_1.power(defs_1.cadr(k), n));
-          }
-        });
-        if (find_1.Find(Eu, x) || us.some((v) => find_1.Find(Eu, v))) {
-          cannot(x);
-        }
-        return misc_1.yyexpand(add_1.subtract(lhs, multiply_1.multiply(rhs, misc_1.exponential(multiply_1.negate(Eu)))));
-      }
-      function pythagorean(E, ks, kinds, x) {
-        const s = ks[kinds.indexOf("sin")];
-        const c = ks[kinds.indexOf("cos")];
-        if (!misc_1.equal(defs_1.cadr(s), defs_1.cadr(c))) {
-          return void 0;
-        }
-        for (const [from, to] of [
-          [s, c],
-          [c, s]
-        ]) {
-          const sq = power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(to, bignum_1.integer(2))), bignum_1.rational(1, 2));
-          const rewritten = misc_1.yyexpand(subst_1.subst(E, from, sq));
-          if (kernels(rewritten, x).every((k) => misc_1.equal(k, to))) {
-            return rewritten;
-          }
-        }
-        return void 0;
-      }
-      function asTangent(E, ks, kinds, x) {
-        const s = ks[kinds.indexOf("sin")];
-        const c = ks[kinds.indexOf("cos")];
-        if (!misc_1.equal(defs_1.cadr(s), defs_1.cadr(c))) {
-          return void 0;
-        }
-        const [us, uc] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
-        const Eu = subst_1.subst(subst_1.subst(E, s, us), c, uc);
-        const a = derivative_1.derivative(Eu, us);
-        const b = derivative_1.derivative(Eu, uc);
-        const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us), multiply_1.multiply(b, uc))));
-        if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => find_1.Find(p, x) || find_1.Find(p, us) || find_1.Find(p, uc)) || is_1.isZeroAtomOrTensor(a)) {
-          return void 0;
-        }
-        return add_1.add(call(defs_1.TAN, defs_1.cadr(s)), multiply_1.divide(b, a));
-      }
-      function shiftedCosine(E, ks, kinds, x, depth) {
-        const g = defs_1.cadr(ks[0]);
-        const [us, uc] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
-        const Eu = subst_1.subst(subst_1.subst(E, ks[kinds.indexOf("sin")], us), ks[kinds.indexOf("cos")], uc);
-        let [a, b] = [derivative_1.derivative(Eu, us), derivative_1.derivative(Eu, uc)];
-        let d = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us), multiply_1.multiply(b, uc))));
-        if (!misc_1.equal(g, defs_1.cadr(ks[1])) || is_1.isZeroAtomOrTensor(d) || [a, b, d].some((p) => [x, us, uc].some((v) => find_1.Find(p, v))) || ![a, b, d].some(assume_1.hasSymbol)) {
-          return void 0;
-        }
-        if (assume_1.isNegative(b)) {
-          [a, b, d] = [a, b, d].map(multiply_1.negate);
-        }
-        const R2 = add_1.add(power_1.power(a, bignum_1.integer(2)), power_1.power(b, bignum_1.integer(2)));
-        let angles;
-        if (assume_1.isPositive(b)) {
-          const phi = call(defs_1.ARCTAN, multiply_1.divide(a, b));
-          const c = multiply_1.divide(multiply_1.negate(d), power_1.power(R2, bignum_1.rational(1, 2)));
-          if (notReal(c) || outsideUnitInterval(c)) {
-            return [];
-          }
-          angles = [1, -1].map((s) => add_1.add(phi, multiply_1.multiply(bignum_1.integer(s), call(defs_1.ARCCOS, c))));
-        } else {
-          const root = power_1.power(misc_1.yyexpand(add_1.subtract(R2, power_1.power(d, bignum_1.integer(2)))), bignum_1.rational(1, 2));
-          angles = [1, -1].map((s) => multiply_1.multiply(bignum_1.integer(2), call(defs_1.ARCTAN, multiply_1.divide(add_1.add(a, multiply_1.multiply(bignum_1.integer(s), root)), add_1.subtract(b, d)))));
-        }
-        return distinctAngles(g, angles).reduce((acc, eq) => acc.concat(solveEquation(misc_1.yyexpand(eq), x, depth + 1)), []);
-      }
-      function commonAngle(gs) {
-        const ratios = gs.map((g) => misc_1.equal(g, gs[0]) ? defs_1.Constants.one : simplify_1.simplify(multiply_1.divide(g, gs[0])));
-        if (!ratios.every(defs_1.isrational)) {
-          return void 0;
-        }
-        const L = ratios.reduce((l, r) => lcm(l, r.b.toJSNumber()), 1);
-        const ks = ratios.map((r) => r.a.toJSNumber() * L / r.b.toJSNumber());
-        const d = ks.reduce((a, b) => a * b / lcm(a, b));
-        return [multiply_1.multiply(gs[0], bignum_1.rational(Math.abs(d), L)), ks.map((k) => k / Math.abs(d))];
-      }
-      function intoPeriod(s, period) {
-        const turns = toNumber(multiply_1.divide(s, period));
-        return family !== void 0 || Number.isNaN(turns) ? s : add_1.subtract(s, multiply_1.multiply(period, bignum_1.integer(Math.ceil(turns - 0.5 - 1e-9))));
-      }
-      function equalAngles(E, ks, kinds, x, depth) {
-        const isTan = kinds[0] === "tan";
-        if (ks.length !== 2 || isTan !== (kinds[1] === "tan")) {
-          return void 0;
-        }
-        const us = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
-        const Eu = subst_1.subst(subst_1.subst(E, ks[0], us[0]), ks[1], us[1]);
-        const [a, b] = us.map((u) => derivative_1.derivative(Eu, u));
-        const rest = eval_1.Eval(add_1.subtract(Eu, add_1.add(multiply_1.multiply(a, us[0]), multiply_1.multiply(b, us[1]))));
-        if (!is_1.isZeroAtomOrTensor(rest) || [a, b].some((p) => [x, ...us].some((v) => find_1.Find(p, v)))) {
-          return void 0;
-        }
-        const opposite = misc_1.equal(a, multiply_1.negate(b));
-        if (!opposite && !misc_1.equal(a, b)) {
-          return void 0;
-        }
-        const pi = defs_1.Constants.Pi();
-        const slopes = ks.map((k) => derivative_1.derivative(defs_1.cadr(k), x));
-        const linear = !slopes.some((s) => find_1.Find(s, x) || is_1.isZeroAtomOrTensor(s));
-        const common = linear ? commonAngle(slopes) : void 0;
-        const turn = isTan ? pi : multiply_1.multiply(bignum_1.integer(2), pi);
-        let [A, B] = ks.map((k, i) => kinds[i] === "sin" ? add_1.subtract(defs_1.cadr(k), multiply_1.divide(pi, bignum_1.integer(2))) : defs_1.cadr(k));
-        if (isTan) {
-          B = opposite ? B : multiply_1.negate(B);
-        } else if (!opposite) {
-          B = add_1.add(B, pi);
-        }
-        const result = [];
-        for (const sign of isTan ? [-1] : [-1, 1]) {
-          let g = add_1.add(A, multiply_1.multiply(bignum_1.integer(sign), B));
-          if (!find_1.Find(g, x)) {
-            continue;
-          }
-          let count = 1;
-          if (common) {
-            const k = Math.round(toNumber(multiply_1.divide(derivative_1.derivative(g, x), common[0])));
-            g = k < 0 ? multiply_1.negate(g) : g;
-            count = family === void 0 ? Math.abs(k) : 1;
-            if (count > 100) {
-              return void 0;
-            }
-          }
-          for (let j = 0; j < count; j++) {
-            const eq = add_1.subtract(g, periodic(multiply_1.multiply(bignum_1.integer(j), turn), turn));
-            for (const s of solveEquation(misc_1.yyexpand(eq), x, depth + 1)) {
-              result.push(common ? intoPeriod(s, multiply_1.divide(turn, common[0])) : s);
-            }
-          }
-        }
-        return result;
-      }
-      var MAX_MULTIPLE = 12;
-      function onUnitCircle(E, ks, kinds, x, depth) {
-        const common = commonAngle(ks.map((k) => defs_1.cadr(k)));
-        if (!common || common[1].some((k) => Math.abs(k) > MAX_MULTIPLE)) {
-          return void 0;
-        }
-        const [t, multiples] = common;
-        const [s, c] = [symbol_1.usr_symbol("solve_u0"), symbol_1.usr_symbol("solve_u1")];
-        const Eu = ks.reduce((acc, k, i) => {
-          let [sk, ck] = [defs_1.Constants.zero, defs_1.Constants.one];
-          for (let j = Math.abs(multiples[i]); j > 0; j--) {
-            [sk, ck] = [
-              misc_1.yyexpand(add_1.add(multiply_1.multiply(sk, c), multiply_1.multiply(ck, s))),
-              misc_1.yyexpand(add_1.subtract(multiply_1.multiply(ck, c), multiply_1.multiply(sk, s)))
-            ];
-          }
-          sk = multiples[i] < 0 ? multiply_1.negate(sk) : sk;
-          return subst_1.subst(acc, k, kinds[i] === "sin" ? sk : kinds[i] === "cos" ? ck : multiply_1.divide(sk, ck));
-        }, E);
-        const P = misc_1.yyexpand(numerator_1.numerator(rationalize_1.rationalize(eval_1.Eval(Eu))));
-        if (find_1.Find(P, x)) {
-          return void 0;
-        }
-        const normal = misc_1.yyexpand(subst_1.subst(P, power_1.power(s, bignum_1.integer(2)), add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)))));
-        if (is_1.isZeroAtomOrTensor(normal)) {
-          run_1.stop("solve: infinitely many solutions");
-        }
-        const split = (s2, c2) => {
-          const parts = [defs_1.Constants.zero, defs_1.Constants.zero];
-          const square = add_1.subtract(defs_1.Constants.one, power_1.power(c2, bignum_1.integer(2)));
-          coeff_1.coeff(P, s2).forEach((q, j) => {
-            parts[j % 2] = add_1.add(parts[j % 2], multiply_1.multiply(q, power_1.power(square, bignum_1.integer(j >> 1))));
-          });
-          const [A, B] = parts.map(misc_1.yyexpand);
-          const g = gcd_1.gcd(A, B);
-          return find_1.Find(g, c2) ? [g, ...[A, B].map((p) => eval_1.Eval(quotient_1.divpoly(p, g, c2)))] : [defs_1.Constants.one, A, B];
-        };
-        const kernel = (f) => list_1.makeList(symbol_1.symbol(f), t);
-        const result = [];
-        const solved = (f, what, v) => result.push(...invert(kernel(f), what, v, x, depth));
-        const roots = (p, u) => {
-          try {
-            return find_1.Find(p, u) ? exactRoots(p, u) : [];
-          } catch (e) {
-            return cannot(x);
-          }
-        };
-        const free = (p) => !find_1.Find(p, s) && !find_1.Find(p, c);
-        const pi = defs_1.Constants.Pi();
-        const solvedTwice = (kernel2, what, v) => {
-          for (const r of invert(kernel2, what, v, x, depth)) {
-            result.push(r);
-            if (family === void 0) {
-              result.push(add_1.add(r, multiply_1.divide(pi, derivative_1.derivative(t, x))));
-            }
-          }
-        };
-        const [inC, inS] = [split(s, c), split(c, s)];
-        const simple = ([, A, B]) => free(A) && free(B);
-        if (simple(inC) || simple(inS)) {
-          const [[g, A, B], u, f, v, h] = simple(inC) ? [inC, c, defs_1.COS, defs_1.SIN, "sin"] : [inS, s, defs_1.SIN, defs_1.COS, "cos"];
-          roots(g, u).forEach((r) => solved(f, f === defs_1.COS ? "cos" : "sin", r));
-          if (!is_1.isZeroAtomOrTensor(B)) {
-            solved(v, h, multiply_1.negate(multiply_1.divide(A, B)));
-          }
-        } else {
-          const [g, A, B] = inC;
-          roots(g, c).forEach((r) => solved(defs_1.COS, "cos", r));
-          const [a1, b1] = [A, B].map((p) => derivative_1.derivative(p, c));
-          const proportional = (p) => is_1.isZeroAtomOrTensor(eval_1.Eval(subst_1.subst(p, c, defs_1.Constants.zero)));
-          if (free(B) && free(a1) && proportional(A)) {
-            solvedTwice(kernel(defs_1.TAN), "tan", multiply_1.negate(multiply_1.divide(a1, B)));
-          } else if (free(A) && free(b1) && proportional(B)) {
-            const sin2t = list_1.makeList(symbol_1.symbol(defs_1.SIN), multiply_1.multiply(bignum_1.integer(2), t));
-            solvedTwice(sin2t, "sin", multiply_1.negate(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), A), b1)));
-          } else {
-            const square = add_1.subtract(defs_1.Constants.one, power_1.power(c, bignum_1.integer(2)));
-            const R = misc_1.yyexpand(add_1.subtract(power_1.power(A, bignum_1.integer(2)), multiply_1.multiply(square, power_1.power(B, bignum_1.integer(2)))));
-            for (const r of roots(R, c)) {
-              if (notReal(r) || outsideUnitInterval(r)) {
-                continue;
-              }
-              const [a, b] = [A, B].map((p) => toNumber(eval_1.Eval(subst_1.subst(p, c, r))));
-              if (Number.isNaN(a) || Number.isNaN(b)) {
-                cannot(x);
-              }
-              const signs = Math.abs(b) < 1e-9 ? [1, -1] : [-a / b < 0 ? -1 : 1];
-              for (const sign of signs) {
-                const angle = multiply_1.multiply(bignum_1.integer(sign), call(defs_1.ARCCOS, r));
-                const eq = add_1.subtract(t, periodic(angle, multiply_1.multiply(bignum_1.integer(2), pi)));
-                result.push(...solveEquation(misc_1.yyexpand(eq), x, depth + 1));
-              }
-            }
-          }
-        }
-        const slope = derivative_1.derivative(t, x);
-        return find_1.Find(slope, x) ? result : result.map((r) => intoPeriod(r, multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), pi), slope)));
-      }
-      function holds(E, x, c) {
-        const size = (p) => toNumber(abs_1.absval(float_1.zzfloat(p)));
-        try {
-          const v = eval_1.Eval(subst_1.subst(E, x, c));
-          if (is_1.isZeroAtomOrTensor(v)) {
-            return true;
-          }
-          let m = size(v);
-          if (Number.isNaN(m)) {
-            const w = simplify_1.simplify(v);
-            m = is_1.isZeroAtomOrTensor(w) ? 0 : size(w);
-          }
-          const scale = (defs_1.isadd(E) ? E.tail() : [E]).reduce((max, t) => {
-            const s = size(eval_1.Eval(subst_1.subst(t, x, c)));
-            return s > max ? s : max;
-          }, 1);
-          return Number.isNaN(m) || m < 1e-9 * scale || is_1.isZeroAtomOrTensor(simplify_1.simplify(v));
-        } catch (e) {
-          return false;
-        }
-      }
-      exports.holds = holds;
-      function tidySolutions(sols, n) {
-        let uniq = sols.filter((s, i) => sols.findIndex((t) => misc_1.equal(s, t)) === i);
-        if (n !== void 0) {
-          uniq = mergePeriods(uniq, n);
-          uniq = uniq.filter((s) => !uniq.some((t) => t !== s && contains(t, s, n)));
-        }
-        const value = (s) => toNumber(n === void 0 ? s : offset(s, n));
-        if (uniq.every((s) => !Number.isNaN(value(s)))) {
-          uniq.sort((a, b) => value(a) - value(b));
-        }
-        return uniq;
-      }
-      exports.tidySolutions = tidySolutions;
-      function contains(t, s, n) {
-        const [p, q] = [t, s].map((f) => derivative_1.derivative(f, n));
-        if (is_1.isZeroAtomOrTensor(p) || find_1.Find(p, n) || find_1.Find(q, n)) {
-          return false;
-        }
-        return !misc_1.equal(p, q) && is_1.isinteger(eval_1.Eval(multiply_1.divide(q, p))) && is_1.isinteger(eval_1.Eval(multiply_1.divide(add_1.subtract(offset(s, n), offset(t, n)), p)));
-      }
-      function offset(s, n) {
-        return eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero));
-      }
-      function mergePeriods(sols, n) {
-        const out = [...sols];
-        for (let i = 0; i < out.length; i++) {
-          const period = derivative_1.derivative(out[i], n);
-          if (is_1.isZeroAtomOrTensor(period) || find_1.Find(period, n)) {
-            continue;
-          }
-          const a = offset(out[i], n);
-          const shifts = [];
-          for (let j = 0; j < out.length; j++) {
-            if (j === i || !misc_1.equal(derivative_1.derivative(out[j], n), period)) {
-              continue;
-            }
-            const q = eval_1.Eval(multiply_1.divide(add_1.subtract(offset(out[j], n), a), period));
-            if (defs_1.isrational(q)) {
-              shifts.push({ j, m: q.a.mod(q.b).add(q.b).mod(q.b), d: q.b });
-            }
-          }
-          const same = shifts.find((s) => s.m.isZero());
-          let merged;
-          let k = 1;
-          if (same) {
-            merged = [same.j];
-          } else {
-            for (k = 2; k <= 12 && !merged; k++) {
-              const js = Array.from({ length: k - 1 }, (_, t) => shifts.find((s) => s.m.multiply(k).equals(s.d.multiply(t + 1))));
-              merged = js.every((s) => s) ? js.map((s) => s.j) : void 0;
-            }
-            k--;
-          }
-          if (!merged) {
-            continue;
-          }
-          const offsets = [i, ...merged].map((j) => offset(out[j], n));
-          const best = offsets.reduce((b, c) => {
-            const [vb, vc] = [toNumber(b), toNumber(c)];
-            return Math.abs(vc) < Math.abs(vb) - 1e-12 || Math.abs(vc) <= Math.abs(vb) + 1e-12 && vc > vb ? c : b;
-          });
-          out[i] = add_1.add(best, multiply_1.multiply(multiply_1.divide(period, bignum_1.integer(k)), n));
-          merged.sort((x, y) => y - x).forEach((j) => out.splice(j, 1));
-          i = -1;
-        }
-        return out;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/solve_inequality.js
-  var require_solve_inequality = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/solve_inequality.js"(exports) {
-      "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.solveStep = exports.joinPieces = exports.solveInequalities = exports.solveInequality = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var abs_1 = require_abs();
-      var add_1 = require_add();
-      var assume_1 = require_assume();
-      var coeff_1 = require_coeff();
-      var derivative_1 = require_derivative();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var simplify_1 = require_simplify();
-      var bignum_1 = require_bignum();
-      var cos_1 = require_cos();
-      var denominator_1 = require_denominator();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var numerator_1 = require_numerator();
-      var rationalize_1 = require_rationalize();
-      var solve_transcendental_1 = require_solve_transcendental();
-      var subst_1 = require_subst();
-      function solveInequality(rel, x, n) {
-        return solveInequalities([rel], x, n);
-      }
-      exports.solveInequality = solveInequality;
-      function solveInequalities(rels, x, n) {
-        const sides = rels.map((rel) => {
-          const E = add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)));
-          return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
-        });
-        if (sides.length === 1) {
-          const { op, E } = sides[0];
-          const direct = linearWithParameters(op, E, x) || quadraticWithParameters(op, E, x);
-          if (direct !== void 0) {
-            return direct;
-          }
-        }
-        const constant = sides.filter(({ E }) => !find_1.Find(E, x));
-        for (const { op, E } of constant) {
-          const t = truth(op, E);
-          if (t === void 0) {
-            run_1.stop("solve: inequalities with parameters are not supported");
-          }
-          if (!t) {
-            return defs_1.Constants.zero;
-          }
-        }
-        const active = sides.filter(({ E }) => find_1.Find(E, x));
-        if (active.length === 0) {
-          return defs_1.Constants.one;
-        }
-        if (active.some(({ E }) => hasTrig(E, x))) {
-          return solvePeriodic(active, x, n);
-        }
-        const cutSets = active.map(({ E }) => cutsOnLine(E, x));
-        const pts = sortedCuts(cutSets);
-        return joinPieces(x, pts, segmentsOfLine(pts, holdsFor(active, cutSets, x)));
-      }
-      exports.solveInequalities = solveInequalities;
-      function cutsOnLine(E, x) {
-        const R = rationalize_1.rationalize(E);
-        return {
-          zeros: realRoots(numerator_1.numerator(R), x),
-          others: [denominator_1.denominator(R), ...domainArgs(E, x)].reduce((acc, p) => acc.concat(realRoots(p, x)), [])
-        };
-      }
-      function sortedCuts(cutSets) {
-        const cuts = cutSets.reduce((acc, c) => acc.concat(c.zeros, c.others), []).concat([defs_1.Constants.zero]);
-        return cuts.filter((p, i) => cuts.findIndex((q) => toNumber(q) === toNumber(p)) === i).sort((a, b) => toNumber(a) - toNumber(b));
-      }
-      function isAmong(v, list) {
-        return list.some((q) => Math.abs(toNumber(q) - toNumber(v)) <= 1e-12 * Math.max(1, Math.abs(toNumber(v))));
-      }
-      function holdsFor(active, cutSets, x, assumed = true) {
-        return (v) => {
-          let parametric = false;
-          let result;
-          try {
-            result = !(assumed && assume_1.violatesAssumptions(v, x)) && active.every(({ op, E }, i) => {
-              if (isAmong(v, cutSets[i].zeros) && !isAmong(v, cutSets[i].others)) {
-                return op === symbol_1.symbol(defs_1.TESTLE) || op === symbol_1.symbol(defs_1.TESTGE);
-              }
-              const value = eval_1.Eval(subst_1.subst(E, x, v));
-              const f = float_1.zzfloat(value);
-              if (defs_1.isdouble(f) && !Number.isFinite(f.d)) {
-                return false;
-              }
-              if (!isNumberLike(f)) {
-                parametric = true;
-              }
-              return truth(op, value) === true;
-            });
-          } catch (e) {
-            result = false;
-          }
-          if (parametric) {
-            run_1.stop("solve: inequalities with parameters are not supported");
-          }
-          return result;
-        };
-      }
-      function segmentsOfLine(pts, holdsAt) {
-        const n = pts.length;
-        const segments = [];
-        for (let i = 0; i <= n; i++) {
-          const lo = i === 0 ? toNumber(pts[0]) - 1 : toNumber(pts[i - 1]);
-          const hi = i === n ? toNumber(pts[n - 1]) + 1 : toNumber(pts[i]);
-          segments.push(holdsAt(bignum_1.double((lo + hi) / 2)));
-          if (i < n) {
-            segments.push(holdsAt(pts[i]));
-          }
-        }
-        return segments;
-      }
-      function solvePeriodic(active, x, n) {
-        let trig = active.filter(({ E }) => hasTrig(E, x));
-        const rest = active.filter((s) => !trig.includes(s));
-        const restCuts = rest.map(({ E }) => cutsOnLine(E, x));
-        const mixed = (s) => find_1.Find(withoutTrig(s.E), x);
-        const alone = trig.map((s) => mixed(s) ? void 0 : periodicPieces([s], x, n));
-        if (alone.some((p) => p === defs_1.Constants.zero)) {
-          return defs_1.Constants.zero;
-        }
-        trig = trig.filter((_, i) => alone[i] !== defs_1.Constants.one);
-        if (trig.length === 0) {
-          return rest.length === 0 ? defs_1.Constants.one : joinPieces(x, sortedCuts(restCuts), segmentsOfLine(sortedCuts(restCuts), holdsFor(rest, restCuts, x)));
-        }
-        let pts;
-        if (rest.length > 0) {
-          pts = sortedCuts(restCuts);
-          const segments = segmentsOfLine(pts, holdsFor(rest, restCuts, x));
-          if (!segments.some((s) => s)) {
-            return defs_1.Constants.zero;
-          }
-          if (segments[0] || segments[segments.length - 1]) {
-            run_1.stop("solve: infinitely many intervals, bound x on both sides");
-          }
-        } else {
-          if (trig.some(mixed)) {
-            run_1.stop("solve: infinitely many intervals, bound x on both sides");
-          }
-          const sign = [1, -1].filter((v) => !assume_1.violatesAssumptions(bignum_1.double(v), x));
-          if (n !== void 0 || sign.length !== 1) {
-            return trig.length === 1 ? alone.find((p) => p !== defs_1.Constants.one) : periodicPieces(trig, x, n);
-          }
-          const P = commonPeriod(trig, x);
-          pts = sign[0] > 0 ? [defs_1.Constants.zero, P] : [multiply_1.negate(P), defs_1.Constants.zero];
-        }
-        const [lo, hi] = [toNumber(pts[0]), toNumber(pts[pts.length - 1])];
-        const trigCuts = trig.map(({ E }) => {
-          const c = cutFamilies(E, x);
-          return { zeros: inRange(c.zeros, lo, hi), others: inRange(c.others, lo, hi) };
-        });
-        const bounds = { zeros: [], others: pts };
-        const all = distinctCuts([bounds, ...trigCuts]);
-        const holds = holdsFor([...rest, ...trig], [...restCuts, ...trigCuts], x);
-        const inside = (v) => toNumber(v) >= lo && toNumber(v) <= hi && holds(v);
-        return joinPieces(x, all, segmentsOfLine(all, inside));
-      }
-      function periodicPieces(active, x, n) {
-        let P = commonPeriod(active, x);
-        let period = toNumber(P);
-        const cutSets = active.map(({ E }) => {
-          const c = cutFamilies(E, x);
-          return { zeros: inRange(c.zeros, -period, period), others: inRange(c.others, -period, period) };
-        });
-        const holds = holdsFor(active, cutSets, x, false);
-        let pts = distinctCuts(cutSets).filter((p) => toNumber(p) >= -period / 2 - 1e-9 && toNumber(p) < period / 2 - 1e-9);
-        if (pts.length === 0) {
-          return holdsBetween(holds, 0, period, x) ? defs_1.Constants.one : defs_1.Constants.zero;
-        }
-        let segments = [];
-        pts.forEach((p, i) => {
-          const next = i + 1 < pts.length ? toNumber(pts[i + 1]) : toNumber(pts[0]) + period;
-          segments.push(holds(p), holdsBetween(holds, toNumber(p), next, x));
-        });
-        if (segments.every((s) => s)) {
-          return defs_1.Constants.one;
-        }
-        if (!segments.some((s) => s)) {
-          return defs_1.Constants.zero;
-        }
-        const idle = (i) => segments[2 * i] === segments[2 * i + 1] && segments[2 * i] === segments[(2 * i + segments.length - 1) % segments.length];
-        const keep = pts.map((_, i) => !idle(i));
-        segments = segments.filter((_, i) => keep[i >> 1]);
-        pts = pts.filter((_, i) => keep[i]);
-        if (n !== void 0) {
-          for (let k = pts.length; k > 1; k--) {
-            const step = pts.length / k;
-            const num = (i) => toNumber(pts[i % pts.length]) + (i >= pts.length ? period : 0);
-            if (Number.isInteger(step) && pts.every((_, i) => Math.abs(num(i + step) - num(i) - period / k) < 1e-9) && segments.every((s, i) => s === segments[(i + 2 * step) % segments.length])) {
-              pts = pts.slice(0, step);
-              segments = segments.slice(0, 2 * step);
-              P = multiply_1.divide(P, bignum_1.integer(k));
-              period /= k;
-              break;
-            }
-          }
-        }
-        const m = segments.length;
-        const twice = [...pts, ...pts.map((p) => add_1.add(p, P))];
-        const pieces = [];
-        for (let start = 0; start < m; start++) {
-          if (!segments[start] || segments[(start + m - 1) % m]) {
-            continue;
-          }
-          let end = start;
-          while (segments[(end + 1) % m]) {
-            end++;
-          }
-          const lo = toNumber(twice[start >> 1]);
-          const hi = toNumber(twice[end + 1 >> 1]);
-          const shift = -Math.ceil((lo + hi) / 2 / period - 0.5 - 1e-9);
-          const offset = multiply_1.multiply(P, n === void 0 ? bignum_1.integer(shift) : add_1.add(bignum_1.integer(shift), n));
-          const moved = twice.map((p) => add_1.add(p, offset));
-          pieces.push({ at: lo + shift * period, condition: piece(x, moved, start + 1, end + 1) });
-        }
-        const sorted = pieces.sort((a, b) => a.at - b.at).map((p) => p.condition);
-        return sorted.length === 1 ? sorted[0] : list_1.makeList(symbol_1.symbol(defs_1.OR), ...sorted);
-      }
-      function holdsBetween(holds, lo, hi, x) {
-        const [first, ...others] = [0.5, 0.137, 0.811].map((t) => holds(bignum_1.double(lo + t * (hi - lo))));
-        if (others.some((s) => s !== first)) {
-          run_1.stop("solve: cannot solve the inequality for " + x);
-        }
-        return first;
-      }
-      function distinctCuts(cutSets) {
-        return cutSets.reduce((acc, c) => acc.concat(c.zeros, c.others), []).reduce((acc, p) => isAmong(p, acc) ? acc : [...acc, p], []).sort((a, b) => toNumber(a) - toNumber(b));
-      }
-      function commonPeriod(active, x) {
-        const periods = [];
-        const collect = (p) => {
-          if (!defs_1.iscons(p) || !find_1.Find(p, x)) {
-            return;
-          }
-          if (!isTrig(p)) {
-            p.tail().forEach(collect);
-            return;
-          }
-          const c = derivative_1.derivative(defs_1.cadr(p), x);
-          const size = toNumber(c);
-          if (find_1.Find(c, x) || Number.isNaN(size)) {
-            run_1.stop(find_1.Find(c, x) ? "solve: periodic inequalities need sin, cos, tan of a linear argument" : "solve: inequalities with parameters are not supported");
-          }
-          const full = defs_1.car(p) === symbol_1.symbol(defs_1.TAN) ? symbol_1.symbol(defs_1.PI) : multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
-          periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
-        };
-        active.forEach(({ E }) => collect(E));
-        const ratios = periods.map((p) => simplify_1.simplify(multiply_1.divide(p, periods[0])));
-        let [a, b] = [big_integer_1.default(1), big_integer_1.default(0)];
-        for (const q of ratios) {
-          if (!defs_1.isrational(q)) {
-            return run_1.stop("solve: the inequality has no period");
-          }
-          [a, b] = [big_integer_1.default.lcm(a, q.a), big_integer_1.default.gcd(b, q.b)];
-        }
-        return multiply_1.multiply(periods[0], bignum_1.rational(a, b));
-      }
-      function cutFamilies(E, x) {
-        const R = rationalize_1.rationalize(E);
-        const solved = (p) => periodicRoots(p, x);
-        const tans = [];
-        const collect = (p) => {
-          if (defs_1.iscons(p)) {
-            if (defs_1.car(p) === symbol_1.symbol(defs_1.TAN) && find_1.Find(p, x)) {
-              tans.push(cos_1.cosine(defs_1.cadr(p)));
-            }
-            p.tail().forEach(collect);
-          }
-        };
-        collect(E);
-        return {
-          zeros: solved(numerator_1.numerator(R)),
-          others: [denominator_1.denominator(R), ...tans, ...domainArgs(E, x)].reduce((acc, p) => acc.concat(solved(p)), [])
-        };
-      }
-      var copies = () => symbol_1.usr_symbol("n of the period");
-      function periodicRoots(p, x) {
-        return realRoots(p, x, (E) => solve_transcendental_1.solveWithFamily(E, x, copies()));
-      }
-      function inRange(families, lo, hi) {
-        const out = [];
-        for (const s of families) {
-          const n = copies();
-          const [start, step] = [eval_1.Eval(subst_1.subst(s, n, defs_1.Constants.zero)), derivative_1.derivative(s, n)];
-          const [a, d] = [toNumber(start), Math.abs(toNumber(step))];
-          if (d === 0) {
-            out.push(...a >= lo && a <= hi ? [start] : []);
-            continue;
-          }
-          const [from, to] = [Math.ceil((lo - a) / d - 1e-9), Math.floor((hi - a) / d + 1e-9)];
-          if (!(to - from <= MAX_COPIES)) {
-            run_1.stop("solve: too many intervals");
-          }
-          const sign = toNumber(step) < 0 ? -1 : 1;
-          for (let k = from; k <= to; k++) {
-            out.push(add_1.add(start, multiply_1.multiply(bignum_1.integer(sign * k), step)));
-          }
-        }
-        return out;
-      }
-      var MAX_COPIES = 200;
-      function joinPieces(x, pts, segments) {
-        const pieces = [];
-        let start = -1;
-        for (let i = 0; i <= segments.length; i++) {
-          if (i < segments.length && segments[i]) {
-            if (start < 0) {
-              start = i;
-            }
-            continue;
-          }
-          if (start >= 0) {
-            pieces.push(piece(x, pts, start, i - 1));
-            start = -1;
-          }
-        }
-        if (pieces.length === 0) {
-          return defs_1.Constants.zero;
-        }
-        return pieces.length === 1 ? pieces[0] : list_1.makeList(symbol_1.symbol(defs_1.OR), ...pieces);
-      }
-      exports.joinPieces = joinPieces;
-      function linearWithParameters(op, E, x) {
-        const slope = derivative_1.derivative(E, x);
-        if (!find_1.Find(E, x) || find_1.Find(slope, x)) {
-          return void 0;
-        }
-        const root = simplify_1.simplify(multiply_1.negate(multiply_1.divide(eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.zero)), slope)));
-        if (defs_1.isdouble(float_1.zzfloat(root)) && isNumberLike(float_1.zzfloat(slope))) {
-          return void 0;
-        }
-        const sign = assume_1.facts(slope);
-        if (!sign.positive && !sign.negative) {
-          signNeeded(slope);
-        }
-        return list_1.makeList(sign.positive ? op : flipped(op), x, root);
-      }
-      function signNeeded(p) {
-        const factors = defs_1.ismultiply(p) ? p.tail().filter((f) => !defs_1.isNumericAtom(f)) : [p];
-        return run_1.stop(`solve: the solution depends on the sign of ${multiply_1.multiply_all(factors)}, see assume`);
-      }
-      function flipped(op) {
-        const pairs = [[defs_1.TESTLT, defs_1.TESTGT], [defs_1.TESTGT, defs_1.TESTLT], [defs_1.TESTLE, defs_1.TESTGE], [defs_1.TESTGE, defs_1.TESTLE]];
-        return symbol_1.symbol(pairs.find(([from]) => op === symbol_1.symbol(from))[1]);
-      }
-      function quadraticWithParameters(op, E, x) {
-        if (!is_1.ispolyexpandedform(E, x) || coeff_1.coeff(E, x).length !== 3) {
-          return void 0;
-        }
-        let [C, B, A] = coeff_1.coeff(E, x);
-        if (![A, B, C].some(assume_1.hasSymbol)) {
-          return void 0;
-        }
-        const lead = assume_1.facts(A);
-        if (!lead.positive && !lead.negative) {
-          signNeeded(A);
-        }
-        if (lead.negative) {
-          op = flipped(op);
-          [A, B, C] = [A, B, C].map(multiply_1.negate);
-        }
-        const outside = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTGE);
-        const strict = op === symbol_1.symbol(defs_1.TESTGT) || op === symbol_1.symbol(defs_1.TESTLT);
-        const D = simplify_1.simplify(add_1.subtract(multiply_1.multiply(B, B), multiply_1.multiply(bignum_1.integer(4), multiply_1.multiply(A, C))));
-        const sign = is_1.isZeroAtomOrTensor(D) ? { zero: true } : assume_1.facts(D);
-        if (sign.negative) {
-          return outside ? defs_1.Constants.one : defs_1.Constants.zero;
-        }
-        if (sign.negative === void 0 && !sign.zero) {
-          signNeeded(D);
-        }
-        const content = defs_1.ismultiply(D) && defs_1.isNumericAtom(defs_1.cadr(D)) ? abs_1.absval(defs_1.cadr(D)) : defs_1.Constants.one;
-        const root = multiply_1.multiply(power_1.power(content, bignum_1.rational(1, 2)), power_1.power(multiply_1.divide(D, content), bignum_1.rational(1, 2)));
-        const [r1, r2] = [multiply_1.negate(root), root].map((r) => simplify_1.simplify(multiply_1.divide(add_1.subtract(r, B), multiply_1.multiply(bignum_1.integer(2), A))));
-        if (sign.zero && !(outside && strict)) {
-          return outside ? defs_1.Constants.one : strict ? defs_1.Constants.zero : list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), x, r1);
-        }
-        const [less, greater] = strict ? [defs_1.TESTLT, defs_1.TESTGT] : [defs_1.TESTLE, defs_1.TESTGE];
-        return outside ? list_1.makeList(symbol_1.symbol(defs_1.OR), list_1.makeList(symbol_1.symbol(less), x, r1), list_1.makeList(symbol_1.symbol(greater), x, r2)) : list_1.makeList(symbol_1.symbol(defs_1.AND), list_1.makeList(symbol_1.symbol(greater), x, r1), list_1.makeList(symbol_1.symbol(less), x, r2));
-      }
-      function solveStep(E, x) {
-        const ks = solve_transcendental_1.kernels(E, x);
-        const k = ks[0];
-        const u = symbol_1.usr_symbol("solve_u");
-        const half = bignum_1.rational(1, 2);
-        const bounds = {
-          [defs_1.FLOOR]: (c) => [c, defs_1.TESTGE, add_1.add(c, defs_1.Constants.one), defs_1.TESTLT],
-          [defs_1.CEILING]: (c) => [add_1.subtract(c, defs_1.Constants.one), defs_1.TESTGT, c, defs_1.TESTLE],
-          [defs_1.ROUND]: (c) => [add_1.subtract(c, half), defs_1.TESTGE, add_1.add(c, half), defs_1.TESTLT]
-        };
-        const isSgn = ks.length === 1 && defs_1.car(k) === symbol_1.symbol(defs_1.SGN);
-        const name = Object.keys(bounds).find((f) => ks.length === 1 && defs_1.car(k) === symbol_1.symbol(f));
-        if (!isSgn && name === void 0) {
-          return void 0;
-        }
-        const Eu = subst_1.subst(E, k, u);
-        if (find_1.Find(Eu, x) || !is_1.ispolyexpandedform(Eu, u) || assume_1.hasSymbol(eval_1.Eval(subst_1.subst(Eu, u, half)))) {
-          return void 0;
-        }
-        const g = defs_1.cadr(k);
-        const pieces = solve_transcendental_1.exactRoots(Eu, u).filter(is_1.isinteger).map((c) => {
-          if (isSgn) {
-            const op = is_1.isZeroAtomOrTensor(c) ? defs_1.TESTEQ : toNumber(c) > 0 ? defs_1.TESTGT : defs_1.TESTLT;
-            return Math.abs(toNumber(c)) > 1 ? defs_1.Constants.zero : op === defs_1.TESTEQ ? solveInequalities([list_1.makeList(symbol_1.symbol(defs_1.TESTLE), g, c), list_1.makeList(symbol_1.symbol(defs_1.TESTGE), g, c)], x) : solveInequality(list_1.makeList(symbol_1.symbol(op), g, defs_1.Constants.zero), x);
-          }
-          const [lo, above, hi, below] = bounds[name](c);
-          return solveInequalities([list_1.makeList(symbol_1.symbol(above), g, lo), list_1.makeList(symbol_1.symbol(below), g, hi)], x);
-        }).filter((p) => p !== defs_1.Constants.zero);
-        if (pieces.length === 0) {
-          run_1.stop("solve: no solution");
-        }
-        return pieces.length === 1 ? pieces[0] : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.OR), ...pieces));
-      }
-      exports.solveStep = solveStep;
-      function piece(x, pts, a, b) {
-        const conds = [];
-        if (a % 2 === 1) {
-          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTGE), x, pts[(a - 1) / 2]));
-        } else if (a > 0) {
-          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTGT), x, pts[a / 2 - 1]));
-        }
-        if (b % 2 === 1) {
-          if (a === b) {
-            return list_1.makeList(symbol_1.symbol(defs_1.TESTEQ), x, pts[(b - 1) / 2]);
-          }
-          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTLE), x, pts[(b - 1) / 2]));
-        } else if (b / 2 < pts.length) {
-          conds.push(list_1.makeList(symbol_1.symbol(defs_1.TESTLT), x, pts[b / 2]));
-        }
-        if (conds.length === 0) {
-          return defs_1.Constants.one;
-        }
-        return conds.length === 1 ? conds[0] : list_1.makeList(symbol_1.symbol(defs_1.AND), ...conds);
-      }
-      function truth(op, v) {
-        try {
-          const r = eval_1.Eval(list_1.makeList(op, v, defs_1.Constants.zero));
-          if (is_1.isone(r)) {
-            return true;
-          }
-          return defs_1.isrational(r) || defs_1.isdouble(r) ? false : void 0;
-        } catch (e) {
-          return false;
-        }
-      }
-      function toNumber(p) {
-        const f = float_1.zzfloat(p);
-        return defs_1.isdouble(f) ? f.d : NaN;
-      }
-      function realRoots(p, x, solver = (E) => solve_transcendental_1.solveEquation(E, x)) {
-        if (!find_1.Find(p, x)) {
-          return [];
-        }
-        let sols;
-        try {
-          sols = solver(p);
-        } catch (e) {
-          run_1.stop("solve: cannot solve the inequality for " + x);
-        }
-        return sols.filter((s) => {
-          const f = float_1.zzfloat(subst_1.subst(s, copies(), defs_1.Constants.zero));
-          if (defs_1.isdouble(f)) {
-            return true;
-          }
-          if (!find_1.Find(f, x) && isNumberLike(f)) {
-            return false;
-          }
-          return run_1.stop("solve: inequalities with parameters are not supported");
-        });
-      }
-      function isNumberLike(p) {
-        return defs_1.isNumericAtom(p) || defs_1.iscons(p) && p.tail().every(isNumberLike);
-      }
-      function isTrig(p) {
-        return [defs_1.SIN, defs_1.COS, defs_1.TAN].some((f) => defs_1.car(p) === symbol_1.symbol(f));
-      }
-      function withoutTrig(p) {
-        return isTrig(p) ? defs_1.Constants.one : defs_1.iscons(p) ? list_1.makeList(...[...p].map(withoutTrig)) : p;
-      }
-      function hasTrig(p, x) {
-        return defs_1.iscons(p) && (isTrig(p) && find_1.Find(defs_1.cadr(p), x) || p.tail().some((el) => hasTrig(el, x)));
-      }
-      function domainArgs(p, x, acc = []) {
-        if (!defs_1.iscons(p)) {
-          return acc;
-        }
-        if (defs_1.car(p) === symbol_1.symbol(defs_1.LOG) && find_1.Find(defs_1.cadr(p), x)) {
-          acc.push(defs_1.cadr(p));
-        }
-        const [arg, one] = [defs_1.cadr(p), defs_1.Constants.one];
-        if (find_1.Find(arg, x) && [defs_1.ARCSIN, defs_1.ARCCOS, defs_1.ARCTANH].some((f) => defs_1.car(p) === symbol_1.symbol(f))) {
-          acc.push(add_1.subtract(arg, one), add_1.add(arg, one));
-        }
-        if (find_1.Find(arg, x) && defs_1.car(p) === symbol_1.symbol(defs_1.ARCCOSH)) {
-          acc.push(add_1.subtract(arg, one));
-        }
-        const e = defs_1.caddr(p);
-        if (defs_1.ispower(p) && find_1.Find(defs_1.cadr(p), x) && defs_1.isrational(e) && !is_1.isinteger(e) && e.b.isEven()) {
-          acc.push(defs_1.cadr(p));
-        }
-        p.tail().forEach((el) => domainArgs(el, x, acc));
-        return acc;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/logic_simplify.js
-  var require_logic_simplify = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/logic_simplify.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.evalNot = exports.evalLogic = exports.simplifyComparison = exports.comparable = exports.isLogical = void 0;
-      var count_1 = require_count();
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var assume_1 = require_assume();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var gcd_1 = require_gcd();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var solve_inequality_1 = require_solve_inequality();
-      var subst_1 = require_subst();
-      var test_1 = require_test();
-      var flip = (op) => ({ [defs_1.TESTLT]: defs_1.TESTGT, [defs_1.TESTGT]: defs_1.TESTLT, [defs_1.TESTLE]: defs_1.TESTGE, [defs_1.TESTGE]: defs_1.TESTLE, [defs_1.TESTEQ]: defs_1.TESTEQ })[op];
-      var negated = (op) => ({ [defs_1.TESTLT]: defs_1.TESTGE, [defs_1.TESTGE]: defs_1.TESTLT, [defs_1.TESTGT]: defs_1.TESTLE, [defs_1.TESTLE]: defs_1.TESTGT })[op];
-      var opName = (p) => defs_1.issymbol(defs_1.car(p)) ? defs_1.car(p).printname : "";
-      var isComparison = (p) => flip(opName(p)) !== void 0;
-      var isLogical = (p) => isComparison(p) || [defs_1.AND, defs_1.OR, defs_1.NOT].includes(opName(p));
-      exports.isLogical = isLogical;
-      function comparable(...sides) {
-        return sides.every((s) => !defs_1.istensor(s) && !defs_1.isstr(s) && !find_1.Find(s, defs_1.Constants.imaginaryunit) && assume_1.allSymbolsReal(s));
-      }
-      exports.comparable = comparable;
-      var termsOf = (p) => defs_1.isadd(p) ? p.tail() : [p];
-      var coefficient = (t) => defs_1.ismultiply(t) && defs_1.isNumericAtom(defs_1.cadr(t)) ? defs_1.cadr(t) : defs_1.Constants.one;
-      function simplifyComparison(op, lhs, rhs) {
-        const asTyped = list_1.makeList(symbol_1.symbol(op), lhs, rhs);
-        const solvedFor = (a, b) => defs_1.issymbol(a) && !find_1.Find(b, a);
-        if (!comparable(lhs, rhs) || solvedFor(lhs, rhs) || solvedFor(rhs, lhs)) {
-          return asTyped;
-        }
-        let terms = termsOf(add_1.subtract(lhs, rhs));
-        if (terms.length <= 8 && !terms.some((t) => defs_1.isNumericAtom(t) || is_1.isfloating(t))) {
-          const g = terms.reduce(gcd_1.gcd);
-          for (const f of defs_1.ismultiply(g) ? g.tail() : [g]) {
-            const known = defs_1.isNumericAtom(f) ? {} : assume_1.facts(f);
-            if (op === defs_1.TESTEQ ? known.zero === false : known.positive || known.negative) {
-              terms = termsOf(add_1.add_all(terms.map((t) => multiply_1.divide(t, f))));
-              op = known.negative ? flip(op) : op;
-            }
-          }
-        }
-        const rest = terms.filter((t) => !defs_1.isNumericAtom(t));
-        const coeffs = rest.map(coefficient);
-        let k = defs_1.Constants.one;
-        if (rest.length === 1) {
-          k = is_1.isnegativenumber(coeffs[0]) ? multiply_1.negate(coeffs[0]) : coeffs[0];
-        } else if (coeffs.length > 0 && coeffs.every(defs_1.isrational)) {
-          k = coeffs.reduce(bignum_1.gcd_numbers);
-        }
-        if (coeffs.length > 0 && coeffs.every(is_1.isnegativenumber)) {
-          k = multiply_1.negate(k);
-          op = flip(op);
-        }
-        terms = terms.map((t) => rest.length === 1 && t === rest[0] && defs_1.ismultiply(t) && defs_1.isNumericAtom(defs_1.cadr(t)) ? multiply_1.multiply_all(t.tail().slice(1)) : multiply_1.divide(t, k));
-        const left = terms.filter((t) => !defs_1.isNumericAtom(t) && !is_1.isnegativenumber(coefficient(t)));
-        const right = terms.filter((t) => !left.includes(t)).map(multiply_1.negate);
-        const candidate = list_1.makeList(symbol_1.symbol(op), add_1.add_all(left), add_1.add_all(right));
-        return count_1.count(candidate) < count_1.count(asTyped) ? eval_1.Eval(candidate) : asTyped;
-      }
-      exports.simplifyComparison = simplifyComparison;
-      function evalLogic(p1, isAnd) {
-        const op = defs_1.car(p1);
-        const absorbing = isAnd ? defs_1.Constants.zero : defs_1.Constants.one;
-        let parts = [];
-        for (const arg of defs_1.iscons(p1) ? p1.tail() : []) {
-          const value = eval_1.Eval_predicate(arg);
-          for (const part of defs_1.car(value) === op && defs_1.iscons(value) ? value.tail() : [value]) {
-            const truth = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(part);
-            if (truth === !isAnd) {
-              return absorbing;
-            }
-            if (truth == null && !parts.some((q) => misc_1.equal(q, part))) {
-              parts.push(part);
-            }
-          }
-        }
-        const joined = numberLine(parts, isAnd);
-        if (joined === void 0) {
-          return absorbing;
-        }
-        parts = joined;
-        if (parts.length === 0) {
-          return isAnd ? defs_1.Constants.one : defs_1.Constants.zero;
-        }
-        return parts.length === 1 ? parts[0] : list_1.makeList(op, ...parts);
-      }
-      exports.evalLogic = evalLogic;
-      function evalNot(p1) {
-        var _a;
-        const arg = eval_1.Eval_predicate(defs_1.cadr(p1));
-        const truth = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(arg);
-        if (truth != null) {
-          return truth ? defs_1.Constants.zero : defs_1.Constants.one;
-        }
-        return (_a = negation(arg)) !== null && _a !== void 0 ? _a : list_1.makeList(symbol_1.symbol(defs_1.NOT), arg);
-      }
-      exports.evalNot = evalNot;
-      function negation(p) {
-        const name = opName(p);
-        if (name === defs_1.NOT) {
-          return exports.isLogical(defs_1.cadr(p)) ? defs_1.cadr(p) : void 0;
-        }
-        if (isComparison(p)) {
-          if (!comparable(defs_1.cadr(p), defs_1.caddr(p))) {
-            return void 0;
-          }
-          return name === defs_1.TESTEQ ? list_1.makeList(symbol_1.symbol(defs_1.NOT), p) : list_1.makeList(symbol_1.symbol(negated(name)), defs_1.cadr(p), defs_1.caddr(p));
-        }
-        if ((name === defs_1.AND || name === defs_1.OR) && defs_1.iscons(p)) {
-          const parts = p.tail().map(negation);
-          if (parts.every((q) => q !== void 0)) {
-            return eval_1.Eval(list_1.makeList(symbol_1.symbol(name === defs_1.AND ? defs_1.OR : defs_1.AND), ...parts));
-          }
-        }
-        return void 0;
-      }
-      function condition(p) {
-        const name = opName(p);
-        if (isComparison(p)) {
-          return linearComparison(name, defs_1.cadr(p), defs_1.caddr(p));
-        }
-        if ([defs_1.AND, defs_1.OR, defs_1.NOT].includes(name) && defs_1.iscons(p)) {
-          const parts = p.tail().map(condition);
-          if (parts.every((q) => q !== void 0 && q.x === parts[0].x)) {
-            return { x: parts[0].x, op: name, parts };
-          }
-        }
-        return void 0;
-      }
-      function linearComparison(op, lhs, rhs) {
-        if (!comparable(lhs, rhs)) {
-          return void 0;
-        }
-        const E = add_1.subtract(lhs, rhs);
-        const vars = [];
-        symbol_1.collectUserSymbols(E, vars);
-        if (vars.length !== 1 || !is_1.ispolyexpandedform(E, vars[0])) {
-          return void 0;
-        }
-        const x = vars[0];
-        const c = eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.zero));
-        const s = add_1.subtract(eval_1.Eval(subst_1.subst(E, x, defs_1.Constants.one)), c);
-        const sign = test_1.cmp_values(s, defs_1.Constants.zero);
-        if (!sign || !is_1.isZeroAtomOrTensor(add_1.subtract(E, add_1.add(multiply_1.multiply(s, x), c)))) {
-          return void 0;
-        }
-        const bound = multiply_1.divide(multiply_1.negate(c), s);
-        const value = float_1.zzfloat(bound);
-        if (!defs_1.isdouble(value) || !Number.isFinite(value.d)) {
-          return void 0;
-        }
-        return { x, op: sign < 0 ? flip(op) : op, bound };
-      }
-      var leaves = (c) => c.parts ? c.parts.reduce((acc, q) => acc.concat(leaves(q)), []) : [c];
-      function holds(c, i) {
-        switch (c.op) {
-          case defs_1.AND:
-            return c.parts.every((q) => holds(q, i));
-          case defs_1.OR:
-            return c.parts.some((q) => holds(q, i));
-          case defs_1.NOT:
-            return !holds(c.parts[0], i);
-        }
-        const sign = Math.sign(i - (2 * c.index + 1));
-        return {
-          [defs_1.TESTLT]: sign < 0,
-          [defs_1.TESTLE]: sign <= 0,
-          [defs_1.TESTGT]: sign > 0,
-          [defs_1.TESTGE]: sign >= 0,
-          [defs_1.TESTEQ]: sign === 0
-        }[c.op];
-      }
-      function numberLine(parts, isAnd) {
-        const conditions = parts.map(condition);
-        const result = [];
-        for (let i = 0; i < parts.length; i++) {
-          const group = conditions.filter((c) => {
-            var _a;
-            return c && c.x === ((_a = conditions[i]) === null || _a === void 0 ? void 0 : _a.x);
-          });
-          if (group.length < 2) {
-            result.push(parts[i]);
-            continue;
-          }
-          if (group[0] !== conditions[i]) {
-            continue;
-          }
-          const joined = joinConditions(group, isAnd);
-          if (joined === void 0) {
-            result.push(...parts.filter((_, j) => group.includes(conditions[j])));
-          } else if (defs_1.isNumericAtom(joined)) {
-            if (is_1.isZeroAtomOrTensor(joined) === isAnd) {
-              return void 0;
-            }
-          } else {
-            const same = opName(joined) === (isAnd ? defs_1.AND : defs_1.OR);
-            result.push(...same && defs_1.iscons(joined) ? joined.tail() : [joined]);
-          }
-        }
-        return result;
-      }
-      function joinConditions(group, isAnd) {
-        const all = group.reduce((acc, c) => acc.concat(leaves(c)), []);
-        let ordered = true;
-        const compare = (a, b) => {
-          const sign = test_1.cmp_values(a, b);
-          ordered = ordered && sign != null;
-          return sign !== null && sign !== void 0 ? sign : 0;
-        };
-        const sorted = all.map((c) => c.bound).sort(compare);
-        const pts = sorted.filter((b, i) => i === 0 || compare(sorted[i - 1], b) !== 0);
-        for (const c of all) {
-          c.index = pts.findIndex((b) => compare(b, c.bound) === 0);
-        }
-        if (!ordered) {
-          return void 0;
-        }
-        const segments = [];
-        for (let i = 0; i <= 2 * pts.length; i++) {
-          segments.push(isAnd ? group.every((c) => holds(c, i)) : group.some((c) => holds(c, i)));
-        }
-        return solve_inequality_1.joinPieces(group[0].x, pts, segments);
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/test.js
-  var require_test = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/test.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.compare = exports.cmp_values = exports.Eval_or = exports.Eval_and = exports.Eval_not = exports.Eval_testlt = exports.Eval_testle = exports.Eval_testgt = exports.Eval_testge = exports.Eval_testeq = exports.Eval_test = void 0;
-      var assume_1 = require_assume();
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var decimals_1 = require_decimals();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var find_1 = require_find();
-      var logic_simplify_1 = require_logic_simplify();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var quantity_1 = require_quantity();
-      var simplify_1 = require_simplify();
-      function Eval_test(p1) {
-        const orig = p1;
-        p1 = defs_1.cdr(p1);
-        while (defs_1.iscons(p1)) {
-          if (defs_1.cdr(p1) === symbol_1.symbol(defs_1.NIL)) {
-            return eval_1.Eval(defs_1.car(p1));
-          }
-          const checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(defs_1.car(p1));
-          if (checkResult == null) {
-            return orig;
-          } else if (checkResult) {
-            return eval_1.Eval(defs_1.cadr(p1));
-          } else {
-            p1 = defs_1.cddr(p1);
-          }
-        }
-        return defs_1.Constants.zero;
-      }
-      exports.Eval_test = Eval_test;
-      function Eval_testeq(p1) {
-        return onFractions(testeq, p1);
-      }
-      exports.Eval_testeq = Eval_testeq;
-      function testeq(_, lhs, rhs) {
-        if (misc_1.equal(lhs, rhs)) {
-          return defs_1.Constants.one;
-        }
-        let subtractionResult = add_1.subtract(lhs, rhs);
-        let checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
-        if (checkResult) {
-          return defs_1.Constants.zero;
-        } else if (checkResult != null && !checkResult) {
-          return defs_1.Constants.one;
-        }
-        const arg1 = simplify_1.simplify(lhs);
-        const arg2 = simplify_1.simplify(rhs);
-        subtractionResult = add_1.subtract(arg1, arg2);
-        checkResult = is_1.isZeroLikeOrNonZeroLikeOrUndetermined(subtractionResult);
-        if (checkResult) {
-          return defs_1.Constants.zero;
-        } else if (checkResult != null && !checkResult) {
-          return defs_1.Constants.one;
-        }
-        if (assume_1.facts(subtractionResult).zero === false) {
-          return defs_1.Constants.zero;
-        }
-        return logic_simplify_1.simplifyComparison(defs_1.TESTEQ, lhs, rhs);
-      }
-      function Eval_relation(p1) {
-        return onFractions(relation, p1);
-      }
-      function onFractions(test, p1) {
-        const op = defs_1.car(p1).printname;
-        const sides = [eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))];
-        if (!hasDecimals(sides)) {
-          return test(op, sides[0], sides[1]);
-        }
-        const [lhs, rhs] = sides.map(decimals_1.decimalsToFractions);
-        const result = defs_1.noFloats(test, op, lhs, rhs);
-        if (!defs_1.iscons(result)) {
-          return result;
-        }
-        return misc_1.equal(result, list_1.makeList(defs_1.car(p1), lhs, rhs)) ? list_1.makeList(defs_1.car(p1), ...sides) : list_1.makeList(defs_1.car(result), ...result.tail().map(float_1.zzfloat));
-      }
-      var hasDecimals = (sides) => sides.some(assume_1.hasSymbol) && (defs_1.defs.evaluatingAsFloats || sides.some(is_1.isfloating));
-      function relation(name, lhs, rhs) {
-        const { sign, known } = compare(lhs, rhs);
-        const holds = (s) => ({ [defs_1.TESTGE]: s >= 0, [defs_1.TESTGT]: s > 0, [defs_1.TESTLE]: s <= 0, [defs_1.TESTLT]: s < 0 })[name];
-        if (sign != null) {
-          return holds(sign) ? defs_1.Constants.one : defs_1.Constants.zero;
-        }
-        const weak = known.negative === false ? 1 : known.positive === false ? -1 : 0;
-        if (weak !== 0 && holds(0) === holds(weak)) {
-          return holds(0) ? defs_1.Constants.one : defs_1.Constants.zero;
-        }
-        return logic_simplify_1.simplifyComparison(name, lhs, rhs);
-      }
-      exports.Eval_testge = Eval_relation;
-      exports.Eval_testgt = Eval_relation;
-      exports.Eval_testle = Eval_relation;
-      exports.Eval_testlt = Eval_relation;
-      function Eval_not(p1) {
-        return logic_simplify_1.evalNot(p1);
-      }
-      exports.Eval_not = Eval_not;
-      function Eval_and(p1) {
-        return logic_simplify_1.evalLogic(p1, true);
-      }
-      exports.Eval_and = Eval_and;
-      function Eval_or(p1) {
-        return logic_simplify_1.evalLogic(p1, false);
-      }
-      exports.Eval_or = Eval_or;
-      function cmp_values(arg1, arg2) {
-        return compare(arg1, arg2).sign;
-      }
-      exports.cmp_values = cmp_values;
-      var infinite = (p) => p === symbol_1.symbol(defs_1.INF) ? 1 : misc_1.equal(p, multiply_1.negate(symbol_1.symbol(defs_1.INF))) ? -1 : 0;
-      function compare(arg1, arg2) {
-        if (misc_1.equal(arg1, arg2)) {
-          return { sign: 0, known: {} };
-        }
-        if (hasDecimals([arg1, arg2])) {
-          return defs_1.noFloats(compare, decimals_1.decimalsToFractions(arg1), decimals_1.decimalsToFractions(arg2));
-        }
-        const finite = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && logic_simplify_1.comparable(p) && assume_1.facts(p).real === true;
-        if (infinite(arg1) !== infinite(arg2) && [arg1, arg2].every((p) => infinite(p) !== 0 || finite(p))) {
-          return { sign: infinite(arg1) > infinite(arg2) ? 1 : -1, known: {} };
-        }
-        let p1 = add_1.subtract(simplify_1.simplify(arg1), simplify_1.simplify(arg2));
-        if (quantity_1.isQuantity(p1)) {
-          p1 = defs_1.cadr(p1);
-        }
-        if (is_1.isZeroAtomOrTensor(p1)) {
-          return { sign: 0, known: {} };
-        }
-        if (p1.k === defs_1.NUM) {
-          return { sign: defs_1.MSIGN(p1.q.a) === -1 ? -1 : 1, known: {} };
-        }
-        if (p1.k === defs_1.DOUBLE) {
-          return { sign: p1.d < 0 ? -1 : 1, known: {} };
-        }
-        const known = assume_1.facts(p1);
-        let t = known.positive ? 1 : known.negative ? -1 : known.zero ? 0 : null;
-        if (t === null && !assume_1.hasSymbol(p1)) {
-          t = assume_1.constantSign(p1) || (is_1.isZeroAtomOrTensor(simplify_1.simplify(p1)) ? 0 : null);
-        }
-        return { sign: t, known };
-      }
-      exports.compare = compare;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/laplace.js
   var require_laplace = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/laplace.js"(exports) {
@@ -17845,7 +20250,7 @@
     "bazel-out/k8-fastbuild/bin/sources/fourier.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.steps = exports.kinks = void 0;
+      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.steps = exports.kinks = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -17876,6 +20281,7 @@
       var roots_1 = require_roots();
       var scan_1 = require_scan();
       var simplify_1 = require_simplify();
+      var solve_inequality_1 = require_solve_inequality();
       var solve_transcendental_1 = require_solve_transcendental();
       var subst_1 = require_subst();
       var FOURIER = "fourier";
@@ -17981,7 +20387,7 @@
           return sign3(r) === 1 ? [] : [r, multiply_1.negate(r)].map((at) => multiply_1.divide(add_1.subtract(at, vlin[1]), vlin[0]));
         }
         if (!isfn(u, defs_1.SIN) && !isfn(u, defs_1.COS)) {
-          return hasTrig(u, x) ? null : realZeros(u, x);
+          return hasTrig(u, x) ? solve_inequality_1.zerosBetween(u, x, a, b) : realZeros(u, x);
         }
         const inner = laplace_1.linear(defs_1.cadr(u), x);
         if (!inner) {
@@ -18021,6 +20427,7 @@
         }
         return result;
       }
+      exports.realZeros = realZeros;
       function isNumberLike(p) {
         return defs_1.isNumericAtom(p) || defs_1.iscons(p) && p.tail().every(isNumberLike);
       }
@@ -18033,6 +20440,7 @@
         }
         return p.tail().some((q) => hasTrig(q, x));
       }
+      exports.hasTrig = hasTrig;
       function pieces(f, x, a, b) {
         const us = kinks(f, x).sort((u, v) => `${v}`.length - `${u}`.length);
         const ss = steps(f, x);
@@ -18738,2364 +21146,32 @@
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/rref.js
-  var require_rref = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/rref.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.rowReduce = exports.matrix = exports.shift = exports.eigenvalues = exports.Eval_eigenvectors = exports.Eval_eigenvalues = exports.nullBasis = exports.Eval_nullspace = exports.matrixRank = exports.Eval_matrixrank = exports.Eval_rref = void 0;
-      var defs_1 = require_defs();
-      var alloc_1 = require_alloc();
-      var assume_1 = require_assume();
-      var imag_1 = require_imag();
-      var real_1 = require_real();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var find_1 = require_find();
-      var add_1 = require_add();
-      var adj_1 = require_adj();
-      var bignum_1 = require_bignum();
-      var det_1 = require_det();
-      var decimals_1 = require_decimals();
-      var eval_1 = require_eval();
-      var gcd_1 = require_gcd();
-      var is_1 = require_is();
-      var multiply_1 = require_multiply();
-      var roots_1 = require_roots();
-      var simplify_1 = require_simplify();
-      var subst_1 = require_subst();
-      var tensor_1 = require_tensor();
-      function Eval_rref(p1) {
-        const [rows] = rowReduce(matrixArg(p1, "rref"));
-        return matrix(rows);
-      }
-      exports.Eval_rref = Eval_rref;
-      function Eval_matrixrank(p1) {
-        return bignum_1.integer(matrixRank(matrixArg(p1, "matrixrank")));
-      }
-      exports.Eval_matrixrank = Eval_matrixrank;
-      function matrixRank(A) {
-        return rowReduce(A)[1].length;
-      }
-      exports.matrixRank = matrixRank;
-      function Eval_nullspace(p1) {
-        return decimals_1.withFractions((M) => {
-          const basis = nullBasis(M);
-          return matrix(basis.length ? basis : [new Array(M.dim[1]).fill(defs_1.Constants.zero)]);
-        }, matrixArg(p1, "nullspace"));
-      }
-      exports.Eval_nullspace = Eval_nullspace;
-      function nullBasis(M) {
-        const n = M.dim[1];
-        const [rows, pivots] = rowReduce(M);
-        const basis = [];
-        for (let free = 0; free < n; free++) {
-          if (pivots.includes(free)) {
-            continue;
-          }
-          const v = new Array(n).fill(defs_1.Constants.zero);
-          v[free] = defs_1.Constants.one;
-          pivots.forEach((col, i) => v[col] = multiply_1.negate(rows[i][free]));
-          basis.push(v);
-        }
-        return basis;
-      }
-      exports.nullBasis = nullBasis;
-      function Eval_eigenvalues(p1) {
-        return decimals_1.withFractions((M) => list(eigenvalues(M)), squareArg(p1, "eigenvalues"));
-      }
-      exports.Eval_eigenvalues = Eval_eigenvalues;
-      function Eval_eigenvectors(p1) {
-        return decimals_1.withFractions(eigenvectors, squareArg(p1, "eigenvectors"));
-      }
-      exports.Eval_eigenvectors = Eval_eigenvectors;
-      function eigenvectors(M) {
-        const values = eigenvalues(M);
-        const hard = M.elem.every(defs_1.isNumericAtom) && values.length === M.dim[0] && values.some(isCubicRoot);
-        const v = hard && polynomialEigenvector(M);
-        return matrix([].concat(...values.map((lambda) => {
-          if (v && isCubicRoot(lambda)) {
-            return [v.map((e) => defs_1.noexpand(eval_1.Eval, subst_1.subst(e, symbol_1.symbol(defs_1.SECRETX), lambda)))];
-          }
-          const basis = nullBasis(shift(M, lambda));
-          if (!basis.length) {
-            run_1.stop(`eigenvectors: M-lambda*I not recognised as singular for lambda = ${lambda}`);
-          }
-          return basis;
-        })));
-      }
-      function isCubicRoot(p) {
-        return defs_1.car(p) === symbol_1.symbol(defs_1.COS) || defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(multiply_1.multiply(bignum_1.integer(2), defs_1.caddr(p))) || defs_1.iscons(p) && p.tail().some(isCubicRoot);
-      }
-      function polynomialEigenvector(M) {
-        const A = shift(M, symbol_1.symbol(defs_1.SECRETX));
-        const p = det_1.det(A);
-        const rows = adj_1.adj(A);
-        const n = M.dim[0];
-        for (let k = 0; ; k++) {
-          const v = Array.from({ length: n }, (_, i) => rows.elem.slice(i * n, (i + 1) * n).reduce((sum, e, j) => add_1.add(sum, multiply_1.multiply(e, bignum_1.integer(Math.pow(k, j)))), defs_1.Constants.zero));
-          if (!find_1.Find(v.reduce(gcd_1.gcd, p), symbol_1.symbol(defs_1.SECRETX))) {
-            return v;
-          }
-        }
-      }
-      function eigenvalues(M) {
-        const x = symbol_1.symbol(defs_1.SECRETX);
-        const r = roots_1.roots(det_1.det(shift(M, x)), x);
-        return defs_1.istensor(r) ? r.tensor.elem : [r];
-      }
-      exports.eigenvalues = eigenvalues;
-      function shift(M, lambda) {
-        const n = M.dim[0];
-        return matrix(Array.from({ length: n }, (_, i) => M.elem.slice(i * n, (i + 1) * n).map((e, j) => i === j ? add_1.subtract(e, lambda) : e)));
-      }
-      exports.shift = shift;
-      function squareArg(p1, name) {
-        const M = eval_1.Eval(defs_1.cadr(p1));
-        if (!defs_1.istensor(M) || M.ndim !== 2 || M.dim[0] !== M.dim[1]) {
-          run_1.stop(name + ": square matrix expected");
-        }
-        return M;
-      }
-      function list(elems) {
-        const T = alloc_1.alloc_tensor(elems.length);
-        T.ndim = 1;
-        T.dim = [elems.length];
-        T.elem = elems;
-        return T;
-      }
-      function matrixArg(p1, name) {
-        const M = eval_1.Eval(defs_1.cadr(p1));
-        if (!defs_1.istensor(M) || M.ndim !== 2) {
-          run_1.stop(name + ": matrix expected");
-        }
-        return M;
-      }
-      function matrix(rows) {
-        const n = rows[0].length;
-        const T = alloc_1.alloc_tensor(rows.length * n);
-        T.ndim = 2;
-        T.dim = [rows.length, n];
-        T.elem = [].concat(...rows);
-        tensor_1.check_tensor_dimensions(T);
-        return T;
-      }
-      exports.matrix = matrix;
-      function rowReduce(M) {
-        const tidy = (e) => {
-          if (defs_1.isNumericAtom(e)) {
-            return e;
-          }
-          e = simplify_1.simplify(e);
-          return isHiddenZero(e) ? defs_1.Constants.zero : e;
-        };
-        const minus = (a, b) => {
-          const d = add_1.subtract(a, b);
-          return defs_1.isdouble(d) && defs_1.isNumericAtom(a) && Math.abs(d.d) < 1e-12 * Math.abs(bignum_1.nativeDouble(a)) ? defs_1.Constants.zero : d;
-        };
-        const [m, n] = M.dim;
-        const R = [];
-        for (let i = 0; i < m; i++) {
-          const row = M.elem.slice(i * n, (i + 1) * n);
-          R.push(row.map((e) => isHiddenZero(e) ? defs_1.Constants.zero : e));
-        }
-        const pivots = [];
-        for (let c = 0, r = 0; c < n && r < m; c++) {
-          const p = R.findIndex((row, i) => i >= r && !is_1.isZeroAtomOrTensor(row[c]));
-          if (p < 0) {
-            continue;
-          }
-          [R[r], R[p]] = [R[p], R[r]];
-          const pivot = R[r][c];
-          R[r] = R[r].map((e) => tidy(multiply_1.divide(e, pivot)));
-          for (let i = 0; i < m; i++) {
-            const f = R[i][c];
-            if (i !== r && !is_1.isZeroAtomOrTensor(f)) {
-              R[i] = R[i].map((e, j) => tidy(minus(e, multiply_1.multiply(f, R[r][j]))));
-            }
-          }
-          pivots.push(c);
-          r++;
-        }
-        return [R, pivots];
-      }
-      exports.rowReduce = rowReduce;
-      function isHiddenZero(e) {
-        if (defs_1.isNumericAtom(e) || assume_1.hasSymbol(e)) {
-          return false;
-        }
-        const sign = assume_1.constantSign(e);
-        if (sign !== void 0) {
-          return sign === 0;
-        }
-        return assume_1.constantSign(real_1.real(e)) === 0 && assume_1.constantSign(imag_1.imag(e)) === 0;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/linalg.js
-  var require_linalg = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/linalg.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.matrixExponential = exports.Eval_cholesky = exports.Eval_qr = exports.Eval_lu = exports.Eval_laplacian = exports.Eval_hessian = exports.Eval_jacobian = exports.Eval_norm = exports.Eval_diag = void 0;
-      var alloc_1 = require_alloc();
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var at_1 = require_at();
-      var assume_1 = require_assume();
-      var bignum_1 = require_bignum();
-      var conj_1 = require_conj();
-      var det_1 = require_det();
-      var decimals_1 = require_decimals();
-      var eval_1 = require_eval();
-      var factorial_1 = require_factorial();
-      var float_1 = require_float();
-      var inner_1 = require_inner();
-      var inv_1 = require_inv();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var multiply_1 = require_multiply();
-      var power_1 = require_power();
-      var rref_1 = require_rref();
-      var simplify_1 = require_simplify();
-      function rowsOf(A) {
-        const [n, m] = A.dim;
-        return Array.from({ length: n }, (_, i) => A.elem.slice(i * m, (i + 1) * m));
-      }
-      function squareArg(p1, fn) {
-        const A = eval_1.Eval(defs_1.cadr(p1));
-        if (!defs_1.istensor(A) || A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
-          run_1.stop(`${fn}: square matrix expected`);
-        }
-        return A;
-      }
-      function identity(n) {
-        return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_2, j) => i === j ? defs_1.Constants.one : defs_1.Constants.zero));
-      }
-      function stack(mats) {
-        const T = alloc_1.alloc_tensor(mats.length * mats[0].nelem);
-        T.ndim = 3;
-        T.dim = [mats.length, ...mats[0].dim];
-        T.elem = [].concat(...mats.map((m) => m.elem));
-        return T;
-      }
-      var sum = (terms) => terms.reduce(add_1.add, defs_1.Constants.zero);
-      function Eval_diag(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const v = eval_1.Eval(defs_1.cadr(p1));
-        if (!defs_1.istensor(v) || v.ndim !== 1) {
-          return run_1.stop("diag: vector expected");
-        }
-        return rref_1.matrix(v.elem.map((_, i) => v.elem.map((el, j) => i === j ? el : defs_1.Constants.zero)));
-      }
-      exports.Eval_diag = Eval_diag;
-      function Eval_norm(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const A = eval_1.Eval(defs_1.cadr(p1));
-        const elems = defs_1.istensor(A) ? A.elem : [A];
-        return simplify_1.simplify(power_1.power(sum(elems.map((el) => multiply_1.multiply(el, conj_1.conjugate(el)))), bignum_1.rational(1, 2)));
-      }
-      exports.Eval_norm = Eval_norm;
-      var d = (f, x) => eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), f, x));
-      function Eval_jacobian(p1) {
-        misc_1.checkArgCount(p1, 2);
-        return at_1.evalAtValue(p1, (p) => d(eval_1.Eval(defs_1.cadr(p)), eval_1.Eval(defs_1.caddr(p))));
-      }
-      exports.Eval_jacobian = Eval_jacobian;
-      function Eval_hessian(p1) {
-        misc_1.checkArgCount(p1, 2);
-        return at_1.evalAtValue(p1, (p) => {
-          const vars = eval_1.Eval(defs_1.caddr(p));
-          return d(d(eval_1.Eval(defs_1.cadr(p)), vars), vars);
-        });
-      }
-      exports.Eval_hessian = Eval_hessian;
-      function Eval_laplacian(p1) {
-        misc_1.checkArgCount(p1, 2);
-        return at_1.evalAtValue(p1, (p) => {
-          const f = eval_1.Eval(defs_1.cadr(p));
-          const vars = eval_1.Eval(defs_1.caddr(p));
-          return sum((defs_1.istensor(vars) ? vars.elem : [vars]).map((v) => d(d(f, v), v)));
-        });
-      }
-      exports.Eval_laplacian = Eval_laplacian;
-      function Eval_lu(p1) {
-        misc_1.checkArgCount(p1, 1);
-        return decimals_1.withFractions(lu, squareArg(p1, "lu"));
-      }
-      exports.Eval_lu = Eval_lu;
-      function lu(A) {
-        const n = A.dim[0];
-        const Um = rowsOf(A);
-        const L = identity(n);
-        const P = identity(n);
-        for (let k = 0; k < n; k++) {
-          const pivot = Um.findIndex((row, i) => i >= k && !is_1.isZeroAtomOrTensor(simplify_1.simplify(row[k])));
-          if (pivot < 0) {
-            run_1.stop("lu: the matrix is singular");
-          }
-          if (pivot !== k) {
-            [Um[k], Um[pivot]] = [Um[pivot], Um[k]];
-            [P[k], P[pivot]] = [P[pivot], P[k]];
-            for (let j = 0; j < k; j++) {
-              [L[k][j], L[pivot][j]] = [L[pivot][j], L[k][j]];
-            }
-          }
-          for (let i = k + 1; i < n; i++) {
-            const factor = simplify_1.simplify(multiply_1.divide(Um[i][k], Um[k][k]));
-            L[i][k] = factor;
-            Um[i] = Um[i].map((v, j) => simplify_1.simplify(add_1.subtract(v, multiply_1.multiply(factor, Um[k][j]))));
-          }
-        }
-        return stack([rref_1.matrix(L), rref_1.matrix(Um), rref_1.matrix(P)]);
-      }
-      function Eval_qr(p1) {
-        misc_1.checkArgCount(p1, 1);
-        return decimals_1.withFractions(qr, squareArg(p1, "qr"));
-      }
-      exports.Eval_qr = Eval_qr;
-      function qr(A) {
-        const n = A.dim[0];
-        const rows = rowsOf(A);
-        const column = (j) => rows.map((r) => r[j]);
-        const dot = (u, v) => sum(u.map((x, i) => multiply_1.multiply(conj_1.conjugate(x), v[i])));
-        const Q = [];
-        for (let j = 0; j < n; j++) {
-          let u = column(j);
-          for (const q of Q) {
-            const c = dot(q, column(j));
-            u = u.map((x, i) => add_1.subtract(x, multiply_1.multiply(c, q[i])));
-          }
-          const len = simplify_1.simplify(power_1.power(dot(u, u), bignum_1.rational(1, 2)));
-          if (is_1.isZeroAtomOrTensor(len)) {
-            run_1.stop("qr: the columns are linearly dependent");
-          }
-          Q.push(u.map((x) => simplify_1.simplify(multiply_1.divide(x, len))));
-        }
-        const Qm = rref_1.matrix(rows.map((_, i) => Q.map((q) => q[i])));
-        const R = rref_1.matrix(Q.map((q) => rows[0].map((_, j) => simplify_1.simplify(dot(q, column(j))))));
-        return stack([Qm, R]);
-      }
-      function Eval_cholesky(p1) {
-        misc_1.checkArgCount(p1, 1);
-        return decimals_1.withFractions(cholesky, squareArg(p1, "cholesky"));
-      }
-      exports.Eval_cholesky = Eval_cholesky;
-      function cholesky(A) {
-        const n = A.dim[0];
-        const a = rowsOf(A);
-        const L = identity(n).map((r) => r.map(() => defs_1.Constants.zero));
-        for (let i = 0; i < n; i++) {
-          for (let j = 0; j <= i; j++) {
-            if (!misc_1.equal(a[i][j], a[j][i])) {
-              run_1.stop("cholesky: the matrix is not symmetric");
-            }
-            const s = sum(Array.from({ length: j }, (_, k) => multiply_1.multiply(L[i][k], L[j][k])));
-            const rest = simplify_1.simplify(add_1.subtract(a[i][j], s));
-            if (i === j) {
-              const f = float_1.zzfloat(rest);
-              if (defs_1.isdouble(f) ? f.d <= 0 : assume_1.isPositive(rest) !== true) {
-                run_1.stop("cholesky: the matrix is not positive definite");
-              }
-              L[i][j] = simplify_1.simplify(power_1.power(rest, bignum_1.rational(1, 2)));
-            } else {
-              L[i][j] = simplify_1.simplify(multiply_1.divide(rest, L[j][j]));
-            }
-          }
-        }
-        return rref_1.matrix(L);
-      }
-      function matrixExponential(A) {
-        if (A.ndim !== 2 || A.dim[0] !== A.dim[1]) {
-          run_1.stop("exp: square matrix expected");
-        }
-        const n = A.dim[0];
-        let term = rref_1.matrix(identity(n));
-        let series = term;
-        for (let k = 1; k <= n; k++) {
-          term = inner_1.inner(term, A);
-          if (is_1.isZeroAtomOrTensor(term)) {
-            return series;
-          }
-          series = add_1.add(series, multiply_1.divide(term, factorial_1.factorial(bignum_1.integer(k))));
-        }
-        const values = rref_1.eigenvalues(A);
-        for (const k of [1, n]) {
-          const P = [];
-          const Q = [];
-          for (const lambda of values) {
-            const N = rref_1.shift(A, lambda);
-            let Nk = N;
-            for (let j = 1; j < k; j++) {
-              Nk = inner_1.inner(Nk, N);
-            }
-            Nk = simplify_1.simplify(Nk);
-            const basis = defs_1.istensor(Nk) ? rref_1.nullBasis(Nk) : identity(n);
-            for (const v of basis) {
-              let t = rref_1.matrix(v.map((e) => [e]));
-              let sum2 = t;
-              for (let j = 1; j < k; j++) {
-                t = multiply_1.divide(inner_1.inner(N, t), bignum_1.integer(j));
-                sum2 = add_1.add(sum2, t);
-              }
-              const q = multiply_1.multiply(power_1.power(symbol_1.symbol(defs_1.E), lambda), sum2);
-              P.push(v);
-              Q.push(defs_1.istensor(q) ? q.elem : v.map(() => defs_1.Constants.zero));
-            }
-          }
-          const cols = (rows) => rref_1.matrix(rows[0].map((_, i) => rows.map((r) => r[i])));
-          if (P.length === n && !is_1.isZeroAtomOrTensor(simplify_1.simplify(det_1.det(cols(P))))) {
-            return simplify_1.simplify(inner_1.inner(cols(Q), inv_1.inv(cols(P))));
-          }
-        }
-        run_1.stop("exp: the eigenvalues of the matrix are not known");
-      }
-      exports.matrixExponential = matrixExponential;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/lists.js
-  var require_lists = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/lists.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_map = exports.Eval_table = exports.Eval_range = exports.Eval_sort = exports.Eval_append = exports.Eval_length = void 0;
-      var defs_1 = require_defs();
-      var alloc_1 = require_alloc();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var scan_1 = require_scan();
-      function items(p) {
-        if (!defs_1.istensor(p)) {
-          return [p];
-        }
-        if (p.ndim === 1) {
-          return p.elem;
-        }
-        const size = p.nelem / p.dim[0];
-        return Array.from({ length: p.dim[0] }, (_, i) => {
-          const row = alloc_1.alloc_tensor(size);
-          row.ndim = p.ndim - 1;
-          row.dim = p.dim.slice(1);
-          row.elem = p.elem.slice(i * size, (i + 1) * size);
-          return row;
-        });
-      }
-      function Eval_length(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const p = eval_1.Eval(defs_1.cadr(p1));
-        return bignum_1.integer(defs_1.istensor(p) ? p.dim[0] : 1);
-      }
-      exports.Eval_length = Eval_length;
-      function Eval_append(p1) {
-        const all = [];
-        for (let p = defs_1.cdr(p1); defs_1.iscons(p); p = defs_1.cdr(p)) {
-          all.push(...items(eval_1.Eval(defs_1.car(p))));
-        }
-        return scan_1.build_tensor(all);
-      }
-      exports.Eval_append = Eval_append;
-      function Eval_sort(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const list = items(eval_1.Eval(defs_1.cadr(p1)));
-        const values = list.map((p) => {
-          const f = float_1.zzfloat(p);
-          return defs_1.isdouble(f) ? f.d : NaN;
-        });
-        const numeric = values.every((v) => !Number.isNaN(v));
-        const order = list.map((_, i) => i);
-        order.sort((i, j) => numeric ? values[i] - values[j] : misc_1.cmp_expr(list[i], list[j]));
-        return scan_1.build_tensor(order.map((i) => list[i]));
-      }
-      exports.Eval_sort = Eval_sort;
-      function Eval_range(p1) {
-        misc_1.checkArgCount(p1, 1, 3);
-        const args = [defs_1.cadr(p1), defs_1.caddr(p1), defs_1.cadddr(p1)].filter((p) => p !== symbol_1.symbol(defs_1.NIL)).map(eval_1.Eval);
-        const [a, b, step] = args.length === 1 ? [defs_1.Constants.one, args[0], defs_1.Constants.one] : [args[0], args[1], args[2] || defs_1.Constants.one];
-        const num = (p) => {
-          const f = float_1.zzfloat(p);
-          return defs_1.isdouble(f) ? f.d : NaN;
-        };
-        const s = num(step);
-        if ([num(a), num(b), s].some(Number.isNaN) || s === 0) {
-          return list_1.makeList(symbol_1.usr_symbol("range"), ...args);
-        }
-        const result = [];
-        for (let v = a; s > 0 ? num(v) <= num(b) + 1e-12 : num(v) >= num(b) - 1e-12; v = add_1.add(v, step)) {
-          result.push(v);
-          if (result.length > 1e6) {
-            run_1.stop("range: too many elements");
-          }
-        }
-        return scan_1.build_tensor(result);
-      }
-      exports.Eval_range = Eval_range;
-      function Eval_table(p1) {
-        misc_1.checkArgCount(p1, 4);
-        const body = defs_1.cadr(p1);
-        const index = defs_1.caddr(p1);
-        if (!defs_1.issymbol(index)) {
-          run_1.stop("table: 2nd argument must be the index variable");
-        }
-        const a = eval_1.evaluate_integer(defs_1.cadddr(p1));
-        const b = eval_1.evaluate_integer(defs_1.cadr(defs_1.cdr(defs_1.cdr(defs_1.cdr(p1)))));
-        if (isNaN(a) || isNaN(b)) {
-          return p1;
-        }
-        const saved = symbol_1.get_binding(index);
-        const result = [];
-        try {
-          for (let i = a; i <= b; i++) {
-            symbol_1.set_binding(index, bignum_1.integer(i));
-            result.push(eval_1.Eval(body));
-          }
-        } finally {
-          symbol_1.set_binding(index, saved);
-        }
-        return scan_1.build_tensor(result);
-      }
-      exports.Eval_table = Eval_table;
-      function Eval_map(p1) {
-        misc_1.checkArgCount(p1, 2);
-        const f = defs_1.cadr(p1);
-        const list = eval_1.Eval(defs_1.caddr(p1));
-        return scan_1.build_tensor(items(list).map((el) => eval_1.Eval(list_1.makeList(f, el))));
-      }
-      exports.Eval_map = Eval_map;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/numbers.js
-  var require_numbers = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/numbers.js"(exports) {
-      "use strict";
-      var __importDefault = exports && exports.__importDefault || function(mod) {
-        return mod && mod.__esModule ? mod : { "default": mod };
-      };
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_primes = exports.Eval_nextprime = exports.Eval_powermod = exports.Eval_totient = exports.Eval_harmonic = exports.Eval_fibonacci = void 0;
-      var big_integer_1 = __importDefault(require_BigInteger());
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var misc_1 = require_misc();
-      var mprime_1 = require_mprime();
-      var multiply_1 = require_multiply();
-      var pollard_1 = require_pollard();
-      var scan_1 = require_scan();
-      var special_1 = require_special();
-      function integerArg(p) {
-        return is_1.isinteger(p) ? p.a : void 0;
-      }
-      function Eval_fibonacci(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        const n = bignum_1.nativeInt(arg);
-        if (isNaN(n) || n < 0) {
-          return list_1.makeList(symbol_1.usr_symbol("fibonacci"), arg);
-        }
-        const fib = (k) => {
-          if (k === 0) {
-            return [big_integer_1.default.zero, big_integer_1.default.one];
-          }
-          const [a, b] = fib(Math.floor(k / 2));
-          const c = a.multiply(b.multiply(2).subtract(a));
-          const d = a.multiply(a).add(b.multiply(b));
-          return k % 2 === 0 ? [c, d] : [d, c.add(d)];
-        };
-        return new defs_1.Num(fib(n)[0]);
-      }
-      exports.Eval_fibonacci = Eval_fibonacci;
-      function Eval_harmonic(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        const n = bignum_1.nativeInt(arg);
-        if (defs_1.isdouble(arg) && (isNaN(n) || n > 1e4)) {
-          const x = arg.d;
-          return bignum_1.double(Math.abs(x) < 1e-4 ? x * (Math.pow(Math.PI, 2) / 6 - x * (1.2020569031595942 - x * Math.pow(Math.PI, 4) / 90)) : special_1.digamma(x + 1) - special_1.digamma(1));
-        }
-        if (isNaN(n) || n < 0 || n > 1e4) {
-          return list_1.makeList(symbol_1.usr_symbol("harmonic"), arg);
-        }
-        const sum = (a, b) => {
-          const m = Math.floor((a + b) / 2);
-          return a === b ? bignum_1.rational(1, a) : add_1.add(sum(a, m), sum(m + 1, b));
-        };
-        return n === 0 ? defs_1.Constants.zero : sum(1, n);
-      }
-      exports.Eval_harmonic = Eval_harmonic;
-      function Eval_totient(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        const n = integerArg(arg);
-        if (n === void 0 || !n.isPositive()) {
-          return list_1.makeList(symbol_1.usr_symbol("totient"), arg);
-        }
-        if (n.equals(1)) {
-          return defs_1.Constants.one;
-        }
-        const f = pollard_1.factor_number(arg);
-        const factors = defs_1.ismultiply(f) ? f.tail() : [f];
-        return factors.reduce((acc, t) => {
-          const p = defs_1.ispower(t) ? defs_1.cadr(t) : t;
-          return multiply_1.divide(multiply_1.multiply(acc, add_1.add(p, defs_1.Constants.negOne)), p);
-        }, arg);
-      }
-      exports.Eval_totient = Eval_totient;
-      function Eval_powermod(p1) {
-        misc_1.checkArgCount(p1, 3);
-        const args = [defs_1.cadr(p1), defs_1.caddr(p1), defs_1.cadddr(p1)].map(eval_1.Eval);
-        const [a, b, m] = args.map(integerArg);
-        if (a === void 0 || b === void 0 || m === void 0 || !m.isPositive()) {
-          return list_1.makeList(symbol_1.usr_symbol("powermod"), ...args);
-        }
-        let base = a;
-        if (b.isNegative()) {
-          if (!big_integer_1.default.gcd(a, m).equals(1)) {
-            run_1.stop(`powermod: ${a} has no inverse modulo ${m}`);
-          }
-          base = a.modInv(m);
-        }
-        const r = base.modPow(b.abs(), m);
-        return new defs_1.Num(r.isNegative() ? r.add(m) : r);
-      }
-      exports.Eval_powermod = Eval_powermod;
-      function Eval_nextprime(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        let n = integerArg(arg);
-        if (n === void 0) {
-          return list_1.makeList(symbol_1.usr_symbol("nextprime"), arg);
-        }
-        n = n.lesser(1) ? big_integer_1.default(2) : n.add(1);
-        while (!mprime_1.mprime(n)) {
-          n = n.add(1);
-        }
-        return new defs_1.Num(n);
-      }
-      exports.Eval_nextprime = Eval_nextprime;
-      function Eval_primes(p1) {
-        misc_1.checkArgCount(p1, 1);
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        const n = bignum_1.nativeInt(arg);
-        if (isNaN(n)) {
-          return list_1.makeList(symbol_1.usr_symbol("primes"), arg);
-        }
-        if (n > 1e7) {
-          run_1.stop("primes: at most up to 10^7");
-        }
-        const composite = new Uint8Array(Math.max(n + 1, 2));
-        const result = [];
-        for (let i = 2; i <= n; i++) {
-          if (!composite[i]) {
-            result.push(bignum_1.integer(i));
-            for (let j = i * i; j <= n; j += i) {
-              composite[j] = 1;
-            }
-          }
-        }
-        return scan_1.build_tensor(result);
-      }
-      exports.Eval_primes = Eval_primes;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/soft_builtins.js
-  var require_soft_builtins = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/soft_builtins.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.softBuiltin = void 0;
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var arctan_1 = require_arctan();
-      var eval_1 = require_eval();
-      var fourier_1 = require_fourier();
-      var gamma_1 = require_gamma();
-      var linalg_1 = require_linalg();
-      var list_1 = require_list();
-      var lists_1 = require_lists();
-      var numbers_1 = require_numbers();
-      var piecewise_1 = require_piecewise();
-      var special_1 = require_special();
-      var test_1 = require_test();
-      var zeta_1 = require_zeta();
-      var ALIASES = {
-        acos: "arccos",
-        acosh: "arccosh",
-        arcosh: "arccosh",
-        arsinh: "arcsinh",
-        artanh: "arctanh",
-        asin: "arcsin",
-        asinh: "arcsinh",
-        atan: "arctan",
-        atanh: "arctanh",
-        average: "mean",
-        ceil: "ceiling",
-        conjugate: "conj",
-        degree: "deg",
-        determinant: "det",
-        expm: "exp",
-        fact: "factorial",
-        integrate: "integral",
-        inverse: "inv",
-        matrixexp: "exp",
-        nCr: "binomial",
-        sign: "sgn"
-      };
-      function stopStdev(p1) {
-        return run_1.stop(`${defs_1.car(p1)}: use ssd (sample, n-1) or sd (population, n)`);
-      }
-      var table;
-      function softBuiltin(name) {
-        if (!table) {
-          table = {
-            arccot: arctan_1.Eval_arccot,
-            gamma: gamma_1.Eval_gamma,
-            zeta: zeta_1.Eval_zeta,
-            bernoulli: zeta_1.Eval_bernoulli,
-            beta: special_1.Eval_beta,
-            chebyshevt: special_1.evalChebyshev("chebyshevt"),
-            chebyshevu: special_1.evalChebyshev("chebyshevu"),
-            cfrac: special_1.Eval_cfrac,
-            fourier: fourier_1.Eval_fourier,
-            invfourier: fourier_1.Eval_invfourier,
-            fouriercoeff: fourier_1.Eval_fouriercoeff,
-            fourierseries: fourier_1.Eval_fourierseries,
-            fibonacci: numbers_1.Eval_fibonacci,
-            harmonic: numbers_1.Eval_harmonic,
-            totient: numbers_1.Eval_totient,
-            powermod: numbers_1.Eval_powermod,
-            nextprime: numbers_1.Eval_nextprime,
-            primes: numbers_1.Eval_primes,
-            norm: linalg_1.Eval_norm,
-            jacobian: linalg_1.Eval_jacobian,
-            gradient: linalg_1.Eval_jacobian,
-            hessian: linalg_1.Eval_hessian,
-            laplacian: linalg_1.Eval_laplacian,
-            lu: linalg_1.Eval_lu,
-            qr: linalg_1.Eval_qr,
-            cholesky: linalg_1.Eval_cholesky,
-            diag: linalg_1.Eval_diag,
-            std: stopStdev,
-            stddev: stopStdev,
-            stdev: stopStdev,
-            length: lists_1.Eval_length,
-            append: lists_1.Eval_append,
-            sort: lists_1.Eval_sort,
-            range: lists_1.Eval_range,
-            table: lists_1.Eval_table,
-            map: lists_1.Eval_map,
-            if: test_1.Eval_test,
-            piecewise: piecewise_1.Eval_piecewise,
-            aspiecewise: piecewise_1.Eval_aspiecewise
-          };
-          Object.keys(special_1.SPECIAL).forEach((name2) => table[name2] = special_1.evalSpecial(name2));
-          Object.keys(ALIASES).forEach((name2) => {
-            table[name2] = (p1) => eval_1.Eval(list_1.makeList(symbol_1.symbol(ALIASES[name2]), ...p1.tail()));
-          });
-          table.lambertw = special_1.Eval_lambertw;
-        }
-        return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : void 0;
-      }
-      exports.softBuiltin = softBuiltin;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/atomize.js
-  var require_atomize = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/atomize.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.atomize = exports.Eval_atomize = void 0;
-      var alloc_1 = require_alloc();
-      var defs_1 = require_defs();
-      var eval_1 = require_eval();
-      function Eval_atomize(p1) {
-        return atomize(eval_1.Eval(defs_1.cadr(p1)));
-      }
-      exports.Eval_atomize = Eval_atomize;
-      function atomize(p1) {
-        if (!defs_1.iscons(p1)) {
-          return p1;
-        }
-        const args = p1.tail();
-        if (args.length === 1) {
-          return args[0];
-        }
-        const t = alloc_1.alloc_tensor(args.length);
-        t.tensor.ndim = 1;
-        t.tensor.dim[0] = args.length;
-        t.tensor.elem = args;
-        return t;
-      }
-      exports.atomize = atomize;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/decomp.js
-  var require_decomp = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/decomp.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.decomp = exports.Eval_decomp = void 0;
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var symbol_1 = require_symbol();
-      var misc_1 = require_misc();
-      var add_1 = require_add();
-      var atomize_1 = require_atomize();
-      var eval_1 = require_eval();
-      var guess_1 = require_guess();
-      var list_1 = require_list();
-      var multiply_1 = require_multiply();
-      function Eval_decomp(p1) {
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        p1 = eval_1.Eval(defs_1.caddr(p1));
-        const variable = p1 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(arg) : p1;
-        const result = decomp(false, arg, variable);
-        return atomize_1.atomize(list_1.makeList(symbol_1.symbol(defs_1.NIL), ...result));
-      }
-      exports.Eval_decomp = Eval_decomp;
-      function pushTryNotToDuplicateLocal(localStack, item) {
-        if (localStack.length > 0 && misc_1.equal(item, localStack[localStack.length - 1])) {
-          return false;
-        }
-        localStack.push(item);
-        return true;
-      }
-      function decomp(generalTransform, p1, p2) {
-        if (defs_1.DEBUG) {
-          console.log(`DECOMPOSING ${p1}`);
-        }
-        if (generalTransform) {
-          if (!defs_1.iscons(p1)) {
-            if (defs_1.DEBUG) {
-              console.log(` ground thing: ${p1}`);
-            }
-            return [p1];
-          }
-        } else {
-          if (!find_1.Find(p1, p2)) {
-            if (defs_1.DEBUG) {
-              console.log(" entire expression is constant");
-            }
-            return [p1];
-          }
-        }
-        if (defs_1.isadd(p1)) {
-          return decomp_sum(generalTransform, p1, p2);
-        }
-        if (defs_1.ismultiply(p1)) {
-          return decomp_product(generalTransform, p1, p2);
-        }
-        let p3 = defs_1.cdr(p1);
-        if (defs_1.DEBUG) {
-          console.log(" naive decomp");
-          console.log(`startig p3: ${p3}`);
-        }
-        const stack = [];
-        while (defs_1.iscons(p3)) {
-          if (generalTransform) {
-            stack.push(defs_1.car(p3));
-          }
-          if (defs_1.DEBUG) {
-            console.log("recursive decomposition");
-            console.log(`car(p3): ${defs_1.car(p3)}`);
-            console.log(`p2: ${p2}`);
-          }
-          stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
-          p3 = defs_1.cdr(p3);
-        }
-        return stack;
-      }
-      exports.decomp = decomp;
-      function decomp_sum(generalTransform, p1, p2) {
-        if (defs_1.DEBUG) {
-          console.log(" decomposing the sum ");
-        }
-        let p3 = defs_1.cdr(p1);
-        const stack = [];
-        while (defs_1.iscons(p3)) {
-          if (find_1.Find(defs_1.car(p3), p2) || generalTransform) {
-            stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
-          }
-          p3 = defs_1.cdr(p3);
-        }
-        p3 = defs_1.cdr(p1);
-        const constantTerms = [...p3].filter((t) => !find_1.Find(t, p2));
-        if (constantTerms.length) {
-          p3 = add_1.add_all(constantTerms);
-          pushTryNotToDuplicateLocal(stack, p3);
-          stack.push(multiply_1.negate(p3));
-        }
-        return stack;
-      }
-      function decomp_product(generalTransform, p1, p2) {
-        if (defs_1.DEBUG) {
-          console.log(" decomposing the product ");
-        }
-        let p3 = defs_1.cdr(p1);
-        const stack = [];
-        while (defs_1.iscons(p3)) {
-          if (find_1.Find(defs_1.car(p3), p2) || generalTransform) {
-            stack.push(...decomp(generalTransform, defs_1.car(p3), p2));
-          }
-          p3 = defs_1.cdr(p3);
-        }
-        p3 = defs_1.cdr(p1);
-        const constantFactors = [];
-        while (defs_1.iscons(p3)) {
-          const item = defs_1.car(p3);
-          if (!find_1.Find(item, p2)) {
-            if (constantFactors.length < 1 || !misc_1.equal(item, constantFactors[constantFactors.length - 1])) {
-              constantFactors.push(item);
-            }
-          }
-          p3 = defs_1.cdr(p3);
-        }
-        if (constantFactors.length > 0) {
-          stack.push(multiply_1.multiply_all(constantFactors));
-        }
-        return stack;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/transform.js
-  var require_transform = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/transform.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.transform = void 0;
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bake_1 = require_bake();
-      var decomp_1 = require_decomp();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var scan_1 = require_scan();
-      var subst_1 = require_subst();
-      function transform(F, X, s, generalTransform) {
-        if (defs_1.DEBUG) {
-          console.log(`         !!!!!!!!!   transform on: ${F}`);
-        }
-        const state = saveMetaBindings();
-        symbol_1.set_binding(symbol_1.symbol(defs_1.METAX), X);
-        const arg = bake_1.polyform(F, X);
-        const result = decomp_1.decomp(generalTransform, arg, X);
-        if (defs_1.DEBUG) {
-          console.log(`  ${result.length} decomposed elements ====== `);
-          for (let i = 0; i < result.length; i++) {
-            console.log(`  decomposition element ${i}: ${result[i]}`);
-          }
-        }
-        let transformationSuccessful = false;
-        let B;
-        if (generalTransform) {
-          if (!defs_1.isNumericAtom(F)) {
-            const theTransform = s;
-            if (defs_1.DEBUG) {
-              console.log(`applying transform: ${theTransform}`);
-              console.log(`scanning table entry ${theTransform}`);
-            }
-            let expr = subst_1.subst(theTransform, symbol_1.symbol(defs_1.SYMBOL_A_UNDERSCORE), symbol_1.symbol(defs_1.METAA));
-            expr = subst_1.subst(expr, symbol_1.symbol(defs_1.SYMBOL_B_UNDERSCORE), symbol_1.symbol(defs_1.METAB));
-            const p1 = subst_1.subst(expr, symbol_1.symbol(defs_1.SYMBOL_X_UNDERSCORE), symbol_1.symbol(defs_1.METAX));
-            const A = defs_1.car(p1);
-            if (defs_1.DEBUG) {
-              console.log(`template expression: ${A}`);
-            }
-            B = defs_1.cadr(p1);
-            const C = defs_1.cddr(p1);
-            if (f_equals_a([defs_1.Constants.one, ...result], generalTransform, F, A, C)) {
-              transformationSuccessful = true;
-            } else {
-              if (defs_1.DEBUG) {
-                console.log(`p3 at this point: ${F}`);
-                console.log(`car(p3): ${defs_1.car(F)}`);
-              }
-              const transformedTerms = [];
-              let restTerm = F;
-              if (defs_1.iscons(restTerm)) {
-                transformedTerms.push(defs_1.car(F));
-                restTerm = defs_1.cdr(F);
-              }
-              while (defs_1.iscons(restTerm)) {
-                const secondTerm = defs_1.car(restTerm);
-                restTerm = defs_1.cdr(restTerm);
-                if (defs_1.DEBUG) {
-                  console.log(`testing: ${secondTerm}`);
-                  console.log(`about to try to simplify other term: ${secondTerm}`);
-                }
-                const [t, success] = transform(secondTerm, symbol_1.symbol(defs_1.NIL), s, generalTransform);
-                transformationSuccessful = transformationSuccessful || success;
-                transformedTerms.push(t);
-                if (defs_1.DEBUG) {
-                  console.log(`tried to simplify other term: ${secondTerm} ...successful?: ${success} ...transformed: ${transformedTerms[transformedTerms.length - 1]}`);
-                }
-              }
-              if (transformedTerms.length !== 0) {
-                B = list_1.makeList(...transformedTerms);
-              }
-            }
-          }
-        } else {
-          for (let eachTransformEntry of Array.from(s)) {
-            if (defs_1.DEBUG) {
-              console.log(`scanning table entry ${eachTransformEntry}`);
-              if ((eachTransformEntry + "").indexOf("f(sqrt(a+b*x),2/3*1/b*sqrt((a+b*x)^3))") !== -1) {
-                defs_1.breakpoint;
-              }
-            }
-            if (eachTransformEntry) {
-              const temp2 = scan_1.scan_meta(eachTransformEntry);
-              const p5 = defs_1.cadr(temp2);
-              B = defs_1.caddr(temp2);
-              const p7 = defs_1.cdddr(temp2);
-              if (f_equals_a([defs_1.Constants.one, ...result], generalTransform, F, p5, p7)) {
-                transformationSuccessful = true;
-                break;
-              }
-            }
-          }
-        }
-        const temp = transformationSuccessful ? eval_1.Eval(B) : generalTransform ? F : symbol_1.symbol(defs_1.NIL);
-        restoreMetaBindings(state);
-        return [temp, transformationSuccessful];
-      }
-      exports.transform = transform;
-      function saveMetaBindings() {
-        return {
-          METAA: symbol_1.get_binding(symbol_1.symbol(defs_1.METAA)),
-          METAB: symbol_1.get_binding(symbol_1.symbol(defs_1.METAB)),
-          METAX: symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))
-        };
-      }
-      function restoreMetaBindings(state) {
-        symbol_1.set_binding(symbol_1.symbol(defs_1.METAX), state.METAX);
-        symbol_1.set_binding(symbol_1.symbol(defs_1.METAB), state.METAB);
-        symbol_1.set_binding(symbol_1.symbol(defs_1.METAA), state.METAA);
-      }
-      function f_equals_a(stack, generalTransform, F, A, C) {
-        for (const fea_i of stack) {
-          symbol_1.set_binding(symbol_1.symbol(defs_1.METAA), fea_i);
-          if (defs_1.DEBUG) {
-            console.log(`  binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))}`);
-          }
-          for (const fea_j of stack) {
-            symbol_1.set_binding(symbol_1.symbol(defs_1.METAB), fea_j);
-            if (defs_1.DEBUG) {
-              console.log(`  binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))}`);
-            }
-            let temp = C;
-            while (defs_1.iscons(temp)) {
-              const p2 = eval_1.Eval(defs_1.car(temp));
-              if (generalTransform ? is_1.isZeroLikeOrNonZeroLikeOrUndetermined(p2) !== true : is_1.isZeroAtomOrTensor(p2)) {
-                break;
-              }
-              temp = defs_1.cdr(temp);
-            }
-            if (defs_1.iscons(temp)) {
-              continue;
-            }
-            const arg2 = generalTransform ? defs_1.noexpand(eval_1.Eval, A) : eval_1.Eval(A);
-            if (defs_1.DEBUG) {
-              console.log(`about to evaluate template expression: ${A} binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))} and binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))} and binding METAX to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))}`);
-              console.log(`  comparing ${arg2} to: ${F}`);
-            }
-            if (is_1.isZeroAtomOrTensor(add_1.subtract(F, arg2))) {
-              if (defs_1.DEBUG) {
-                console.log(`binding METAA to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAA))}`);
-                console.log(`binding METAB to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAB))}`);
-                console.log(`binding METAX to ${symbol_1.get_binding(symbol_1.symbol(defs_1.METAX))}`);
-                console.log(`comparing ${F} to: ${A}`);
-              }
-              return true;
-            }
-          }
-        }
-        return false;
-      }
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/integral.js
-  var require_integral = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/integral.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.make_hashed_itab = exports.hasUnknownFunction = exports.integral = exports.realLogs = exports.Eval_integral = void 0;
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var misc_1 = require_misc();
-      var abs_1 = require_abs();
-      var add_1 = require_add();
-      var at_1 = require_at();
-      var assume_1 = require_assume();
-      var log_1 = require_log();
-      var bignum_1 = require_bignum();
-      var derivative_1 = require_derivative();
-      var decimals_1 = require_decimals();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var guess_1 = require_guess();
-      var denominator_1 = require_denominator();
-      var expand_1 = require_expand();
-      var integral_algebraic_1 = require_integral_algebraic();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var piecewise_1 = require_piecewise();
-      var multiply_1 = require_multiply();
-      var numerator_1 = require_numerator();
-      var partition_1 = require_partition();
-      var scan_1 = require_scan();
-      var simplify_1 = require_simplify();
-      var soft_builtins_1 = require_soft_builtins();
-      var transform_1 = require_transform();
-      var quantity_1 = require_quantity();
-      var integral_heuristic_1 = require_integral_heuristic();
-      var itab = [
-        "f(a,a*x)",
-        "f(1/x,log(-x),and(number(x<0),x<0))",
-        "f(1/x,log(x))",
-        "f(x^a,x^(a+1)/(a+1))",
-        "f(x^(-2),-x^(-1))",
-        "f(x^(-1/2),2*x^(1/2))",
-        "f(x^(1/2),2/3*x^(3/2))",
-        "f(x,x^2/2)",
-        "f(x^2,x^3/3)",
-        "f(exp(a*x),1/a*exp(a*x))",
-        "f(exp(a*x+b),1/a*exp(a*x+b))",
-        "f(x*exp(a*x^2),exp(a*x^2)/(2*a))",
-        "f(x*exp(a*x^2+b),exp(a*x^2+b)/(2*a))",
-        "f(log(a*x),x*log(a*x)-x)",
-        "f(a^x,a^x/log(a),a>0)",
-        "f(1/(a+x^2),1/sqrt(a)*arctan(x/sqrt(a)),a>0)",
-        "f(1/(a-x^2),1/sqrt(a)*arctanh(x/sqrt(a)),a>0)",
-        "f(1/sqrt(a-x^2),arcsin(x/(sqrt(a))),a>0)",
-        "f(1/sqrt(a-x^2),-i*log(x+sqrt(x^2-a)),a<0)",
-        "f(1/sqrt(a+x^2),log(x+sqrt(a+x^2)))",
-        "f(1/(a+b*x),1/b*log(a+b*x))",
-        "f(1/(a+b*x)^2,-1/(b*(a+b*x)))",
-        "f(1/(a+b*x)^3,-1/(2*b)*1/(a+b*x)^2)",
-        "f(x/(a+b*x),x/b-a*log(a+b*x)/b/b)",
-        "f(x/(a+b*x)^2,1/b^2*(log(a+b*x)+a/(a+b*x)))",
-        "f(x^2/(a+b*x),x^2/(2*b)-a*x/b^2+a^2*log(a+b*x)/b^3)",
-        "f(x^2/(a+b*x)^2,1/b^3*(a+b*x-2*a*log(a+b*x)-a^2/(a+b*x)))",
-        "f(x^2/(a+b*x)^3,1/b^3*(log(a+b*x)+2*a/(a+b*x)-1/2*a^2/(a+b*x)^2))",
-        "f(1/x*1/(a+b*x),-1/a*log((a+b*x)/x))",
-        "f(1/x*1/(a+b*x)^2,1/a*1/(a+b*x)-1/a^2*log((a+b*x)/x))",
-        "f(1/x*1/(a+b*x)^3,1/a^3*(1/2*((2*a+b*x)/(a+b*x))^2+log(x/(a+b*x))))",
-        "f(1/x^2*1/(a+b*x),-1/(a*x)+b/a^2*log((a+b*x)/x))",
-        "f(1/x^3*1/(a+b*x),(2*b*x-a)/(2*a^2*x^2)+b^2/a^3*log(x/(a+b*x)))",
-        "f(1/x^2*1/(a+b*x)^2,-(a+2*b*x)/(a^2*x*(a+b*x))+2*b/a^3*log((a+b*x)/x))",
-        "f(1/(a+b*x^2),1/sqrt(a*b)*arctan(x*sqrt(a*b)/a),a*b>0)",
-        "f(1/(a+b*x^2),1/(2*sqrt(-a*b))*log((a+x*sqrt(-a*b))/(a-x*sqrt(-a*b))),a*b<0)",
-        "f(1/(x^2+a*x+b),2/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
-        "f(1/(x^2+a*x+b),log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b)))/sqrt(a^2-4*b),and(not(number(a^2-4*b)),a^2-4*b>0))",
-        "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
-        "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/(2*sqrt(a^2-4*b))*log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b))),and(not(number(a^2-4*b)),a^2-4*b>0))",
-        "f(x/(a+b*x^2),1/2*1/b*log(a+b*x^2))",
-        "f(x^2/(a+b*x^2),x/b-a/b*integral(1/(a+b*x^2),x))",
-        "f(1/(a+b*x^2)^2,x/(2*a*(a+b*x^2))+1/2*1/a*integral(1/(a+b*x^2),x))",
-        "f(1/x*1/(a+b*x^2),1/2*1/a*log(x^2/(a+b*x^2)))",
-        "f(1/x^2*1/(a+b*x^2),-1/(a*x)-b/a*integral(1/(a+b*x^2),x))",
-        "f(1/(a+b*x^3),(a/b)^(1/3)/(3*a)*(log(x+(a/b)^(1/3))-1/2*log(x^2-(a/b)^(1/3)*x+(a/b)^(2/3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))/((a/b)^(1/3)*sqrt(3)))),and(number(a*b>0),a*b>0))",
-        "f(1/(a+b*x^3),-(-a/b)^(1/3)/(3*a)*(log(x-(-a/b)^(1/3))-1/2*log(x^2+(-a/b)^(1/3)*x+(-a/b)^(2/3))-sqrt(3)*arctan((2*x+(-a/b)^(1/3))/((-a/b)^(1/3)*sqrt(3)))),and(number(a*b<0),a*b<0))",
-        "f(1/(a+b*x^3),1/3*1/a*(a/b)^(1/3)*(1/2*log(((a/b)^(1/3)+x)^3/(a+b*x^3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))*(a/b)^(-1/3)/sqrt(3))))",
-        "f(x^2/(a+b*x^3),1/3*1/b*log(a+b*x^3))",
-        "f(x/(a+b*x^4),1/2*sqrt(b/a)/b*arctan(x^2*sqrt(b/a)),a*b>0)",
-        "f(x/(a+b*x^4),1/4*sqrt(-b/a)/b*log((x^2-sqrt(-a/b))/(x^2+sqrt(-a/b))),a*b<0)",
-        "f(x^3/(a+b*x^4),1/4*1/b*log(a+b*x^4))",
-        "f(sqrt(a+b*x),2/3*1/b*(a+b*x)^(3/2))",
-        "f(x*sqrt(a+b*x),-2*(2*a-3*b*x)*(a+b*x)^(3/2)/15/b^2)",
-        "f(x^2*sqrt(a+b*x),2*(8*a^2-12*a*b*x+15*b^2*x^2)*(a+b*x)^(3/2)/105/b^3)",
-        "f(sqrt(a+b*x)/x,2*sqrt(a+b*x)+a*integral(1/x*1/sqrt(a+b*x),x))",
-        "f(sqrt(a+b*x)/x^2,-sqrt(a+b*x)/x+b/2*integral(1/x*1/sqrt(a+b*x),x))",
-        "f(1/sqrt(a+b*x),2*sqrt(a+b*x)/b)",
-        "f(x/sqrt(a+b*x),-2/3*(2*a-b*x)*sqrt(a+b*x)/b^2)",
-        "f(x^2/sqrt(a+b*x),2/15*(8*a^2-4*a*b*x+3*b^2*x^2)*sqrt(a+b*x)/b^3)",
-        "f(1/x*1/sqrt(a+b*x),1/sqrt(a)*log((sqrt(a+b*x)-sqrt(a))^2/abs(x)),a>0)",
-        "f(1/x*1/sqrt(a+b*x),2/sqrt(-a)*arctan(sqrt(-(a+b*x)/a)),a<0)",
-        "f(1/x^2*1/sqrt(a+b*x),-sqrt(a+b*x)/a/x-1/2*b/a*integral(1/x*1/sqrt(a+b*x),x))",
-        "f(sqrt(x^2+a),1/2*(x*sqrt(x^2+a)+a*log(x+sqrt(x^2+a))))",
-        "f(1/sqrt(x^2+a),log(x+sqrt(x^2+a)))",
-        "f(1/x*1/sqrt(x^2+a),arctan(sqrt(x^2+a)/sqrt(-a))/sqrt(-a),a<0)",
-        "f(1/x*1/sqrt(x^2+a),-1/sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
-        "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
-        "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(-a)*arctan(sqrt(x^2+a)/sqrt(-a)),a<0)",
-        "f(x/sqrt(x^2+a),sqrt(x^2+a))",
-        "f(x*sqrt(x^2+a),1/3*(x^2+a)^(3/2))",
-        "f(sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2+a^(1/3))^(3/2)+3/2*a^(1/3)*x*sqrt(x^2+a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2+a^(1/3)))))",
-        "f(sqrt(-a+x^6-3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2-a^(1/3))^(3/2)-3/2*a^(1/3)*x*sqrt(x^2-a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2-a^(1/3)))))",
-        "f(1/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),x/a^(1/3)/sqrt(x^2+a^(1/3)))",
-        "f(x/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),-1/sqrt(x^2+a^(1/3)))",
-        "f(x*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/5*(x^2+a^(1/3))^(5/2))",
-        "f(x^2*sqrt(x^2+a),1/4*x*(x^2+a)^(3/2)-1/8*a*x*sqrt(x^2+a)-1/8*a^2*log(x+sqrt(x^2+a)))",
-        "f(x^3*sqrt(x^2+a),(1/5*x^2-2/15*a)*(x^2+a)^(3/2),and(number(a>0),a>0))",
-        "f(x^3*sqrt(x^2+a),(x^2+a)^(5/2)/5-a*(x^2+a)^(3/2)/3,and(number(a<0),a<0))",
-        "f(x^2/sqrt(x^2+a),1/2*x*sqrt(x^2+a)-1/2*a*log(x+sqrt(x^2+a)))",
-        "f(x^3/sqrt(x^2+a),1/3*(x^2+a)^(3/2)-a*sqrt(x^2+a))",
-        "f(1/x^2*1/sqrt(x^2+a),-sqrt(x^2+a)/a/x)",
-        "f(1/x^3*1/sqrt(x^2+a),-1/2*sqrt(x^2+a)/a/x^2+1/2*log((sqrt(a)+sqrt(x^2+a))/x)/a^(3/2),a>0)",
-        "f(1/x^3*1/sqrt(x^2-a),1/2*sqrt(x^2-a)/a/x^2+1/2*1/(a^(3/2))*arctan(sqrt(x^2-a)/a^(1/2)),a>0)",
-        "f(x^2*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/6*x*(x^2+a^(1/3))^(5/2)-1/24*a^(1/3)*x*(x^2+a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2+a^(1/3))-1/16*a*log(x+sqrt(x^2+a^(1/3))),a>0)",
-        "f(x^2*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/6*x*(x^2-a^(1/3))^(5/2)+1/24*a^(1/3)*x*(x^2-a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2-a^(1/3))+1/16*a*log(x+sqrt(x^2-a^(1/3))),a>0)",
-        "f(x^3*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/7*(x^2+a^(1/3))^(7/2)-1/5*a^(1/3)*(x^2+a^(1/3))^(5/2),a>0)",
-        "f(x^3*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/7*(x^2-a^(1/3))^(7/2)+1/5*a^(1/3)*(x^2-a^(1/3))^(5/2),a>0)",
-        "f(1/(x-a)/sqrt(x^2-a^2),-sqrt(x^2-a^2)/a/(x-a))",
-        "f(1/(x+a)/sqrt(x^2-a^2),sqrt(x^2-a^2)/a/(x+a))",
-        "f(sqrt(a-x^2),1/2*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(abs(a)))))",
-        "f(1/x*1/sqrt(a-x^2),-1/sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)",
-        "f(sqrt(a-x^2)/x,sqrt(a-x^2)-sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)",
-        "f(x/sqrt(a-x^2),-sqrt(a-x^2))",
-        "f(x*sqrt(a-x^2),-1/3*(a-x^2)^(3/2))",
-        "f(x^2*sqrt(a-x^2),-x/4*(a-x^2)^(3/2)+1/8*a*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(a))),a>0)",
-        "f(x^3*sqrt(a-x^2),(-1/5*x^2-2/15*a)*(a-x^2)^(3/2),a>0)",
-        "f(x^2/sqrt(a-x^2),-x/2*sqrt(a-x^2)+a/2*arcsin(x/sqrt(a)),a>0)",
-        "f(1/x^2*1/sqrt(a-x^2),-sqrt(a-x^2)/a/x,a>0)",
-        "f(sqrt(a-x^2)/x^2,-sqrt(a-x^2)/x-arcsin(x/sqrt(a)),a>0)",
-        "f(sqrt(a-x^2)/x^3,-1/2*sqrt(a-x^2)/x^2+1/2*log((sqrt(a)+sqrt(a-x^2))/abs(x))/sqrt(a),a>0)",
-        "f(sqrt(a-x^2)/x^4,-1/3*(a-x^2)^(3/2)/a/x^3,a>0)",
-        "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*log(x*sqrt(a)+sqrt(a*x^2+b))/2/sqrt(a),and(number(a>0),a>0))",
-        "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*arcsin(x*sqrt(-a/b))/2/sqrt(-a),and(number(a<0),a<0))",
-        "f(1/sqrt(a*x^2+b),log(x*sqrt(a)+sqrt(a*x^2+b))/sqrt(a),and(number(a>0),a>0))",
-        "f(1/sqrt(a*x^2+b),arcsin(x*sqrt(-a/b))/sqrt(-a),and(number(a<0),a<0))",
-        "f(x/sqrt(a*x^2+b),sqrt(a*x^2+b)/a)",
-        "f(x*sqrt(a*x^2+b),(a*x^2+b)^(3/2)/(3*a))",
-        "f(1/(a*x^2+b)^(3/2),x/(b*sqrt(a*x^2+b)))",
-        "f(x/(a*x^2+b)^(3/2),-1/(a*sqrt(a*x^2+b)))",
-        "f(sin(a*x),-cos(a*x)/a)",
-        "f(cos(a*x),sin(a*x)/a)",
-        "f(tan(a*x),-log(cos(a*x))/a)",
-        "f(1/tan(a*x),log(sin(a*x))/a)",
-        "f(1/cos(a*x),log(tan(pi/4+a*x/2))/a)",
-        "f(1/sin(a*x),log(tan(a*x/2))/a)",
-        "f(sin(a*x)^2,x/2-sin(2*a*x)/(4*a))",
-        "f(sin(a*x)^3,-cos(a*x)*(sin(a*x)^2+2)/(3*a))",
-        "f(sin(a*x)^4,3/8*x-sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))",
-        "f(cos(a*x)^2,x/2+sin(2*a*x)/(4*a))",
-        "f(cos(a*x)^3,sin(a*x)*(cos(a*x)^2+2)/(3*a))",
-        "f(cos(a*x)^4,3/8*x+sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))",
-        "f(1/sin(a*x)^2,-1/(a*tan(a*x)))",
-        "f(1/cos(a*x)^2,tan(a*x)/a)",
-        "f(sin(a*x)*cos(a*x),sin(a*x)^2/(2*a))",
-        "f(sin(a*x)^2*cos(a*x)^2,-sin(4*a*x)/(32*a)+x/8)",
-        "f(sin(a*x)/cos(a*x)^2,1/(a*cos(a*x)))",
-        "f(sin(a*x)^2/cos(a*x),(log(tan(pi/4+a*x/2))-sin(a*x))/a)",
-        "f(cos(a*x)/sin(a*x)^2,-1/(a*sin(a*x)))",
-        "f(1/(sin(a*x)*cos(a*x)),log(tan(a*x))/a)",
-        "f(1/(sin(a*x)*cos(a*x)^2),(1/cos(a*x)+log(tan(a*x/2)))/a)",
-        "f(1/(sin(a*x)^2*cos(a*x)),(log(tan(pi/4+a*x/2))-1/sin(a*x))/a)",
-        "f(1/(sin(a*x)^2*cos(a*x)^2),-2/(a*tan(2*a*x)))",
-        "f(sin(a+b*x),-cos(a+b*x)/b)",
-        "f(cos(a+b*x),sin(a+b*x)/b)",
-        "f(1/(b+b*sin(a*x)),-tan(pi/4-a*x/2)/a/b)",
-        "f(1/(b-b*sin(a*x)),tan(pi/4+a*x/2)/a/b)",
-        "f(1/(b+b*cos(a*x)),tan(a*x/2)/a/b)",
-        "f(1/(b-b*cos(a*x)),-1/tan(a*x/2)/a/b)",
-        "f(1/(a+b*sin(x)),1/sqrt(b^2-a^2)*log((a*tan(x/2)+b-sqrt(b^2-a^2))/(a*tan(x/2)+b+sqrt(b^2-a^2))),b^2-a^2)",
-        "f(1/(a+b*cos(x)),1/sqrt(b^2-a^2)*log((sqrt(b^2-a^2)*tan(x/2)+a+b)/(sqrt(b^2-a^2)*tan(x/2)-a-b)),b^2-a^2)",
-        "f(x*sin(a*x),sin(a*x)/a^2-x*cos(a*x)/a)",
-        "f(x^2*sin(a*x),2*x*sin(a*x)/a^2-(a^2*x^2-2)*cos(a*x)/a^3)",
-        "f(x*cos(a*x),cos(a*x)/a^2+x*sin(a*x)/a)",
-        "f(x^2*cos(a*x),2*x*cos(a*x)/a^2+(a^2*x^2-2)*sin(a*x)/a^3)",
-        "f(arcsin(a*x),x*arcsin(a*x)+sqrt(1-a^2*x^2)/a)",
-        "f(arccos(a*x),x*arccos(a*x)-sqrt(1-a^2*x^2)/a)",
-        "f(arctan(a*x),x*arctan(a*x)-1/2*log(1+a^2*x^2)/a)",
-        "f(x*log(a*x),x^2*log(a*x)/2-x^2/4)",
-        "f(x^2*log(a*x),x^3*log(a*x)/3-1/9*x^3)",
-        "f(log(x)^2,x*log(x)^2-2*x*log(x)+2*x)",
-        "f(1/x*1/(a+log(x)),log(a+log(x)))",
-        "f(1/x*1/log(a*x),log(log(a*x)))",
-        "f(log(a*x+b),(a*x+b)*log(a*x+b)/a-x)",
-        "f(log(a*x+b)/x^2,a/b*log(x)-(a*x+b)*log(a*x+b)/b/x)",
-        "f(sinh(x),cosh(x))",
-        "f(cosh(x),sinh(x))",
-        "f(tanh(x),log(cosh(x)))",
-        "f(x*sinh(x),x*cosh(x)-sinh(x))",
-        "f(x*cosh(x),x*sinh(x)-cosh(x))",
-        "f(sinh(x)^2,sinh(2*x)/4-x/2)",
-        "f(tanh(x)^2,x-tanh(x))",
-        "f(cosh(x)^2,sinh(2*x)/4+x/2)",
-        "f(x^3*exp(a*x^2),exp(a*x^2)*(x^2/a-1/(a^2))/2)",
-        "f(x^3*exp(a*x^2+b),exp(a*x^2)*exp(b)*(x^2/a-1/(a^2))/2)",
-        "f(exp(a*x^2),-i*sqrt(pi)*erf(i*sqrt(a)*x)/sqrt(a)/2)",
-        "f(erf(a*x),x*erf(a*x)+exp(-a^2*x^2)/a/sqrt(pi))",
-        "f(x^2*(1-x^2)^(3/2),(x*sqrt(1-x^2)*(-8*x^4+14*x^2-3)+3*arcsin(x))/48)",
-        "f(x^2*(1-x^2)^(5/2),(x*sqrt(1-x^2)*(48*x^6-136*x^4+118*x^2-15)+15*arcsin(x))/384)",
-        "f(x^4*(1-x^2)^(3/2),(-x*sqrt(1-x^2)*(16*x^6-24*x^4+2*x^2+3)+3*arcsin(x))/128)",
-        "f(x*exp(a*x),exp(a*x)*(a*x-1)/(a^2))",
-        "f(x*exp(a*x+b),exp(a*x+b)*(a*x-1)/(a^2))",
-        "f(x^2*exp(a*x),exp(a*x)*(a^2*x^2-2*a*x+2)/(a^3))",
-        "f(x^2*exp(a*x+b),exp(a*x+b)*(a^2*x^2-2*a*x+2)/(a^3))",
-        "f(x^3*exp(a*x),exp(a*x)*x^3/a-3/a*integral(x^2*exp(a*x),x))",
-        "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
-      ];
-      function Eval_integral(p1) {
-        return at_1.evalAtValue(p1, (p) => float_1.evalExactly(evalIntegral, p));
-      }
-      exports.Eval_integral = Eval_integral;
-      function evalIntegral(p1) {
-        misc_1.checkArgCount(p1, 1, Infinity);
-        let n = 0;
-        let F = eval_1.Eval(defs_1.cadr(p1));
-        if (decimals_1.hasDouble(F)) {
-          return float_1.evalExactly(evalIntegral, list_1.makeList(defs_1.car(p1), F, ...p1.tail().slice(1)));
-        }
-        p1 = defs_1.cdr(p1);
-        p1 = defs_1.cdr(p1);
-        const p2 = eval_1.Eval(defs_1.car(p1));
-        let N, X;
-        if (p2 === symbol_1.symbol(defs_1.NIL)) {
-          X = guess_1.guess(F);
-          N = symbol_1.symbol(defs_1.NIL);
-        } else if (defs_1.isNumericAtom(p2)) {
-          X = guess_1.guess(F);
-          N = p2;
-        } else {
-          X = p2;
-          p1 = defs_1.cdr(p1);
-          N = eval_1.Eval(defs_1.car(p1));
-        }
-        while (true) {
-          if (defs_1.isNumericAtom(N)) {
-            n = bignum_1.nativeInt(N);
-            if (isNaN(n)) {
-              run_1.stop("nth integral: check n");
-            }
-          } else {
-            n = 1;
-          }
-          let temp = F;
-          if (n >= 0) {
-            for (let i = 0; i < n; i++) {
-              const I = integral(temp, X);
-              if (integral_heuristic_1.isFinalForm(I)) {
-                temp = I;
-                continue;
-              }
-              const G = withoutConstant(I, X);
-              temp = find_1.Find(temp, symbol_1.symbol(defs_1.LOG)) ? G : integral_heuristic_1.realRootLogs(realLogs(G, X), X);
-            }
-          } else {
-            n = -n;
-            for (let i = 0; i < n; i++) {
-              temp = derivative_1.derivative(temp, X);
-            }
-          }
-          F = temp;
-          if (N === symbol_1.symbol(defs_1.NIL)) {
-            break;
-          }
-          if (defs_1.isNumericAtom(N)) {
-            p1 = defs_1.cdr(p1);
-            N = eval_1.Eval(defs_1.car(p1));
-            if (N === symbol_1.symbol(defs_1.NIL)) {
-              break;
-            }
-            if (!defs_1.isNumericAtom(N)) {
-              X = N;
-              p1 = defs_1.cdr(p1);
-              N = eval_1.Eval(defs_1.car(p1));
-            }
-          } else {
-            X = N;
-            p1 = defs_1.cdr(p1);
-            N = eval_1.Eval(defs_1.car(p1));
-          }
-        }
-        return F;
-      }
-      function withoutConstant(F, X) {
-        return defs_1.isadd(F) ? F.tail().filter((t) => find_1.Find(t, X) || !defs_1.isdouble(float_1.zzfloat(t))).reduce(add_1.add, defs_1.Constants.zero) : F;
-      }
-      function realLogs(F, X) {
-        const terms = defs_1.isadd(F) ? F.tail() : [F];
-        return terms.reduce((acc, t) => add_1.add(acc, realLogTerm(t, X)), defs_1.Constants.zero);
-      }
-      exports.realLogs = realLogs;
-      function realLogTerm(t, X) {
-        const factors = defs_1.ismultiply(t) ? t.tail() : [t];
-        const withX = factors.filter((f) => find_1.Find(f, X));
-        const log = withX[0];
-        if (withX.length !== 1 || defs_1.car(log) !== symbol_1.symbol(defs_1.LOG)) {
-          return t;
-        }
-        const u = defs_1.cadr(log);
-        if (assume_1.isReal(u) !== true || assume_1.isPositive(u)) {
-          return t;
-        }
-        const c = factors.filter((f) => f !== log).reduce(multiply_1.multiply, defs_1.Constants.one);
-        return multiply_1.multiply(c, log_1.logarithm(abs_1.abs(u)));
-      }
-      function integral(F, X, depth = 0) {
-        const q = quantity_1.mapQuantity(F, (magnitude) => integral(magnitude, X, depth));
-        if (q) {
-          return q;
-        }
-        if (piecewise_1.hasPiecewise(F)) {
-          return piecewise_1.piecewiseIntegral(F, X) || list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
-        }
-        const real = integral_heuristic_1.realTrigReciprocal(F, X, depth);
-        if (real !== void 0) {
-          return real;
-        }
-        const cubic = defs_1.isadd(F) && !is_1.ispolyexpandedform(F, X) ? integral_heuristic_1.cubicDenominator(F, X) || integral_heuristic_1.biquadraticDenominator(F, X, depth) : void 0;
-        if (cubic !== void 0) {
-          return cubic;
-        }
-        let integ;
-        if (defs_1.isadd(F)) {
-          try {
-            integ = integral_of_sum(F, X, depth);
-            if (integral_heuristic_1.isFinalForm(integ)) {
-              return integ;
-            }
-          } catch (e) {
-            const P = productRule(F, X, depth);
-            if (P === void 0) {
-              throw e;
-            }
-            integ = P;
-          }
-        } else if (defs_1.ismultiply(F)) {
-          integ = integral_of_product(F, X);
-        } else {
-          integ = integral_of_form(F, X);
-        }
-        if (find_1.Find(integ, symbol_1.symbol(defs_1.INTEGRAL))) {
-          const open = depth === 0 ? integralOfUnknown(F, X, integ) : void 0;
-          if (open !== void 0) {
-            return open;
-          }
-          if (isrationalfunction(F, X)) {
-            const B = integral_algebraic_1.binomialDenominator(F, X);
-            if (B !== void 0) {
-              return B;
-            }
-            const G = expand_1.apart(F, X);
-            if (!misc_1.equal(G, F)) {
-              return integral(G, X, depth);
-            }
-          }
-          const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
-          if (H === void 0) {
-            if (depth === 0 && hasUnknownFunction(F, X)) {
-              const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
-              return multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), G, X));
-            }
-            run_1.stop("integral: sorry, could not find a solution");
-          }
-          if (integral_heuristic_1.isFinalForm(H)) {
-            return H;
-          }
-          integ = H;
-        }
-        return eval_1.Eval(simplify_1.simplify(integ));
-      }
-      exports.integral = integral;
-      function hasUnknownFunction(F, X) {
-        if (!defs_1.iscons(F) || !find_1.Find(F, X)) {
-          return false;
-        }
-        const f = defs_1.car(F);
-        return defs_1.issymbol(f) && symbol_1.is_usr_symbol(f) && symbol_1.get_binding(f) === f && f !== symbol_1.symbol(defs_1.SYMBOL_D) && !soft_builtins_1.softBuiltin(f.printname) || F.tail().some((p) => hasUnknownFunction(p, X));
-      }
-      exports.hasUnknownFunction = hasUnknownFunction;
-      function integralOfUnknown(F, X, integ) {
-        if (!defs_1.isadd(F) || !hasUnknownFunction(F, X)) {
-          return void 0;
-        }
-        try {
-          return productRule(F, X, 0) || integ;
-        } catch (e) {
-          return integ;
-        }
-      }
-      function productRule(F, X, depth) {
-        const terms = defs_1.isadd(F) ? F.tail() : [F];
-        for (const term of terms) {
-          const factors = defs_1.ismultiply(term) ? term.tail() : [term];
-          const D = factors.find((f) => defs_1.car(f) === symbol_1.symbol(defs_1.DERIVATIVE) && misc_1.equal(defs_1.caddr(f), X));
-          if (!D) {
-            continue;
-          }
-          const P = factors.reduce((acc, f) => multiply_1.multiply(acc, f === D ? defs_1.cadr(D) : f), defs_1.Constants.one);
-          const rest = eval_1.Eval(add_1.add(F, multiply_1.multiply(defs_1.Constants.negOne, derivative_1.derivative(P, X))));
-          if ((defs_1.isadd(rest) ? rest.tail().length : 1) < terms.length) {
-            return add_1.add(P, integral(rest, X, depth + 1));
-          }
-        }
-        return void 0;
-      }
-      function isrationalfunction(F, X) {
-        const ispoly = (p) => !find_1.Find(p, X) || is_1.ispolyfactoredorexpandedform(p, X);
-        return ispoly(numerator_1.numerator(F)) && ispoly(denominator_1.denominator(F));
-      }
-      function integral_of_sum(F, X, depth) {
-        const parts = F.tail().map((t) => integral(t, X, depth));
-        const isFinal = depth === 0 && parts.some(integral_heuristic_1.isFinalForm);
-        const sum = parts.map((p) => isFinal && !integral_heuristic_1.isFinalForm(p) ? realLogs(p, X) : p).reduce(add_1.add, defs_1.Constants.zero);
-        return isFinal ? integral_heuristic_1.finished(sum) : sum;
-      }
-      function integral_of_product(F, X) {
-        const [constantExpr, variableExpr] = partition_1.partition(F, X);
-        return multiply_1.multiply(constantExpr, integral_of_form(variableExpr, X));
-      }
-      function integral_of_form(F, X) {
-        const hc = italu_hashcode(F, X).toFixed(6);
-        const tab = hashed_itab[hc];
-        if (!tab) {
-          return list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
-        }
-        const [p3, _] = transform_1.transform(F, X, tab, false);
-        if (p3 === symbol_1.symbol(defs_1.NIL)) {
-          return list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), F, X);
-        }
-        return p3;
-      }
-      var hashcode_values = {
-        "x": 0.95532,
-        "constexp": 1.43762,
-        "constant": 1.1441659362941434,
-        "constbase": 1.2036412230421882,
-        "sin": 1.7330548251830322,
-        "arcsin": 1.6483368529465805,
-        "cos": 1.0586721236863401,
-        "arccos": 1.8405225918106694,
-        "tan": 1.1224943776292506,
-        "arctan": 1.1297397925394963,
-        "sinh": 1.8176164926060079,
-        "cosh": 1.9404934661708022,
-        "tanh": 1.6421307715103122,
-        "log": 1.477443701354924,
-        "erf": 1.0825269225702916
-      };
-      function italu_hashcode(u, x) {
-        if (defs_1.issymbol(u)) {
-          if (misc_1.equal(u, x)) {
-            return hashcode_values.x;
-          } else {
-            return hashcode_values.constant;
-          }
-        } else if (defs_1.iscons(u)) {
-          const sym = defs_1.car(u);
-          switch (defs_1.issymbol(sym) && sym.printname) {
-            case defs_1.ADD:
-              return hash_addition(defs_1.cdr(u), x);
-            case defs_1.MULTIPLY:
-              return hash_multiplication(defs_1.cdr(u), x);
-            case defs_1.POWER:
-              return hash_power(defs_1.cadr(u), defs_1.caddr(u), x);
-            case defs_1.EXP:
-              return hash_power(symbol_1.symbol(defs_1.E), defs_1.cadr(u), x);
-            case defs_1.SQRT:
-              var half = bignum_1.double(0.5);
-              return hash_power(defs_1.cadr(u), half, x);
-            default:
-              return hash_function(u, x);
-          }
-        }
-        return hashcode_values.constant;
-      }
-      function hash_function(u, x) {
-        if (!find_1.Find(defs_1.cadr(u), x)) {
-          return hashcode_values.constant;
-        }
-        const name = defs_1.car(u);
-        const arg_hash = italu_hashcode(defs_1.cadr(u), x);
-        const base = hashcode_values[name.printname];
-        if (!base) {
-          return NaN;
-        }
-        return Math.pow(base, arg_hash);
-      }
-      function hash_addition(terms, x) {
-        const term_set = {};
-        while (defs_1.iscons(terms)) {
-          const term = defs_1.car(terms);
-          terms = defs_1.cdr(terms);
-          let term_hash = 0;
-          if (find_1.Find(term, x)) {
-            term_hash = italu_hashcode(term, x);
-          } else {
-            term_hash = hashcode_values.constant;
-          }
-          term_set[term_hash.toFixed(6)] = true;
-        }
-        let sum = 0;
-        for (let k of Object.keys(term_set || {})) {
-          const v = term_set[k];
-          sum = sum + Number(k);
-        }
-        return sum;
-      }
-      function hash_multiplication(terms, x) {
-        let product = 1;
-        if (defs_1.iscons(terms)) {
-          [...terms].forEach((term) => {
-            if (find_1.Find(term, x)) {
-              product = product * italu_hashcode(term, x);
-            }
-          });
-        }
-        return product;
-      }
-      function hash_power(base, power, x) {
-        let base_hash = hashcode_values.constant;
-        let exp_hash = hashcode_values.constexp;
-        if (find_1.Find(base, x)) {
-          base_hash = italu_hashcode(base, x);
-        }
-        if (find_1.Find(power, x)) {
-          exp_hash = italu_hashcode(power, x);
-        } else {
-          if (base_hash === hashcode_values.constant) {
-            return hashcode_values.constant;
-          }
-          if (is_1.isminusone(power)) {
-            exp_hash = -1;
-          } else if (is_1.isoneovertwo(power)) {
-            exp_hash = 0.5;
-          } else if (is_1.isminusoneovertwo(power)) {
-            exp_hash = -0.5;
-          } else if (is_1.equalq(power, 2, 1)) {
-            exp_hash = 2;
-          } else if (is_1.equalq(power, -2, 1)) {
-            exp_hash = -2;
-          }
-        }
-        return Math.pow(base_hash, exp_hash);
-      }
-      function make_hashed_itab() {
-        const tab = {};
-        for (let s of Array.from(itab)) {
-          const f = scan_1.scan_meta(s);
-          const u = defs_1.cadr(f);
-          const h = italu_hashcode(u, symbol_1.symbol(defs_1.METAX));
-          const key = h.toFixed(6);
-          if (!tab[key]) {
-            tab[key] = [];
-          }
-          tab[key].push(s);
-        }
-        console.log(`hashed_itab = ${JSON.stringify(tab, null, 2)}`);
-        return tab;
-      }
-      exports.make_hashed_itab = make_hashed_itab;
-      var hashed_itab = {
-        "1.144166": ["f(a,a*x)"],
-        "1.046770": [
-          "f(1/x,log(-x),and(number(x<0),x<0))",
-          "f(1/x,log(x))"
-        ],
-        "0.936400": ["f(x^a,x^(a+1)/(a+1))"],
-        "1.095727": ["f(x^(-2),-x^(-1))"],
-        "1.023118": ["f(x^(-1/2),2*x^(1/2))"],
-        "0.977405": ["f(x^(1/2),2/3*x^(3/2))"],
-        "0.955320": ["f(x,x^2/2)"],
-        "0.912636": ["f(x^2,x^3/3)"],
-        "1.137302": [
-          "f(exp(a*x),1/a*exp(a*x))",
-          "f(a^x,a^x/log(a),a>0)"
-        ],
-        "1.326774": ["f(exp(a*x+b),1/a*exp(a*x+b))"],
-        "1.080259": ["f(x*exp(a*x^2),exp(a*x^2)/(2*a))"],
-        "1.260228": ["f(x*exp(a*x^2+b),exp(a*x^2+b)/(2*a))"],
-        "1.451902": ["f(log(a*x),x*log(a*x)-x)"],
-        "0.486192": [
-          "f(1/(a+x^2),1/sqrt(a)*arctan(x/sqrt(a)),a>0)",
-          "f(1/(a-x^2),1/sqrt(a)*arctanh(x/sqrt(a)),a>0)",
-          "f(1/(a+b*x^2),1/sqrt(a*b)*arctan(x*sqrt(a*b)/a),a*b>0)",
-          "f(1/(a+b*x^2),1/(2*sqrt(-a*b))*log((a+x*sqrt(-a*b))/(a-x*sqrt(-a*b))),a*b<0)"
-        ],
-        "0.697274": [
-          "f(1/sqrt(a-x^2),arcsin(x/(sqrt(a))),a>0)",
-          "f(1/sqrt(a-x^2),-i*log(x+sqrt(x^2-a)),a<0)",
-          "f(1/sqrt(a+x^2),log(x+sqrt(a+x^2)))",
-          "f(1/sqrt(x^2+a),log(x+sqrt(x^2+a)))",
-          "f(1/sqrt(a*x^2+b),log(x*sqrt(a)+sqrt(a*x^2+b))/sqrt(a),and(number(a>0),a>0))",
-          "f(1/sqrt(a*x^2+b),arcsin(x*sqrt(-a/b))/sqrt(-a),and(number(a<0),a<0))"
-        ],
-        "0.476307": ["f(1/(a+b*x),1/b*log(a+b*x))"],
-        "0.226868": ["f(1/(a+b*x)^2,-1/(b*(a+b*x)))"],
-        "2.904531": ["f(1/(a+b*x)^3,-1/(2*b)*1/(a+b*x)^2)"],
-        "0.455026": ["f(x/(a+b*x),x/b-a*log(a+b*x)/b/b)"],
-        "0.216732": ["f(x/(a+b*x)^2,1/b^2*(log(a+b*x)+a/(a+b*x)))"],
-        "0.434695": [
-          "f(x^2/(a+b*x),x^2/(2*b)-a*x/b^2+a^2*log(a+b*x)/b^3)"
-        ],
-        "0.207048": ["f(x^2/(a+b*x)^2,1/b^3*(a+b*x-2*a*log(a+b*x)-a^2/(a+b*x)))"],
-        "2.650781": [
-          "f(x^2/(a+b*x)^3,1/b^3*(log(a+b*x)+2*a/(a+b*x)-1/2*a^2/(a+b*x)^2))"
-        ],
-        "0.498584": ["f(1/x*1/(a+b*x),-1/a*log((a+b*x)/x))"],
-        "0.237479": ["f(1/x*1/(a+b*x)^2,1/a*1/(a+b*x)-1/a^2*log((a+b*x)/x))"],
-        "3.040375": [
-          "f(1/x*1/(a+b*x)^3,1/a^3*(1/2*((2*a+b*x)/(a+b*x))^2+log(x/(a+b*x))))"
-        ],
-        "0.521902": ["f(1/x^2*1/(a+b*x),-1/(a*x)+b/a^2*log((a+b*x)/x))"],
-        "0.446014": [
-          "f(1/x^3*1/(a+b*x),(2*b*x-a)/(2*a^2*x^2)+b^2/a^3*log(x/(a+b*x)))"
-        ],
-        "0.248586": [
-          "f(1/x^2*1/(a+b*x)^2,-(a+2*b*x)/(a^2*x*(a+b*x))+2*b/a^3*log((a+b*x)/x))"
-        ],
-        "0.464469": ["f(x/(a+b*x^2),1/2*1/b*log(a+b*x^2))"],
-        "0.443716": ["f(x^2/(a+b*x^2),x/b-a/b*integral(1/(a+b*x^2),x))"],
-        "0.236382": [
-          "f(1/(a+b*x^2)^2,x/(2*a*(a+b*x^2))+1/2*1/a*integral(1/(a+b*x^2),x))"
-        ],
-        "0.508931": ["f(1/x*1/(a+b*x^2),1/2*1/a*log(x^2/(a+b*x^2)))"],
-        "0.532733": ["f(1/x^2*1/(a+b*x^2),-1/(a*x)-b/a*integral(1/(a+b*x^2),x))"],
-        "0.480638": [
-          "f(1/(a+b*x^3),(a/b)^(1/3)/(3*a)*(log(x+(a/b)^(1/3))-1/2*log(x^2-(a/b)^(1/3)*x+(a/b)^(2/3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))/((a/b)^(1/3)*sqrt(3)))),and(number(a*b>0),a*b>0))",
-          "f(1/(a+b*x^3),-(-a/b)^(1/3)/(3*a)*(log(x-(-a/b)^(1/3))-1/2*log(x^2+(-a/b)^(1/3)*x+(-a/b)^(2/3))-sqrt(3)*arctan((2*x+(-a/b)^(1/3))/((-a/b)^(1/3)*sqrt(3)))),and(number(a*b<0),a*b<0))",
-          "f(1/(a+b*x^3),1/3*1/a*(a/b)^(1/3)*(1/2*log(((a/b)^(1/3)+x)^3/(a+b*x^3))+sqrt(3)*arctan((2*x-(a/b)^(1/3))*(a/b)^(-1/3)/sqrt(3))))"
-        ],
-        "0.438648": ["f(x^2/(a+b*x^3),1/3*1/b*log(a+b*x^3))"],
-        "0.459164": [
-          "f(x/(a+b*x^4),1/2*sqrt(b/a)/b*arctan(x^2*sqrt(b/a)),a*b>0)",
-          "f(x/(a+b*x^4),1/4*sqrt(-b/a)/b*log((x^2-sqrt(-a/b))/(x^2+sqrt(-a/b))),a*b<0)"
-        ],
-        "0.450070": ["f(x^3/(a+b*x^4),1/4*1/b*log(a+b*x^4))"],
-        "1.448960": ["f(sqrt(a+b*x),2/3*1/b*(a+b*x)^(3/2))"],
-        "1.384221": ["f(x*sqrt(a+b*x),-2*(2*a-3*b*x)*(a+b*x)^(3/2)/15/b^2)"],
-        "1.322374": [
-          "f(x^2*sqrt(a+b*x),2*(8*a^2-12*a*b*x+15*b^2*x^2)*(a+b*x)^(3/2)/105/b^3)"
-        ],
-        "1.516728": [
-          "f(sqrt(a+b*x)/x,2*sqrt(a+b*x)+a*integral(1/x*1/sqrt(a+b*x),x))"
-        ],
-        "1.587665": [
-          "f(sqrt(a+b*x)/x^2,-sqrt(a+b*x)/x+b/2*integral(1/x*1/sqrt(a+b*x),x))"
-        ],
-        "0.690150": ["f(1/sqrt(a+b*x),2*sqrt(a+b*x)/b)"],
-        "0.659314": ["f(x/sqrt(a+b*x),-2/3*(2*a-b*x)*sqrt(a+b*x)/b^2)"],
-        "0.629856": [
-          "f(x^2/sqrt(a+b*x),2/15*(8*a^2-4*a*b*x+3*b^2*x^2)*sqrt(a+b*x)/b^3)"
-        ],
-        "0.722428": [
-          "f(1/x*1/sqrt(a+b*x),1/sqrt(a)*log((sqrt(a+b*x)-sqrt(a))^2/abs(x)),a>0)",
-          "f(1/x*1/sqrt(a+b*x),2/sqrt(-a)*arctan(sqrt(-(a+b*x)/a)),a<0)"
-        ],
-        "0.756216": [
-          "f(1/x^2*1/sqrt(a+b*x),-sqrt(a+b*x)/a/x-1/2*b/a*integral(1/x*1/sqrt(a+b*x),x))"
-        ],
-        "1.434156": [
-          "f(sqrt(x^2+a),1/2*(x*sqrt(x^2+a)+a*log(x+sqrt(x^2+a))))",
-          "f(sqrt(a-x^2),1/2*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(abs(a)))))",
-          "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*log(x*sqrt(a)+sqrt(a*x^2+b))/2/sqrt(a),and(number(a>0),a>0))",
-          "f(sqrt(a*x^2+b),x*sqrt(a*x^2+b)/2+b*arcsin(x*sqrt(-a/b))/2/sqrt(-a),and(number(a<0),a<0))"
-        ],
-        "0.729886": [
-          "f(1/x*1/sqrt(x^2+a),arctan(sqrt(x^2+a)/sqrt(-a))/sqrt(-a),a<0)",
-          "f(1/x*1/sqrt(x^2+a),-1/sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
-          "f(1/x*1/sqrt(a-x^2),-1/sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)"
-        ],
-        "1.501230": [
-          "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(a)*log((sqrt(a)+sqrt(x^2+a))/x),a>0)",
-          "f(sqrt(x^2+a)/x,sqrt(x^2+a)-sqrt(-a)*arctan(sqrt(x^2+a)/sqrt(-a)),a<0)",
-          "f(sqrt(a-x^2)/x,sqrt(a-x^2)-sqrt(a)*log((sqrt(a)+sqrt(a-x^2))/abs(x)),a>0)"
-        ],
-        "0.666120": [
-          "f(x/sqrt(x^2+a),sqrt(x^2+a))",
-          "f(x/sqrt(a-x^2),-sqrt(a-x^2))",
-          "f(x/sqrt(a*x^2+b),sqrt(a*x^2+b)/a)"
-        ],
-        "1.370077": [
-          "f(x*sqrt(x^2+a),1/3*(x^2+a)^(3/2))",
-          "f(x*sqrt(a-x^2),-1/3*(a-x^2)^(3/2))",
-          "f(x*sqrt(a*x^2+b),(a*x^2+b)^(3/2)/(3*a))"
-        ],
-        "1.730087": [
-          "f(sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2+a^(1/3))^(3/2)+3/2*a^(1/3)*x*sqrt(x^2+a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2+a^(1/3)))))",
-          "f(sqrt(-a+x^6-3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/4*(x*(x^2-a^(1/3))^(3/2)-3/2*a^(1/3)*x*sqrt(x^2-a^(1/3))+3/2*a^(2/3)*log(x+sqrt(x^2-a^(1/3)))))"
-        ],
-        "0.578006": [
-          "f(1/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),x/a^(1/3)/sqrt(x^2+a^(1/3)))"
-        ],
-        "0.552180": [
-          "f(x/sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),-1/sqrt(x^2+a^(1/3)))"
-        ],
-        "1.652787": [
-          "f(x*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/5*(x^2+a^(1/3))^(5/2))"
-        ],
-        "1.308862": [
-          "f(x^2*sqrt(x^2+a),1/4*x*(x^2+a)^(3/2)-1/8*a*x*sqrt(x^2+a)-1/8*a^2*log(x+sqrt(x^2+a)))",
-          "f(x^2*sqrt(a-x^2),-x/4*(a-x^2)^(3/2)+1/8*a*(x*sqrt(a-x^2)+a*arcsin(x/sqrt(a))),a>0)"
-        ],
-        "1.342944": [
-          "f(x^3*sqrt(x^2+a),(1/5*x^2-2/15*a)*(x^2+a)^(3/2),and(number(a>0),a>0))",
-          "f(x^3*sqrt(x^2+a),(x^2+a)^(5/2)/5-a*(x^2+a)^(3/2)/3,and(number(a<0),a<0))",
-          "f(x^3*sqrt(a-x^2),(-1/5*x^2-2/15*a)*(a-x^2)^(3/2),a>0)",
-          "f(sqrt(a-x^2)/x^3,-1/2*sqrt(a-x^2)/x^2+1/2*log((sqrt(a)+sqrt(a-x^2))/abs(x))/sqrt(a),a>0)",
-          "f(sqrt(a-x^2)/x^4,-1/3*(a-x^2)^(3/2)/a/x^3,a>0)"
-        ],
-        "0.636358": [
-          "f(x^2/sqrt(x^2+a),1/2*x*sqrt(x^2+a)-1/2*a*log(x+sqrt(x^2+a)))",
-          "f(x^2/sqrt(a-x^2),-x/2*sqrt(a-x^2)+a/2*arcsin(x/sqrt(a)),a>0)"
-        ],
-        "0.652928": [
-          "f(x^3/sqrt(x^2+a),1/3*(x^2+a)^(3/2)-a*sqrt(x^2+a))",
-          "f(1/x^3*1/sqrt(x^2+a),-1/2*sqrt(x^2+a)/a/x^2+1/2*log((sqrt(a)+sqrt(x^2+a))/x)/a^(3/2),a>0)",
-          "f(1/x^3*1/sqrt(x^2-a),1/2*sqrt(x^2-a)/a/x^2+1/2*1/(a^(3/2))*arctan(sqrt(x^2-a)/a^(1/2)),a>0)"
-        ],
-        "0.764022": [
-          "f(1/x^2*1/sqrt(x^2+a),-sqrt(x^2+a)/a/x)",
-          "f(1/x^2*1/sqrt(a-x^2),-sqrt(a-x^2)/a/x,a>0)"
-        ],
-        "1.578940": [
-          "f(x^2*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/6*x*(x^2+a^(1/3))^(5/2)-1/24*a^(1/3)*x*(x^2+a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2+a^(1/3))-1/16*a*log(x+sqrt(x^2+a^(1/3))),a>0)",
-          "f(x^2*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/6*x*(x^2-a^(1/3))^(5/2)+1/24*a^(1/3)*x*(x^2-a^(1/3))^(3/2)-1/16*a^(2/3)*x*sqrt(x^2-a^(1/3))+1/16*a*log(x+sqrt(x^2-a^(1/3))),a>0)"
-        ],
-        "1.620055": [
-          "f(x^3*sqrt(a+x^6+3*a^(1/3)*x^4+3*a^(2/3)*x^2),1/7*(x^2+a^(1/3))^(7/2)-1/5*a^(1/3)*(x^2+a^(1/3))^(5/2),a>0)",
-          "f(x^3*sqrt(-a-3*a^(1/3)*x^4+3*a^(2/3)*x^2+x^6),1/7*(x^2-a^(1/3))^(7/2)+1/5*a^(1/3)*(x^2-a^(1/3))^(5/2),a>0)"
-        ],
-        "0.332117": [
-          "f(1/(x-a)/sqrt(x^2-a^2),-sqrt(x^2-a^2)/a/(x-a))",
-          "f(1/(x+a)/sqrt(x^2-a^2),sqrt(x^2-a^2)/a/(x+a))"
-        ],
-        "1.571443": [
-          "f(sqrt(a-x^2)/x^2,-sqrt(a-x^2)/x-arcsin(x/sqrt(a)),a>0)"
-        ],
-        "1.690994": ["f(sin(a*x),-cos(a*x)/a)"],
-        "1.055979": ["f(cos(a*x),sin(a*x)/a)"],
-        "1.116714": ["f(tan(a*x),-log(cos(a*x))/a)"],
-        "0.895484": ["f(1/tan(a*x),log(sin(a*x))/a)"],
-        "0.946989": ["f(1/cos(a*x),log(tan(pi/4+a*x/2))/a)"],
-        "0.591368": ["f(1/sin(a*x),log(tan(a*x/2))/a)"],
-        "2.859462": ["f(sin(a*x)^2,x/2-sin(2*a*x)/(4*a))"],
-        "2.128050": [
-          "f(sin(a*x)^3,-cos(a*x)*(sin(a*x)^2+2)/(3*a))",
-          "f(sin(a*x)^4,3/8*x-sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))"
-        ],
-        "1.115091": ["f(cos(a*x)^2,x/2+sin(2*a*x)/(4*a))"],
-        "1.081452": [
-          "f(cos(a*x)^3,sin(a*x)*(cos(a*x)^2+2)/(3*a))",
-          "f(cos(a*x)^4,3/8*x+sin(2*a*x)/(4*a)+sin(4*a*x)/(32*a))"
-        ],
-        "0.349716": ["f(1/sin(a*x)^2,-1/(a*tan(a*x)))"],
-        "0.896788": ["f(1/cos(a*x)^2,tan(a*x)/a)"],
-        "1.785654": ["f(sin(a*x)*cos(a*x),sin(a*x)^2/(2*a))"],
-        "3.188560": ["f(sin(a*x)^2*cos(a*x)^2,-sin(4*a*x)/(32*a)+x/8)"],
-        "1.516463": ["f(sin(a*x)/cos(a*x)^2,1/(a*cos(a*x)))"],
-        "2.707879": ["f(sin(a*x)^2/cos(a*x),(log(tan(pi/4+a*x/2))-sin(a*x))/a)"],
-        "0.369293": ["f(cos(a*x)/sin(a*x)^2,-1/(a*sin(a*x)))"],
-        "0.560019": ["f(1/(sin(a*x)*cos(a*x)),log(tan(a*x))/a)"],
-        "0.530332": ["f(1/(sin(a*x)*cos(a*x)^2),(1/cos(a*x)+log(tan(a*x/2)))/a)"],
-        "0.331177": [
-          "f(1/(sin(a*x)^2*cos(a*x)),(log(tan(pi/4+a*x/2))-1/sin(a*x))/a)"
-        ],
-        "0.313621": ["f(1/(sin(a*x)^2*cos(a*x)^2),-2/(a*tan(2*a*x)))"],
-        "3.172365": ["f(sin(a+b*x),-cos(a+b*x)/b)"],
-        "1.127162": ["f(cos(a+b*x),sin(a+b*x)/b)"],
-        "0.352714": [
-          "f(1/(b+b*sin(a*x)),-tan(pi/4-a*x/2)/a/b)",
-          "f(1/(b-b*sin(a*x)),tan(pi/4+a*x/2)/a/b)",
-          "f(1/(a+b*sin(x)),1/sqrt(b^2-a^2)*log((a*tan(x/2)+b-sqrt(b^2-a^2))/(a*tan(x/2)+b+sqrt(b^2-a^2))),b^2-a^2)"
-        ],
-        "0.454515": [
-          "f(1/(b+b*cos(a*x)),tan(a*x/2)/a/b)",
-          "f(1/(b-b*cos(a*x)),-1/tan(a*x/2)/a/b)",
-          "f(1/(a+b*cos(x)),1/sqrt(b^2-a^2)*log((sqrt(b^2-a^2)*tan(x/2)+a+b)/(sqrt(b^2-a^2)*tan(x/2)-a-b)),b^2-a^2)"
-        ],
-        "1.615441": ["f(x*sin(a*x),sin(a*x)/a^2-x*cos(a*x)/a)"],
-        "1.543263": ["f(x^2*sin(a*x),2*x*sin(a*x)/a^2-(a^2*x^2-2)*cos(a*x)/a^3)"],
-        "1.008798": ["f(x*cos(a*x),cos(a*x)/a^2+x*sin(a*x)/a)"],
-        "0.963724": ["f(x^2*cos(a*x),2*x*cos(a*x)/a^2+(a^2*x^2-2)*sin(a*x)/a^3)"],
-        "1.611938": ["f(arcsin(a*x),x*arcsin(a*x)+sqrt(1-a^2*x^2)/a)"],
-        "1.791033": ["f(arccos(a*x),x*arccos(a*x)-sqrt(1-a^2*x^2)/a)"],
-        "1.123599": ["f(arctan(a*x),x*arctan(a*x)-1/2*log(1+a^2*x^2)/a)"],
-        "1.387031": ["f(x*log(a*x),x^2*log(a*x)/2-x^2/4)"],
-        "1.325058": ["f(x^2*log(a*x),x^3*log(a*x)/3-1/9*x^3)"],
-        "2.108018": ["f(log(x)^2,x*log(x)^2-2*x*log(x)+2*x)"],
-        "0.403214": ["f(1/x*1/(a+log(x)),log(a+log(x)))"],
-        "0.720965": ["f(1/x*1/log(a*x),log(log(a*x)))"],
-        "2.269268": ["f(log(a*x+b),(a*x+b)*log(a*x+b)/a-x)"],
-        "2.486498": ["f(log(a*x+b)/x^2,a/b*log(x)-(a*x+b)*log(a*x+b)/b/x)"],
-        "1.769733": ["f(sinh(x),cosh(x))"],
-        "1.883858": ["f(cosh(x),sinh(x))"],
-        "1.606140": ["f(tanh(x),log(cosh(x)))"],
-        "1.690661": ["f(x*sinh(x),x*cosh(x)-sinh(x))"],
-        "1.799688": ["f(x*cosh(x),x*sinh(x)-cosh(x))"],
-        "3.131954": ["f(sinh(x)^2,sinh(2*x)/4-x/2)"],
-        "2.579685": ["f(tanh(x)^2,x-tanh(x))"],
-        "3.548923": ["f(cosh(x)^2,sinh(2*x)/4+x/2)"],
-        "1.058866": ["f(x^3*exp(a*x^2),exp(a*x^2)*(x^2/a-1/(a^2))/2)"],
-        "1.235270": ["f(x^3*exp(a*x^2+b),exp(a*x^2)*exp(b)*(x^2/a-1/(a^2))/2)"],
-        "1.130783": ["f(exp(a*x^2),-i*sqrt(pi)*erf(i*sqrt(a)*x)/sqrt(a)/2)"],
-        "1.078698": ["f(erf(a*x),x*erf(a*x)+exp(-a^2*x^2)/a/sqrt(pi))"],
-        "2.573650": [
-          "f(x^2*(1-x^2)^(3/2),(x*sqrt(1-x^2)*(-8*x^4+14*x^2-3)+3*arcsin(x))/48)",
-          "f(x^2*(1-x^2)^(5/2),(x*sqrt(1-x^2)*(48*x^6-136*x^4+118*x^2-15)+15*arcsin(x))/384)"
-        ],
-        "2.640666": [
-          "f(x^4*(1-x^2)^(3/2),(-x*sqrt(1-x^2)*(16*x^6-24*x^4+2*x^2+3)+3*arcsin(x))/128)"
-        ],
-        "1.086487": ["f(x*exp(a*x),exp(a*x)*(a*x-1)/(a^2))"],
-        "1.267493": ["f(x*exp(a*x+b),exp(a*x+b)*(a*x-1)/(a^2))"],
-        "1.037943": ["f(x^2*exp(a*x),exp(a*x)*(a^2*x^2-2*a*x+2)/(a^3))"],
-        "1.210862": ["f(x^2*exp(a*x+b),exp(a*x+b)*(a^2*x^2-2*a*x+2)/(a^3))"],
-        "1.064970": ["f(x^3*exp(a*x),exp(a*x)*x^3/a-3/a*integral(x^2*exp(a*x),x))"],
-        "1.242392": [
-          "f(x^3*exp(a*x+b),exp(a*x+b)*x^3/a-3/a*integral(x^2*exp(a*x+b),x))"
-        ],
-        "2.820017": ["f(1/(a*x^2+b)^(3/2),x/(b*sqrt(a*x^2+b)))"],
-        "2.694019": ["f(x/(a*x^2+b)^(3/2),-1/(a*sqrt(a*x^2+b)))"],
-        "0.331992": [
-          "f(1/(x^2+a*x+b),2/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
-          "f(1/(x^2+a*x+b),log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b)))/sqrt(a^2-4*b),and(not(number(a^2-4*b)),a^2-4*b>0))"
-        ],
-        "0.317158": [
-          "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/sqrt(4*b-a^2)*arctan((2*x+a)/sqrt(4*b-a^2)),4*b-a^2>0)",
-          "f(x/(x^2+a*x+b),1/2*log(x^2+a*x+b)-a/(2*sqrt(a^2-4*b))*log((2*x+a-sqrt(a^2-4*b))/(2*x+a+sqrt(a^2-4*b))),and(not(number(a^2-4*b)),a^2-4*b>0))"
-        ]
-      };
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/derivative.js
-  var require_derivative = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/derivative.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.derivative = exports.regularDerivative = exports.Eval_derivative = void 0;
-      var defs_1 = require_defs();
-      var find_1 = require_find();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var misc_1 = require_misc();
-      var add_1 = require_add();
-      var at_1 = require_at();
-      var besselj_1 = require_besselj();
-      var special_1 = require_special();
-      var bessely_1 = require_bessely();
-      var bignum_1 = require_bignum();
-      var cos_1 = require_cos();
-      var cosh_1 = require_cosh();
-      var dirac_1 = require_dirac();
-      var eval_1 = require_eval();
-      var guess_1 = require_guess();
-      var hermite_1 = require_hermite();
-      var integral_1 = require_integral();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var log_2 = require_log();
-      var multiply_1 = require_multiply();
-      var piecewise_1 = require_piecewise();
-      var power_1 = require_power();
-      var sgn_1 = require_sgn();
-      var simplify_1 = require_simplify();
-      var sin_1 = require_sin();
-      var sinh_1 = require_sinh();
-      var subst_1 = require_subst();
-      var tensor_1 = require_tensor();
-      var quantity_1 = require_quantity();
-      function Eval_derivative(p1) {
-        return at_1.evalAtValue(p1, evalDerivative);
-      }
-      exports.Eval_derivative = Eval_derivative;
-      function evalDerivative(p1) {
-        misc_1.checkArgCount(p1, 1, Infinity);
-        p1 = defs_1.cdr(p1);
-        let F = eval_1.Eval(defs_1.car(p1));
-        p1 = defs_1.cdr(p1);
-        let X, N;
-        const p2 = eval_1.Eval(defs_1.car(p1));
-        if (p2 === symbol_1.symbol(defs_1.NIL)) {
-          X = guess_1.guess(F);
-          N = symbol_1.symbol(defs_1.NIL);
-        } else if (defs_1.isNumericAtom(p2)) {
-          X = guess_1.guess(F);
-          N = p2;
-        } else {
-          X = p2;
-          p1 = defs_1.cdr(p1);
-          N = eval_1.Eval(defs_1.car(p1));
-        }
-        while (true) {
-          let n;
-          if (defs_1.isNumericAtom(N)) {
-            n = bignum_1.nativeInt(N);
-            if (isNaN(n)) {
-              run_1.stop("nth derivative: check n");
-            }
-          } else {
-            n = 1;
-          }
-          let temp = F;
-          if (n >= 0) {
-            for (let i = 0; i < n; i++) {
-              temp = derivative(temp, X);
-            }
-          } else {
-            n = -n;
-            for (let i = 0; i < n; i++) {
-              temp = integral_1.integral(temp, X);
-            }
-          }
-          F = temp;
-          if (N === symbol_1.symbol(defs_1.NIL)) {
-            break;
-          }
-          if (defs_1.isNumericAtom(N)) {
-            p1 = defs_1.cdr(p1);
-            N = eval_1.Eval(defs_1.car(p1));
-            if (N === symbol_1.symbol(defs_1.NIL)) {
-              break;
-            }
-            if (!defs_1.isNumericAtom(N)) {
-              X = N;
-              p1 = defs_1.cdr(p1);
-              N = eval_1.Eval(defs_1.car(p1));
-            }
-          } else {
-            X = N;
-            p1 = defs_1.cdr(p1);
-            N = eval_1.Eval(defs_1.car(p1));
-          }
-        }
-        return F;
-      }
-      var regularAtZero = false;
-      function regularDerivative(p1, p2) {
-        const previous = regularAtZero;
-        regularAtZero = true;
-        try {
-          return derivative(p1, p2);
-        } finally {
-          regularAtZero = previous;
-        }
-      }
-      exports.regularDerivative = regularDerivative;
-      function derivative(p1, p2) {
-        const q = quantity_1.mapQuantity(p1, (magnitude) => derivative(magnitude, p2));
-        if (q) {
-          return q;
-        }
-        if (defs_1.isNumericAtom(p2)) {
-          run_1.stop("undefined function");
-        }
-        if (defs_1.istensor(p1)) {
-          if (defs_1.istensor(p2)) {
-            return tensor_1.d_tensor_tensor(p1, p2);
-          } else {
-            return tensor_1.d_tensor_scalar(p1, p2);
-          }
-        } else {
-          if (defs_1.istensor(p2)) {
-            return tensor_1.d_scalar_tensor(p1, p2);
-          } else {
-            return d_scalar_scalar(p1, p2);
-          }
-        }
-      }
-      exports.derivative = derivative;
-      function d_scalar_scalar(p1, p2) {
-        if (defs_1.issymbol(p2)) {
-          return d_scalar_scalar_1(p1, p2);
-        }
-        const arg1 = subst_1.subst(p1, p2, symbol_1.symbol(defs_1.SECRETX));
-        return subst_1.subst(derivative(arg1, symbol_1.symbol(defs_1.SECRETX)), symbol_1.symbol(defs_1.SECRETX), p2);
-      }
-      function d_scalar_scalar_1(p1, p2) {
-        if (misc_1.equal(p1, p2)) {
-          return defs_1.Constants.one;
-        }
-        if (!defs_1.iscons(p1)) {
-          return defs_1.Constants.zero;
-        }
-        if (defs_1.isadd(p1)) {
-          return dsum(p1, p2);
-        }
-        switch (defs_1.car(p1)) {
-          case symbol_1.symbol(defs_1.MULTIPLY):
-            return dproduct(p1, p2);
-          case symbol_1.symbol(defs_1.POWER):
-            return dpower(p1, p2);
-          case symbol_1.symbol(defs_1.DERIVATIVE):
-            return dd(p1, p2);
-          case symbol_1.symbol(defs_1.LOG):
-            return dlog(p1, p2);
-          case symbol_1.symbol(defs_1.SIN):
-            return dsin(p1, p2);
-          case symbol_1.symbol(defs_1.COS):
-            return dcos(p1, p2);
-          case symbol_1.symbol(defs_1.TAN):
-            return dtan(p1, p2);
-          case symbol_1.symbol(defs_1.ARCSIN):
-            return darcsin(p1, p2);
-          case symbol_1.symbol(defs_1.ARCCOS):
-            return darccos(p1, p2);
-          case symbol_1.symbol(defs_1.ARCTAN):
-            return darctan(p1, p2);
-          case symbol_1.symbol(defs_1.SINH):
-            return dsinh(p1, p2);
-          case symbol_1.symbol(defs_1.COSH):
-            return dcosh(p1, p2);
-          case symbol_1.symbol(defs_1.TANH):
-            return dtanh(p1, p2);
-          case symbol_1.symbol(defs_1.ARCSINH):
-            return darcsinh(p1, p2);
-          case symbol_1.symbol(defs_1.ARCCOSH):
-            return darccosh(p1, p2);
-          case symbol_1.symbol(defs_1.ARCTANH):
-            return darctanh(p1, p2);
-          case symbol_1.symbol(defs_1.ABS):
-            return dabs(p1, p2);
-          case symbol_1.symbol(defs_1.SGN):
-            return dsgn(p1, p2);
-          case symbol_1.symbol(defs_1.HERMITE):
-            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dhermite(p1, p2);
-          case symbol_1.symbol(defs_1.ERF):
-            return derf(p1, p2);
-          case symbol_1.symbol(defs_1.ERFC):
-            return derfc(p1, p2);
-          case symbol_1.symbol(defs_1.BESSELJ):
-            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
-          case symbol_1.symbol(defs_1.BESSELY):
-            return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
-          case symbol_1.symbol(defs_1.FACTORIAL):
-            return dfactorial(p1, p2);
-          case symbol_1.symbol(defs_1.MIN):
-          case symbol_1.symbol(defs_1.MAX):
-            return regularAtZero ? dfunction(p1, p2) : derivative(eval_1.Eval(piecewise_1.extremumCases(p1)), p2);
-          default:
-        }
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL)) {
-          return defs_1.caddr(p1) === p2 ? derivative_of_integral(p1) : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.INTEGRAL), derivative(defs_1.cadr(p1), p2), defs_1.caddr(p1)));
-        }
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.AT) && defs_1.car(defs_1.cadr(p1)) === symbol_1.symbol(defs_1.INTEGRAL)) {
-          return dAntiderivativeAt(p1, p2);
-        }
-        if (defs_1.car(p1) === symbol_1.symbol(defs_1.DEFINT) && misc_1.length(p1) === 5) {
-          return ddefint(p1, p2) || dfunction(p1, p2);
-        }
-        if (piecewise_1.isPiecewise(p1)) {
-          return piecewise_1.mapPiecewiseValues(p1, (v) => derivative(v, p2));
-        }
-        const viaSpecial = special_1.specialDerivative(p1, (q) => derivative(q, p2), regularAtZero);
-        if (viaSpecial !== void 0) {
-          return viaSpecial;
-        }
-        return dfunction(p1, p2);
-      }
-      function dsum(p1, p2) {
-        const toAdd = defs_1.iscons(p1) ? p1.tail().map((el) => derivative(el, p2)) : [];
-        return add_1.add_all(toAdd);
-      }
-      function dproduct(p1, p2) {
-        const n = misc_1.length(p1) - 1;
-        const toAdd = [];
-        for (let i = 0; i < n; i++) {
-          const arr = [];
-          let p3 = defs_1.cdr(p1);
-          for (let j = 0; j < n; j++) {
-            let temp = defs_1.car(p3);
-            if (i === j) {
-              temp = derivative(temp, p2);
-            }
-            arr.push(temp);
-            p3 = defs_1.cdr(p3);
-          }
-          toAdd.push(multiply_1.multiply_all(arr));
-        }
-        return add_1.add_all(toAdd);
-      }
-      function dpower(p1, p2) {
-        const arg1 = multiply_1.divide(defs_1.caddr(p1), defs_1.cadr(p1));
-        const deriv_1 = derivative(defs_1.cadr(p1), p2);
-        const log_1 = log_2.logarithm(defs_1.cadr(p1));
-        const deriv_2 = derivative(defs_1.caddr(p1), p2);
-        return multiply_1.multiply(add_1.add(multiply_1.multiply(arg1, deriv_1), multiply_1.multiply(log_1, deriv_2)), p1);
-      }
-      function dlog(p1, p2) {
-        const u = defs_1.car(defs_1.cadr(p1)) === symbol_1.symbol(defs_1.ABS) ? defs_1.cadr(defs_1.cadr(p1)) : defs_1.cadr(p1);
-        return multiply_1.divide(derivative(u, p2), u);
-      }
-      function dd(p1, p2) {
-        const p3 = derivative(defs_1.cadr(p1), p2);
-        if (defs_1.car(p3) === symbol_1.symbol(defs_1.DERIVATIVE)) {
-          if (misc_1.lessp(defs_1.caddr(p3), defs_1.caddr(p1))) {
-            return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), defs_1.cadr(p3), defs_1.caddr(p3)), defs_1.caddr(p1));
-          } else {
-            return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), defs_1.cadr(p3), defs_1.caddr(p1)), defs_1.caddr(p3));
-          }
-        }
-        return derivative(p3, defs_1.caddr(p1));
-      }
-      function dfunction(p1, p2) {
-        const p3 = defs_1.cdr(p1);
-        if (p3 === symbol_1.symbol(defs_1.NIL) || find_1.Find(p3, p2)) {
-          return list_1.makeList(symbol_1.symbol(defs_1.DERIVATIVE), p1, p2);
-        }
-        return defs_1.Constants.zero;
-      }
-      function dsin(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, cos_1.cosine(defs_1.cadr(p1)));
-      }
-      function dcos(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.negate(multiply_1.multiply(deriv, sin_1.sine(defs_1.cadr(p1))));
-      }
-      function dtan(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, power_1.power(cos_1.cosine(defs_1.cadr(p1)), bignum_1.integer(-2)));
-      }
-      function darcsin(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2)));
-      }
-      function darccos(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.negate(multiply_1.multiply(deriv, power_1.power(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))), bignum_1.rational(-1, 2))));
-      }
-      function darctan(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return simplify_1.simplify(multiply_1.multiply(deriv, multiply_1.inverse(add_1.add(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2))))));
-      }
-      function dsinh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, cosh_1.ycosh(defs_1.cadr(p1)));
-      }
-      function dcosh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, sinh_1.ysinh(defs_1.cadr(p1)));
-      }
-      function dtanh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, power_1.power(cosh_1.ycosh(defs_1.cadr(p1)), bignum_1.integer(-2)));
-      }
-      function darcsinh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.one), bignum_1.rational(-1, 2)));
-      }
-      function darccosh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, power_1.power(add_1.add(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne), bignum_1.rational(-1, 2)));
-      }
-      function darctanh(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, multiply_1.inverse(add_1.subtract(defs_1.Constants.one, power_1.power(defs_1.cadr(p1), bignum_1.integer(2)))));
-      }
-      function dabs(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(deriv, sgn_1.sgn(defs_1.cadr(p1)));
-      }
-      function dsgn(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(multiply_1.multiply(deriv, dirac_1.dirac(defs_1.cadr(p1))), bignum_1.integer(2));
-      }
-      function dhermite(p1, p2) {
-        const n = defs_1.cadr(p1);
-        const x = defs_1.caddr(p1);
-        return multiply_1.multiply(multiply_1.multiply(derivative(x, p2), multiply_1.multiply(bignum_1.integer(2), n)), hermite_1.hermite(x, add_1.add(n, defs_1.Constants.negOne)));
-      }
-      function dfactorial(p1, p2) {
-        const x = defs_1.cadr(p1);
-        const digamma = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("digamma"), add_1.add(x, defs_1.Constants.one)));
-        return multiply_1.multiply(multiply_1.multiply(p1, digamma), derivative(x, p2));
-      }
-      function derf(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(2)), deriv);
-      }
-      function derfc(p1, p2) {
-        const deriv = derivative(defs_1.cadr(p1), p2);
-        return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(-2)), deriv);
-      }
-      function dbesselj(p1, p2) {
-        const [n, x] = [defs_1.cadr(p1), defs_1.caddr(p1)];
-        if (regularAtZero && is_1.isposint(n)) {
-          const neighbours = add_1.subtract(besselj_1.besselj(x, add_1.subtract(n, defs_1.Constants.one)), besselj_1.besselj(x, add_1.add(n, defs_1.Constants.one)));
-          return multiply_1.multiply(multiply_1.multiply(bignum_1.rational(1, 2), derivative(x, p2)), neighbours);
-        }
-        return dbessel(besselj_1.besselj, n, x, p2);
-      }
-      function dbessely(p1, p2) {
-        return dbessel(bessely_1.bessely, defs_1.cadr(p1), defs_1.caddr(p1), p2);
-      }
-      function dbessel(f, n, x, p2) {
-        const deriv = derivative(x, p2);
-        if (is_1.isZeroAtomOrTensor(n)) {
-          return multiply_1.negate(multiply_1.multiply(deriv, f(x, defs_1.Constants.one)));
-        }
-        return multiply_1.multiply(deriv, add_1.subtract(f(x, add_1.subtract(n, defs_1.Constants.one)), multiply_1.multiply(multiply_1.divide(n, x), f(x, n))));
-      }
-      function ddefint(p1, p2) {
-        const [f, t, a, b] = p1.tail();
-        const at = (bound) => {
-          const slope = derivative(bound, p2);
-          return is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(f, t, bound)), slope);
-        };
-        const df = t === p2 ? defs_1.Constants.zero : derivative(f, p2);
-        try {
-          const inner = is_1.isZeroAtomOrTensor(df) ? df : eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.DEFINT), df, t, a, b));
-          return add_1.add(add_1.subtract(at(b), at(a)), inner);
-        } catch (e) {
-          run_1.check_esc_flag();
-          return void 0;
-        }
-      }
-      function dAntiderivativeAt(p1, p2) {
-        const [F, t, v] = p1.tail();
-        const slope = derivative(v, p2);
-        const chain = is_1.isZeroAtomOrTensor(slope) ? slope : multiply_1.multiply(eval_1.Eval(subst_1.subst(defs_1.cadr(F), t, v)), slope);
-        return t === p2 ? chain : add_1.add(chain, at_1.at(derivative(F, p2), t, v));
-      }
-      function derivative_of_integral(p1) {
-        return defs_1.cadr(p1);
-      }
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/piecewise.js
   var require_piecewise = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/piecewise.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.extremumCases = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+      exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var assume_1 = require_assume();
+      var abs_1 = require_abs();
+      var denominator_1 = require_denominator();
       var bignum_1 = require_bignum();
-      var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var float_1 = require_float();
+      var fourier_1 = require_fourier();
       var integral_1 = require_integral();
       var is_1 = require_is();
       var limit_1 = require_limit();
       var list_1 = require_list();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
+      var numerator_1 = require_numerator();
+      var rationalize_1 = require_rationalize();
       var subst_1 = require_subst();
       var NAME = "piecewise";
       var USAGE = "value1, condition1, ..., [default]";
@@ -21253,20 +21329,27 @@
             return false;
           }
           const g = add_1.subtract(defs_1.cadr(q), defs_1.caddr(q));
-          const slope = derivative_1.derivative(g, X);
-          if (!defs_1.isdouble(float_1.zzfloat(slope))) {
-            return false;
-          }
-          if (is_1.isZeroAtomOrTensor(slope)) {
+          if (!find_1.Find(g, X)) {
             return true;
           }
-          const u = multiply_1.negate(multiply_1.divide(eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero)), slope));
-          const d = float_1.zzfloat(u);
-          if (!defs_1.isdouble(d)) {
+          const b = extremaBranches(g, X);
+          if (!b || fourier_1.hasTrig(g, X)) {
             return false;
           }
-          if (!cuts.some((c) => c.d === d.d)) {
-            cuts.push({ u, d: d.d });
+          for (const h of [...b.forms, ...b.differences]) {
+            const R = rationalize_1.rationalize(h);
+            for (const r of [numerator_1.numerator(R), denominator_1.denominator(R)].filter((r2) => find_1.Find(r2, X))) {
+              const zeros = fourier_1.realZeros(r, X);
+              if (zeros === null) {
+                return false;
+              }
+              zeros.forEach((u) => {
+                const { d } = float_1.zzfloat(u);
+                if (!cuts.some((c) => c.d === d)) {
+                  cuts.push({ u, d });
+                }
+              });
+            }
           }
           return true;
         };
@@ -21360,8 +21443,56 @@
           }
         }
         const q = list_1.makeList(defs_1.car(p), ...args);
-        return args.length > 1 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX)) ? extremumCases(q) : q;
+        return exports.isExtremum(p) ? extremumCases(q) : q;
       }
+      var isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
+      exports.isExtremum = isExtremum;
+      function hasExtremum(p, X) {
+        return defs_1.iscons(p) && find_1.Find(p, X) && (exports.isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+      }
+      exports.hasExtremum = hasExtremum;
+      function mapExtrema(p, X, f) {
+        if (!hasExtremum(p, X)) {
+          return p;
+        }
+        const q = list_1.makeList(defs_1.car(p), ...p.tail().map((el) => mapExtrema(el, X, f)));
+        return exports.isExtremum(p) ? f(q) : q;
+      }
+      function extremaAsCases(p, X) {
+        const cases = (q) => {
+          if (!hasExtremum(q, X)) {
+            return q;
+          }
+          return exports.isExtremum(q) ? mapPiecewiseValues(extremumCases(q), cases) : list_1.makeList(defs_1.car(q), ...q.tail().map(cases));
+        };
+        return eval_1.Eval(cases(p));
+      }
+      exports.extremaAsCases = extremaAsCases;
+      function extremaAsAbs(p, X) {
+        const pair = (sign) => (a, b) => multiply_1.multiply(bignum_1.rational(1, 2), add_1.add(add_1.add(a, b), multiply_1.multiply(sign, abs_1.absval(add_1.subtract(a, b)))));
+        return eval_1.Eval(mapExtrema(p, X, (q) => q.tail().map(eval_1.Eval).reduce(pair(defs_1.car(q) === symbol_1.symbol(defs_1.MAX) ? defs_1.Constants.one : defs_1.Constants.negOne))));
+      }
+      exports.extremaAsAbs = extremaAsAbs;
+      function extremaBranches(p, X) {
+        let forms = [p];
+        const differences = [];
+        while (forms.some((f) => hasExtremum(f, X))) {
+          const next = [];
+          for (const f of forms) {
+            let inner;
+            mapExtrema(f, X, (q) => inner = inner || q);
+            const args = inner ? inner.tail() : [];
+            next.push(...inner ? args.map((a) => eval_1.Eval(subst_1.subst(f, inner, a))) : [f]);
+            args.forEach((a, i) => args.slice(0, i).forEach((b) => differences.push(add_1.subtract(a, b))));
+          }
+          forms = next.filter((f, i) => next.findIndex((g) => misc_1.equal(f, g)) === i);
+          if (forms.length > 64) {
+            return void 0;
+          }
+        }
+        return { forms, differences: differences.filter((d) => find_1.Find(d, X)) };
+      }
+      exports.extremaBranches = extremaBranches;
       function extremumCases(p) {
         const args = p.tail();
         const relation = symbol_1.symbol(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE);
@@ -29831,8 +29962,11 @@ FACTOR=${p8}`);
       function NROOTS_ABS(z) {
         return Math.sqrt(z.r * z.r + z.i * z.i);
       }
+      var SEED = 20261219;
+      var seed = SEED;
       function NROOTS_RANDOM() {
-        return 4 * Math.random() - 2;
+        seed = seed * 48271 % 2147483647;
+        return 4 * seed / 2147483647 - 2;
       }
       var numericRootOfPolynomial = class {
         constructor() {
@@ -29857,6 +29991,7 @@ FACTOR=${p8}`);
       }
       exports.Eval_nroots = Eval_nroots;
       function nroots(p1) {
+        seed = SEED;
         let p2 = eval_1.Eval(defs_1.caddr(p1));
         p1 = eval_1.Eval(defs_1.cadr(p1));
         p2 = p2 === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(p1) : p2;
@@ -30815,7 +30950,7 @@ FACTOR=${p8}`);
         if (isNaN(k)) {
           return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
         }
-        const hasCases = piecewise_1.hasPiecewise(F) || limit_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A)));
+        const hasCases = piecewise_1.hasPiecewise(F) || piecewise_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A)));
         const byLimit = hasCases && defs_1.isdouble(float_1.zzfloat(A));
         try {
           return regularTaylor(F, X, k, A, (f) => byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A)));

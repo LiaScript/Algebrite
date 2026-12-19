@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.hasExtremum = exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const assume_1 = require("./assume");
@@ -201,7 +201,7 @@ function limitGuarded(F, X, A, sides) {
                 : 'limit: could not decide which branch of piecewise holds for large values');
         }
     }
-    if (hasExtremum(F, X)) {
+    if (piecewise_1.hasExtremum(F, X)) {
         const G = sides.map((side) => eval_1.Eval(resolveExtrema(F, X, A, side)));
         if (G.every((g) => misc_1.equal(g, G[0]))) {
             F = G[0];
@@ -1315,21 +1315,15 @@ function resolveJumps(p, X, A, side, beside) {
     }
     return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
 }
-const isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
-// a min or max of X
-function hasExtremum(p, X) {
-    return defs_1.iscons(p) && find_1.Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
-}
-exports.hasExtremum = hasExtremum;
 // p with every min and max of X without the arguments that lose beside A:
 // max(x,x^2) is x^2 left of 0 and x right of it. What cannot be compared
 // there (another symbol) stays.
 function resolveExtrema(p, X, A, side) {
-    if (!hasExtremum(p, X)) {
+    if (!piecewise_1.hasExtremum(p, X)) {
         return p;
     }
     const args = p.tail().map((q) => resolveExtrema(q, X, A, side));
-    if (!isExtremum(p)) {
+    if (!piecewise_1.isExtremum(p)) {
         return list_1.makeList(defs_1.car(p), ...args);
     }
     const sign = defs_1.car(p) === symbol_1.symbol(defs_1.MAX) ? 1 : -1;

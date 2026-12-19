@@ -1,22 +1,26 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.extremumCases = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const assume_1 = require("./assume");
+const abs_1 = require("./abs");
+const denominator_1 = require("./denominator");
 const bignum_1 = require("./bignum");
-const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
+const fourier_1 = require("./fourier");
 const integral_1 = require("./integral");
 const is_1 = require("./is");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
+const numerator_1 = require("./numerator");
+const rationalize_1 = require("./rationalize");
 const subst_1 = require("./subst");
 /* piecewise =====================================================================
 
@@ -186,10 +190,8 @@ function resolvePiecewiseAll(p, decide) {
 }
 exports.resolvePiecewiseAll = resolvePiecewiseAll;
 // The break points of the piecewise functions in p: the zeros of l-r for
-// every comparison of their conditions, sorted. undefined when one cannot
-// be found.
-// ponytail: only comparisons linear in X with numeric coefficients, roots()
-// on l-r would add polynomial conditions such as x^2<1
+// every comparison of their conditions and its poles, sorted. undefined when
+// one cannot be found.
 function breakPoints(p, X) {
     const cuts = [];
     const walk = (q, inCondition) => {
@@ -209,20 +211,29 @@ function breakPoints(p, X) {
             return false;
         }
         const g = add_1.subtract(defs_1.cadr(q), defs_1.caddr(q));
-        const slope = derivative_1.derivative(g, X);
-        if (!defs_1.isdouble(float_1.zzfloat(slope))) {
-            return false;
-        }
-        if (is_1.isZeroAtomOrTensor(slope)) {
+        if (!find_1.Find(g, X)) {
             return true;
         }
-        const u = multiply_1.negate(multiply_1.divide(eval_1.Eval(subst_1.subst(g, X, defs_1.Constants.zero)), slope));
-        const d = float_1.zzfloat(u);
-        if (!defs_1.isdouble(d)) {
+        // min or max inside: where any two arguments are equal
+        const b = extremaBranches(g, X);
+        if (!b || fourier_1.hasTrig(g, X)) {
             return false;
         }
-        if (!cuts.some((c) => c.d === d.d)) {
-            cuts.push({ u, d: d.d });
+        for (const h of [...b.forms, ...b.differences]) {
+            // x-1/x changes its sign at the pole, too
+            const R = rationalize_1.rationalize(h);
+            for (const r of [numerator_1.numerator(R), denominator_1.denominator(R)].filter((r) => find_1.Find(r, X))) {
+                const zeros = fourier_1.realZeros(r, X);
+                if (zeros === null) {
+                    return false;
+                }
+                zeros.forEach((u) => {
+                    const { d } = float_1.zzfloat(u);
+                    if (!cuts.some((c) => c.d === d)) {
+                        cuts.push({ u, d });
+                    }
+                });
+            }
         }
         return true;
     };
@@ -328,8 +339,62 @@ function asPiecewise(p) {
         }
     }
     const q = list_1.makeList(defs_1.car(p), ...args);
-    return args.length > 1 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX)) ? extremumCases(q) : q;
+    return exports.isExtremum(p) ? extremumCases(q) : q;
 }
+const isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
+exports.isExtremum = isExtremum;
+// a min or max of X
+function hasExtremum(p, X) {
+    return defs_1.iscons(p) && find_1.Find(p, X) && (exports.isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+}
+exports.hasExtremum = hasExtremum;
+// f on every min and max of X inside p, the inner ones first
+function mapExtrema(p, X, f) {
+    if (!hasExtremum(p, X)) {
+        return p;
+    }
+    const q = list_1.makeList(defs_1.car(p), ...p.tail().map((el) => mapExtrema(el, X, f)));
+    return exports.isExtremum(p) ? f(q) : q;
+}
+// the outer ones first: the conditions keep the min and max inside them
+function extremaAsCases(p, X) {
+    const cases = (q) => {
+        if (!hasExtremum(q, X)) {
+            return q;
+        }
+        return exports.isExtremum(q) ? mapPiecewiseValues(extremumCases(q), cases) : list_1.makeList(defs_1.car(q), ...q.tail().map(cases));
+    };
+    return eval_1.Eval(cases(p));
+}
+exports.extremaAsCases = extremaAsCases;
+// max(a,b) = (a+b+abs(a-b))/2, for what has rules for abs but not for cases
+function extremaAsAbs(p, X) {
+    const pair = (sign) => (a, b) => multiply_1.multiply(bignum_1.rational(1, 2), add_1.add(add_1.add(a, b), multiply_1.multiply(sign, abs_1.absval(add_1.subtract(a, b)))));
+    return eval_1.Eval(mapExtrema(p, X, (q) => q.tail().map(eval_1.Eval).reduce(pair(defs_1.car(q) === symbol_1.symbol(defs_1.MAX) ? defs_1.Constants.one : defs_1.Constants.negOne))));
+}
+exports.extremaAsAbs = extremaAsAbs;
+// p with every argument in place of its min or max of X, in all combinations,
+// and the differences that decide between them. undefined for more than 64.
+function extremaBranches(p, X) {
+    let forms = [p];
+    const differences = [];
+    while (forms.some((f) => hasExtremum(f, X))) {
+        const next = [];
+        for (const f of forms) {
+            let inner;
+            mapExtrema(f, X, (q) => (inner = inner || q)); // has no min or max of X inside
+            const args = inner ? inner.tail() : [];
+            next.push(...(inner ? args.map((a) => eval_1.Eval(subst_1.subst(f, inner, a))) : [f]));
+            args.forEach((a, i) => args.slice(0, i).forEach((b) => differences.push(add_1.subtract(a, b))));
+        }
+        forms = next.filter((f, i) => next.findIndex((g) => misc_1.equal(f, g)) === i);
+        if (forms.length > 64) {
+            return undefined;
+        }
+    }
+    return { forms, differences: differences.filter((d) => find_1.Find(d, X)) };
+}
+exports.extremaBranches = extremaBranches;
 // min(a,b,...) or max(a,b,...): every argument against the later ones is
 // enough, an earlier one that wins was taken before
 function extremumCases(p) {

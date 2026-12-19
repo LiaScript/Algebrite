@@ -912,3 +912,23 @@ run_test([
   'integral()',
   'Stop: integral: expected at least 1 argument, got 0',
 ]);
+
+// max and min: the continuous antiderivative as cases
+run_test([
+  'integral(max(x,1),x)',
+  'piecewise(x,x<1,1/2*x^2+1/2)',
+
+  'integral(max(x,x^2),x)',
+  'piecewise(1/3*x^3,x<0,1/2*x^2,x<1,1/3*x^3+1/6)',
+
+  'integral(min(x,1,2-x),x)',
+  'piecewise(1/2*x^2,x<1,-1/2*x^2+2*x-1)',
+
+  // never below 1 or above it
+  'integral(max(1,min(1,-x)),x)',
+  'x',
+
+  // another symbol: (x+y+abs(x-y))/2
+  'integral(max(x,y),x)',
+  '1/4*x^2+1/2*x*y+1/4*x*abs(x-y)-1/4*y*abs(x-y)',
+]);

@@ -53,7 +53,7 @@ import {
   ispolyfactoredorexpandedform,
 } from './is';
 import { makeList } from './list';
-import { hasPiecewise, piecewiseIntegral } from './piecewise';
+import { extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseIntegral } from './piecewise';
 import { multiply } from './multiply';
 import { numerator } from './numerator';
 import { partition } from './partition';
@@ -594,6 +594,11 @@ export function integral(F: U, X: U, depth = 0): U {
   const q = mapQuantity(F, (magnitude) => integral(magnitude, X, depth));
   if (q) {
     return q;
+  }
+
+  // max(x,1) as cases where the break points are numbers, else with abs
+  if (hasExtremum(F, X) && !hasPiecewise(F)) {
+    return piecewiseIntegral(extremaAsCases(F, X), X) || integral(extremaAsAbs(F, X), X, depth);
   }
 
   // the continuous antiderivative, or unevaluated (no Stop) when the break

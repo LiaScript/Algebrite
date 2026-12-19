@@ -69,6 +69,7 @@ import { real } from './real';
 import { rootsList } from './roots';
 import { build_tensor } from './scan';
 import { simplify } from './simplify';
+import { zerosBetween } from './solve_inequality';
 import { solveEquation } from './solve_transcendental';
 import { subst } from './subst';
 
@@ -199,8 +200,8 @@ function valueOnPiece(step: U, x: U, lo: U, hi: U): U | null {
 }
 
 // The zeros of u between a and b: of a linear u, of sin/cos of a linear
-// argument when everything is numeric, or the real solutions of u = 0 when u
-// has no trig function (polynomials, exp, log, sqrt). null: unknown.
+// argument when everything is numeric, else the real solutions of u = 0, with
+// trig functions only between numeric bounds. null: unknown.
 function zeros(u: U, x: U, a: U, b: U): U[] | null {
   const lin = linear(u, x);
   if (lin) {
@@ -214,7 +215,7 @@ function zeros(u: U, x: U, a: U, b: U): U[] | null {
     return sign3(r) === 1 ? [] : [r, negate(r)].map((at) => divide(subtract(at, vlin[1]), vlin[0]));
   }
   if (!isfn(u, SIN) && !isfn(u, COS)) {
-    return hasTrig(u, x) ? null : realZeros(u, x);
+    return hasTrig(u, x) ? zerosBetween(u, x, a, b) : realZeros(u, x);
   }
   const inner = linear(cadr(u), x);
   if (!inner) {
@@ -240,7 +241,7 @@ function zeros(u: U, x: U, a: U, b: U): U[] | null {
 
 // the real solutions of u = 0 as exact values; null when solve fails or a
 // solution is neither a real number nor a complex one (other symbols)
-function realZeros(u: U, x: U): U[] | null {
+export function realZeros(u: U, x: U): U[] | null {
   let sols: U[];
   try {
     sols = solveEquation(u, x);
@@ -263,7 +264,7 @@ function isNumberLike(p: U): boolean {
   return isNumericAtom(p) || (iscons(p) && p.tail().every(isNumberLike));
 }
 
-function hasTrig(p: U, x: U): boolean {
+export function hasTrig(p: U, x: U): boolean {
   if (!iscons(p)) {
     return false;
   }

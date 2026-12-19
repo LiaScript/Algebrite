@@ -94,6 +94,10 @@ function logarithm(p1) {
         }
         return factors.map(logarithm).reduce(add_1.add, defs_1.Constants.zero);
     }
+    // log(-1-2^(1/2)), like log(-2^(1/2))
+    if (defs_1.isadd(p1) && !assume_1.hasSymbol(p1) && assume_1.isNegative(p1)) {
+        return add_1.add(logarithm(multiply_1.negate(p1)), multiply_1.multiply(defs_1.Constants.imaginaryunit, defs_1.Constants.Pi()));
+    }
     return list_1.makeList(symbol_1.symbol(defs_1.LOG), p1);
 }
 exports.logarithm = logarithm;

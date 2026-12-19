@@ -541,10 +541,14 @@ run_test([
 
   // in float mode every product has the factor 1.0: taking constant factors
   // out of the integrand must not go round in circles (no exact result
-  // here, the condition abs(x)<1/2 is not linear)
+  // here, the condition has a sin)
+  'float(defint(x*piecewise(1/(x^2+1),sin(x)>2*x-1/2,2),x,-5/2,0))',
+  // log(1+x^2)/2 from -5/2 to 0: sin(x) > 2*x-1/2 for all x < 0
+  '-0.990501...',
+
   'float(defint(x*piecewise(1/(x^2+1),abs(x)<1/2,2),x,-5/2,7/2))',
   // 2*x from 5/2 to 7/2, the rest is odd: 49/4-25/4
-  '6.000000...',
+  '6.0',
 
   // log(x) = 0 at 1, found by the scan
   'defint(1/log(x),x,1/2,2)',

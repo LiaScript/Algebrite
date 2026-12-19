@@ -19,9 +19,9 @@ import { run_test } from '../test-harness';
 //   d(piecewise(-x,x<0,x),x) gives piecewise(-1,x<0,1), which claims the
 //   value 1 at x=0 where abs is not differentiable.
 // - defint splits the interval at the break points of the conditions that
-//   are linear in x with numeric coefficients (x<2, 2*x<=1, and(0<=x,x<1))
-//   and integrates the active branch of every piece. Other conditions
-//   (x<a, x^2<1) leave the defint unevaluated.
+//   solve finds as numbers (x<2, x^2<1, and(0<=x,x<1)) and integrates the
+//   active branch of every piece. Other conditions (x<a, sin(x)>0) leave the
+//   defint unevaluated.
 // - integral gives the CONTINUOUS antiderivative: the branch-wise
 //   antiderivatives with the constants that make them join at the break
 //   points, written with x<c conditions. When the break points cannot be
@@ -702,9 +702,17 @@ run_test([
   'defint(piecewise(1,x<a,0),x,0,2)',
   'defint(piecewise(1,x<a,0),x,0,2)',
 
-  // break points of a condition that is not linear in x are not searched
+  // break points 1 and -1
   'defint(piecewise(1,x^2<1,0),x,-2,2)',
-  'defint(piecewise(1,x^2<1,0),x,-2,2)',
+  '2',
+
+  // x >= 1/x from -1 to 0 and from 1 on: the pole is a break point, too
+  'defint(piecewise(1,x>=1/x,0),x,-2,3)',
+  '3',
+
+  // break points of a condition with sin or cos are not searched
+  'defint(piecewise(1,sin(x)>0,0),x,-2,2)',
+  'defint(piecewise(1,sin(x)>0,0),x,-2,2)',
 
   // (the function itself is fine)
   'eval(piecewise(1,x^2<1,0),x,1/2)',

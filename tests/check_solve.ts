@@ -105,6 +105,20 @@ setup_test(() => {
     '3*exp(2*x+1)=1-2*x',
     '2*x+3*log(x)=5',
     'log(2*x+1)=x/2',
+    'max(x,1)=2',
+    'max(x,x^2)=4',
+    'min(x,x^2)=1/4',
+    'max(2*x,x+1)=5',
+    'min(x,4,8-x)=3',
+    'max(x,2*x,3)=x+5',
+    'max(x,-x)=3-x/2',
+    'abs(max(x,1)-3)=1',
+    'x*max(x,1)=4',
+    'min(x,1/x)=1/2',
+    'max(exp(x),2)=3',
+    'max(x,a)=2*b+c',
+    'max(x^2,2)+min(x,0)=3',
+    'max(x,min(x^2,3))=2',
   ].forEach((equation) => checkEquation(equation, 9.01));
 
   [
@@ -118,6 +132,8 @@ setup_test(() => {
     'cos(3*x)=cos(x)',
     '2*cos(x)^2+sin(x)=1',
     '4*sin(x)^3-3*sin(x)=0',
+    'max(sin(x),1/2)=3/4',
+    'min(sin(x),cos(x))=1/3',
   ].forEach((equation) => checkEquation(equation, Math.PI, 2 * Math.PI));
 
   [
@@ -142,6 +158,15 @@ setup_test(() => {
     'a*x^2+b*x<c',
     'c-a*x^2>0',
     'x^3-x>0',
+    'max(x,1)>2',
+    'max(x,1)>=1',
+    'min(x,4,8-x)>3',
+    'max(x,x^2)<x+2',
+    'max(x,1/x)<2',
+    'max(x,1/(x-1))>2',
+    'min(x^2,3)>=x',
+    'max(x,0)*(x-2)<=0',
+    'abs(min(x,1))<2',
     '(x-1)/(x+2)>=0',
     'abs(x-1)<2',
     'floor(x)=2',
@@ -192,6 +217,8 @@ setup_test(() => {
     'tan(2*x)>1',
     'cos(x)^3<cos(x)',
     'sin(x/3)>cos(x/2)',
+    'max(sin(x),0)>1/2',
+    'max(sin(x),cos(x))<1/2',
     '1/2<sin(x)',
   ].forEach((q) => checkCondition(`${q},x,n`, q, 20));
 });

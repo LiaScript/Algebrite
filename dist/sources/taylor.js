@@ -53,7 +53,7 @@ function taylor(F, X, N, A) {
         return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
     }
     // the branches of a piecewise must agree at A, derivative by derivative
-    const hasCases = piecewise_1.hasPiecewise(F) || (limit_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A))));
+    const hasCases = piecewise_1.hasPiecewise(F) || (piecewise_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A))));
     const byLimit = hasCases && defs_1.isdouble(float_1.zzfloat(A));
     try {
         return regularTaylor(F, X, k, A, (f) => (byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A))));

@@ -274,3 +274,15 @@ run_test([
   'log(x^3,x)',
   '3',
 ]);
+
+// the log of a negative constant, also of a sum
+run_test([
+  'log(1-sqrt(2))',
+  'log(-1+2^(1/2))+i*pi',
+
+  'log(2-pi)',
+  'log(-2+pi)+i*pi',
+
+  'log(a-2)',
+  'log(-2+a)',
+]);

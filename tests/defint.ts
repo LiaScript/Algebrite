@@ -374,3 +374,39 @@ run_test([
   'defint(dirac(x),x,0,2)',
   'defint(dirac(x),x,0,2)',
 ]);
+
+// max and min
+run_test([
+  // 1 + 3/2
+  'defint(max(x,1),x,0,2)',
+  '5/2',
+
+  // 1/2 + 7/3
+  'defint(max(x,x^2),x,0,2)',
+  '17/6',
+
+  // the triangle
+  'defint(max(1-abs(x),0),x,-inf,inf)',
+  '1',
+
+  // cos(x) up to pi/4, then sin(x)
+  'defint(max(sin(x),cos(x)),x,0,pi)',
+  '1+2^(1/2)',
+
+  'defint(abs(sin(x)-1/2),x,0,2*pi)',
+  '1/3*pi+2*3^(1/2)',
+
+  'defint(max(x,1),x,0,a)',
+  'piecewise(a,a<1,1/2+1/2*a^2)',
+
+  // the mean of the larger of two random numbers
+  'defint(max(x,y),x,0,1,y,0,1)',
+  '2/3',
+
+  'defint(max(1/x,1),x,0,1)',
+  'inf',
+
+  // no closed form for the point where they are equal
+  'defint(max(x^5-x-1,0),x,0,2)',
+  'defint(max(x^5-x-1,0),x,0,2)',
+]);

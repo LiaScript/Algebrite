@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.solveStep = exports.joinPieces = exports.solveInequalities = exports.solveInequality = void 0;
+exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.solveInequalities = exports.solveInequality = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -15,6 +15,7 @@ const assume_1 = require("./assume");
 const coeff_1 = require("./coeff");
 const derivative_1 = require("./derivative");
 const multiply_1 = require("./multiply");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const simplify_1 = require("./simplify");
 const bignum_1 = require("./bignum");
@@ -80,6 +81,9 @@ exports.solveInequalities = solveInequalities;
 // the zeros of the numerator of E, and every other cut (poles and the ends
 // of the real domain)
 function cutsOnLine(E, x) {
+    if (piecewise_1.hasExtremum(E, x)) {
+        return cutsOfExtrema(E, x, (p) => cutsOnLine(p, x));
+    }
     const R = rationalize_1.rationalize(E);
     return {
         zeros: realRoots(numerator_1.numerator(R), x),
@@ -327,6 +331,9 @@ function commonPeriod(active, x) {
 }
 // The cuts of E as families in an integer, every copy of them.
 function cutFamilies(E, x) {
+    if (piecewise_1.hasExtremum(E, x)) {
+        return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
+    }
     const R = rationalize_1.rationalize(E);
     const solved = (p) => periodicRoots(p, x);
     const tans = [];
@@ -372,6 +379,32 @@ function inRange(families, lo, hi) {
     return out;
 }
 const MAX_COPIES = 200;
+// the zeros of p, with sin, cos or tan of x, between two numbers; null when
+// solve fails
+function zerosBetween(p, x, a, b) {
+    const [lo, hi] = [toNumber(a), toNumber(b)].sort((u, v) => u - v);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+        return null;
+    }
+    try {
+        return inRange(periodicRoots(p, x), lo, hi);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return null;
+    }
+}
+exports.zerosBetween = zerosBetween;
+// min and max of x: the cuts of every argument put in their place and the
+// points where two of them are equal. All are tested, so none is a zero.
+function cutsOfExtrema(E, x, cuts) {
+    const b = piecewise_1.extremaBranches(E, x);
+    if (!b) {
+        return run_1.stop('solve: cannot solve the inequality for ' + x);
+    }
+    const all = [...b.forms, ...b.differences].filter((p) => find_1.Find(p, x)).map(cuts);
+    return { zeros: [], others: [].concat(...all.map((c) => [...c.zeros, ...c.others])) };
+}
 // The runs of true segments as conditions on x: even indices are the open
 // intervals (2*j is the one below pts[j]), odd indices 2*j+1 are pts[j].
 // One piece, or(...) of several, 1 for the whole line, 0 for nothing.

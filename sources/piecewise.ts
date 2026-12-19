@@ -6,6 +6,7 @@ import {
   car,
   Cons,
   Constants,
+  Double,
   INF,
   iscons,
   isadd,
@@ -33,16 +34,20 @@ import { stop } from '../runtime/run';
 import { get_binding, symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { isReal } from './assume';
-import { double } from './bignum';
-import { derivative } from './derivative';
+import { absval } from './abs';
+import { denominator } from './denominator';
+import { double, rational } from './bignum';
 import { Eval } from './eval';
 import { zzfloat } from './float';
+import { hasTrig, realZeros } from './fourier';
 import { integral } from './integral';
 import { isplusone, isZeroAtomOrTensor } from './is';
 import { limit } from './limit';
 import { makeList } from './list';
 import { checkArgCount, equal } from './misc';
-import { divide, negate } from './multiply';
+import { multiply, negate } from './multiply';
+import { numerator } from './numerator';
+import { rationalize } from './rationalize';
 import { subst } from './subst';
 
 /* piecewise =====================================================================
@@ -228,10 +233,8 @@ export function resolvePiecewiseAll(
 type Cut = { u: U; d: number };
 
 // The break points of the piecewise functions in p: the zeros of l-r for
-// every comparison of their conditions, sorted. undefined when one cannot
-// be found.
-// ponytail: only comparisons linear in X with numeric coefficients, roots()
-// on l-r would add polynomial conditions such as x^2<1
+// every comparison of their conditions and its poles, sorted. undefined when
+// one cannot be found.
 function breakPoints(p: U, X: U): Cut[] | undefined {
   const cuts: Cut[] = [];
   const walk = (q: U, inCondition: boolean): boolean => {
@@ -251,20 +254,29 @@ function breakPoints(p: U, X: U): Cut[] | undefined {
       return false;
     }
     const g = subtract(cadr(q), caddr(q));
-    const slope = derivative(g, X);
-    if (!isdouble(zzfloat(slope))) {
-      return false;
-    }
-    if (isZeroAtomOrTensor(slope)) {
+    if (!Find(g, X)) {
       return true;
     }
-    const u = negate(divide(Eval(subst(g, X, Constants.zero)), slope));
-    const d = zzfloat(u);
-    if (!isdouble(d)) {
+    // min or max inside: where any two arguments are equal
+    const b = extremaBranches(g, X);
+    if (!b || hasTrig(g, X)) {
       return false;
     }
-    if (!cuts.some((c) => c.d === d.d)) {
-      cuts.push({ u, d: d.d });
+    for (const h of [...b.forms, ...b.differences]) {
+      // x-1/x changes its sign at the pole, too
+      const R = rationalize(h);
+      for (const r of [numerator(R), denominator(R)].filter((r) => Find(r, X))) {
+        const zeros = realZeros(r, X);
+        if (zeros === null) {
+          return false;
+        }
+        zeros.forEach((u) => {
+          const { d } = zzfloat(u) as Double;
+          if (!cuts.some((c) => c.d === d)) {
+            cuts.push({ u, d });
+          }
+        });
+      }
     }
     return true;
   };
@@ -378,7 +390,67 @@ function asPiecewise(p: U): U {
     }
   }
   const q = makeList(car(p), ...args);
-  return args.length > 1 && (car(p) === symbol(MIN) || car(p) === symbol(MAX)) ? extremumCases(q) : q;
+  return isExtremum(p) ? extremumCases(q) : q;
+}
+
+export const isExtremum = (p: U) => car(p) === symbol(MIN) || car(p) === symbol(MAX);
+
+// a min or max of X
+export function hasExtremum(p: U, X: U): boolean {
+  return iscons(p) && Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+}
+
+// f on every min and max of X inside p, the inner ones first
+function mapExtrema(p: U, X: U, f: (extremum: U) => U): U {
+  if (!hasExtremum(p, X)) {
+    return p;
+  }
+  const q = makeList(car(p), ...(p as Cons).tail().map((el) => mapExtrema(el, X, f)));
+  return isExtremum(p) ? f(q) : q;
+}
+
+// the outer ones first: the conditions keep the min and max inside them
+export function extremaAsCases(p: U, X: U): U {
+  const cases = (q: U): U => {
+    if (!hasExtremum(q, X)) {
+      return q;
+    }
+    return isExtremum(q) ? mapPiecewiseValues(extremumCases(q), cases) : makeList(car(q), ...(q as Cons).tail().map(cases));
+  };
+  return Eval(cases(p));
+}
+
+// max(a,b) = (a+b+abs(a-b))/2, for what has rules for abs but not for cases
+export function extremaAsAbs(p: U, X: U): U {
+  const pair = (sign: U) => (a: U, b: U) =>
+    multiply(rational(1, 2), add(add(a, b), multiply(sign, absval(subtract(a, b)))));
+  return Eval(
+    mapExtrema(p, X, (q) =>
+      (q as Cons).tail().map(Eval).reduce(pair(car(q) === symbol(MAX) ? Constants.one : Constants.negOne))
+    )
+  );
+}
+
+// p with every argument in place of its min or max of X, in all combinations,
+// and the differences that decide between them. undefined for more than 64.
+export function extremaBranches(p: U, X: U): { forms: U[]; differences: U[] } | undefined {
+  let forms = [p];
+  const differences: U[] = [];
+  while (forms.some((f) => hasExtremum(f, X))) {
+    const next: U[] = [];
+    for (const f of forms) {
+      let inner: U | undefined;
+      mapExtrema(f, X, (q) => (inner = inner || q)); // has no min or max of X inside
+      const args = inner ? (inner as Cons).tail() : [];
+      next.push(...(inner ? args.map((a) => Eval(subst(f, inner as U, a))) : [f]));
+      args.forEach((a, i) => args.slice(0, i).forEach((b) => differences.push(subtract(a, b))));
+    }
+    forms = next.filter((f, i) => next.findIndex((g) => equal(f, g)) === i);
+    if (forms.length > 64) {
+      return undefined;
+    }
+  }
+  return { forms, differences: differences.filter((d) => Find(d, X)) };
 }
 
 // min(a,b,...) or max(a,b,...): every argument against the later ones is

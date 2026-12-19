@@ -38,7 +38,7 @@ import { symbol, usr_symbol } from '../runtime/symbol';
 import { absval } from './abs';
 import { hasSymbol, isNegative, isPositive, withSign } from './assume';
 import { add, add_all, subtract } from './add';
-import { integer, rational } from './bignum';
+import { double, integer, rational } from './bignum';
 import { coeff } from './coeff';
 import { denominator } from './denominator';
 import { imag } from './imag';
@@ -59,6 +59,7 @@ import { makeList } from './list';
 import { equal, exponential, yyexpand } from './misc';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
+import { extremaBranches, hasExtremum } from './piecewise';
 import { power } from './power';
 import { divpoly } from './quotient';
 import { rationalize } from './rationalize';
@@ -135,6 +136,9 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
   if (depth > MAX_DEPTH) {
     cannot(x);
   }
+  if (hasExtremum(E, x)) {
+    return solveExtrema(E, x, depth);
+  }
   const factors = factorsWith(E, x);
   if (factors.length > 1) {
     return factors
@@ -146,6 +150,44 @@ export function solveEquation(E: U, x: U, depth = 0): U[] {
     ? solveInKernel(E, x, depth)
     : solveEquation(numerator(R), x, depth + 1);
   return candidates.filter((c) => holds(E, x, c));
+}
+
+// max(x,1) = 2: every argument in place of the max, x = 2 and 1 = 2, and the
+// solutions that hold in E itself
+function solveExtrema(E: U, x: U, depth: number): U[] {
+  const b = extremaBranches(E, x);
+  if (!b) {
+    return cannot(x);
+  }
+  const isZero = (f: U) => isZeroAtomOrTensor(simplify(f));
+  if (b.forms.some(isZero) && vanishesOnInterval(E, x, b.differences, depth)) {
+    stop('solve: infinitely many solutions');
+  }
+  return b.forms
+    .filter((f) => Find(f, x) && !isZero(f))
+    .reduce<U[]>((acc, f) => acc.concat(solveEquation(f, x, depth + 1)), [])
+    .filter((c) => (isdouble(zzfloat(c)) || hasSymbol(c)) && holds(E, x, c));
+}
+
+// Is E zero between two neighbouring zeros of the differences, where the same
+// argument of every max wins? max(x,x^2) = x holds from 0 to 1.
+function vanishesOnInterval(E: U, x: U, differences: U[], depth: number): boolean {
+  const cuts: number[] = [];
+  for (const d of differences) {
+    for (const s of solveEquation(d, x, depth + 1)) {
+      const v = toNumber(s);
+      if (!Number.isNaN(v)) {
+        cuts.push(v);
+      } else if (!notReal(s)) {
+        return true; // a parameter: for some of its values
+      }
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  const inside = cuts.length
+    ? [cuts[0] - 1, ...cuts.slice(1).map((c, i) => (c + cuts[i]) / 2), cuts[cuts.length - 1] + 1]
+    : [1];
+  return inside.some((v) => holds(E, x, double(v)));
 }
 
 function cannot(x: U): never {

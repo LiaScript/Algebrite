@@ -540,6 +540,10 @@ function integral(F, X, depth = 0) {
     if (q) {
         return q;
     }
+    // max(x,1) as cases where the break points are numbers, else with abs
+    if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
+        return piecewise_1.piecewiseIntegral(piecewise_1.extremaAsCases(F, X), X) || integral(piecewise_1.extremaAsAbs(F, X), X, depth);
+    }
     // the continuous antiderivative, or unevaluated (no Stop) when the break
     // points are not known
     if (piecewise_1.hasPiecewise(F)) {

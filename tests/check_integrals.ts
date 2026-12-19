@@ -1,5 +1,5 @@
 import { run } from '../runtime/run';
-import { parseNumber, run_value_test, setup_test, test } from '../test-harness';
+import { compileJs, parseNumber, randomNumbers, run_value_test, setup_test, test } from '../test-harness';
 
 // Definite integrals against tanh-sinh quadrature outside of Algebrite, and
 // antiderivatives F against the integrand by the central difference of F.
@@ -638,3 +638,64 @@ integrands.forEach((f) =>
     })
   )
 );
+
+// ---- max, min and abs: kinks inside the interval. defint and the
+// differences of the antiderivative, which must be continuous, against
+// Simpson's rule on a fine grid
+function simpson(f: (x: number) => number, a: number, b: number): number {
+  const n = 20000;
+  const h = (b - a) / n;
+  let sum = f(a) + f(b);
+  for (let k = 1; k < n; k++) {
+    sum += (k % 2 ? 4 : 2) * f(a + k * h);
+  }
+  return (sum * h) / 3;
+}
+
+function checkKinks(f: string, a: string, b: string, antiderivative = true) {
+  setup_test(() =>
+    test(`max, min, abs: ${f} from ${a} to ${b}`, (t) => {
+      run('e=exp(1)');
+      const value = (s: string, x = 0) => compileJs(s, ['x'])(x) as number;
+      const js = compileJs(f, ['x']);
+      const [lo, hi] = [value(a), value(b)];
+      const check = (found: number, from: number, to: number, message: string) => {
+        const expected = simpson(js, from, to);
+        t.is(true, Math.abs(found - expected) < 1e-5 * Math.max(1, Math.abs(expected)), `${found}, not ${expected}: ${message}`);
+      };
+      const D = run(`defint(${f},x,${a},${b})`) as string;
+      t.is(false, /Stop|nil|defint/.test(D), D);
+      check(value(D), lo, hi, D);
+      if (antiderivative) {
+        const F = run(`integral(${f},x)`) as string;
+        t.is(false, /Stop|nil|integral/.test(F), F);
+        [0.21, 0.48, 0.83, 1].forEach((s) => {
+          const x = lo + s * (hi - lo);
+          check(value(F, x) - value(F, lo), lo, x, F);
+        });
+      }
+    })
+  );
+}
+
+const random = randomNumbers(20261222);
+const pick = <T>(of: T[]): T => of[Math.floor(random() * of.length)];
+// no irreducible cubics between them: Cardano's formula has complex parts
+const polynomials = ['x', '1', '0', '-x', 'x^2', '2-x', 'x^2-1', '1-x^2', '2*x+1', '1/2', 'x/3', 'x^2-x-1'];
+const extremum = (of: string[]) => `${pick(['max', 'min'])}(${pick(of)},${pick(of)})`;
+for (let k = 0; k < 20; k++) {
+  checkKinks(extremum(polynomials), '-2', '5/2');
+  checkKinks(`(${pick(polynomials)})*${extremum(polynomials)}`, '-3/2', '2');
+}
+for (let k = 0; k < 15; k++) {
+  checkKinks(`${pick(['max', 'min'])}(${pick(polynomials)},${extremum(polynomials)})`, '-2', '2');
+  checkKinks(`${extremum(polynomials)}+${extremum(polynomials)}`, '-2', '2');
+}
+['max(exp(x),2)^2', 'min(2*exp(-x),1)*x', 'max(x^3,x)', 'min(x^3,1)+max(x,0)'].forEach((f) => checkKinks(f, '-1', '2'));
+// with a pole outside of the interval there is no continuous antiderivative
+['max(1/(x+4),x)', 'max(x,1/(x+3/2))'].forEach((f) => checkKinks(f, '-1', '2', false));
+const waves = ['sin(x)', 'cos(x)', '1/2', 'sin(2*x)', '0', '-cos(x)', 'cos(3*x)', 'sin(x)^2', '-1/3'];
+for (let k = 0; k < 25; k++) {
+  const [u, v] = [pick(waves), pick(waves.slice(0, 2))];
+  checkKinks(pick([`max(${u},${v})`, `min(${u},${v})`, `abs(${u}-${v})`]), '-1', '3*pi/2', false);
+}

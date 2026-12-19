@@ -92,6 +92,15 @@ function definite(F, X, A, B) {
     // neither is possible
     const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.DEFINT), F, X, A, B);
     let antiderivative;
+    if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
+        for (const form of [piecewise_1.extremaAsCases, piecewise_1.extremaAsAbs]) {
+            const value = definite(form(F, X), X, A, B);
+            if (![defs_1.DEFINT, defs_1.INTEGRAL].some((f) => find_1.Find(value, symbol_1.symbol(f)))) {
+                return value;
+            }
+        }
+        return unevaluated;
+    }
     if (piecewise_1.hasPiecewise(F)) {
         const [a, b] = [toNumber(A), toNumber(B)];
         if (!isNaN(a) && !isNaN(b)) {
