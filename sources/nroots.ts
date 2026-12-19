@@ -25,11 +25,14 @@ function NROOTS_ABS(z: numericRootOfPolynomial): number {
   return Math.sqrt(z.r * z.r + z.i * z.i);
 }
 
-// random between -2 and 2
-const theRandom = 0.0;
+// pseudorandom between -2 and 2, the same sequence in every call of nroots:
+// the last digits of the result depend on the starting points
+const SEED = 20261219;
+let seed = SEED;
 
 function NROOTS_RANDOM(): number {
-  return 4.0 * Math.random() - 2.0;
+  seed = (seed * 48271) % 2147483647;
+  return (4.0 * seed) / 2147483647 - 2.0;
 }
 
 class numericRootOfPolynomial {
@@ -55,6 +58,7 @@ export function Eval_nroots(p1: U) {
 }
 
 function nroots(p1: U): U {
+  seed = SEED;
   let p2: U = Eval(caddr(p1));
   p1 = Eval(cadr(p1));
 
