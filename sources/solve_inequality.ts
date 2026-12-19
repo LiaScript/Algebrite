@@ -387,16 +387,21 @@ function commonPeriod(active: Side[], x: U): U {
     periods.push(divide(full, size < 0 ? negate(c) : c));
   };
   active.forEach(({ E }) => collect(E));
-  // lcm of the rationals a/b in lowest terms: lcm(a)/gcd(b)
-  const ratios = periods.map((p) => simplify(divide(p, periods[0])));
+  return commonMultiple(periods) || stop('solve: the inequality has no period');
+}
+
+// The smallest common multiple of positive ps, undefined when a ratio is
+// irrational. Of rationals a/b in lowest terms it is lcm(a)/gcd(b).
+export function commonMultiple(ps: U[]): U | undefined {
+  const ratios = ps.map((p) => simplify(divide(p, ps[0])));
   let [a, b] = [bigInt(1), bigInt(0)];
   for (const q of ratios) {
     if (!isrational(q)) {
-      return stop('solve: the inequality has no period');
+      return undefined;
     }
     [a, b] = [bigInt.lcm(a, q.a), bigInt.gcd(b, q.b)];
   }
-  return multiply(periods[0], rational(a, b));
+  return multiply(ps[0], rational(a, b));
 }
 
 // The cuts of E as families in an integer, every copy of them.

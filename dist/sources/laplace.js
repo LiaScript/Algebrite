@@ -30,6 +30,7 @@ const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
+const solve_inequality_1 = require("./solve_inequality");
 const subst_1 = require("./subst");
 const test_1 = require("./test");
 // laplace(f, t, s) and invlaplace(F, s, t), table based.
@@ -74,7 +75,11 @@ function laplace(f, t, s) {
         // 1/t and exp(-t)/t have no transform, their difference has one
         const open = f.tail().filter((_, k) => failed(results[k]));
         const group = open.length > 1 && open.every((g) => overPower(g, t)) ? divided(sum(open), t, s) : null;
-        return group ? add_1.add(sum(results.filter((F) => !failed(F))), group) : sum(results);
+        if (group) {
+            return add_1.add(sum(results.filter((F) => !failed(F))), group);
+        }
+        // (t-floor(t))^2 is periodic, its terms are not
+        return (open.length && periodic(f, t, s)) || sum(results);
     }
     const constant = factors(f).filter((g) => !find_1.Find(g, t));
     const dep = factors(f).filter((g) => find_1.Find(g, t));
@@ -82,7 +87,8 @@ function laplace(f, t, s) {
     const result = (dep.length === 1 && single(dep[0], t, s)) ||
         productRule(dep, t, s) ||
         rewritten(product(dep), t, s) ||
-        overPieces(product(dep), t, s);
+        overPieces(product(dep), t, s) ||
+        periodic(product(dep), t, s);
     return result === null
         ? is_1.isplusone(c)
             ? unevaluated
@@ -187,6 +193,50 @@ function overPieces(f, t, s) {
     const rest = laplace(eval_1.Eval(subst_1.subst(last.f, t, add_1.add(t, last.lo))), t, s);
     const F = add_1.add(sum(parts), multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(last.lo, s))), rest));
     return failed(F) || find_1.Find(F, symbol_1.symbol(defs_1.DEFINT)) ? null : F;
+}
+// f(t+T) = c*f(t) + d, with c = -1 for half a period of sgn(sin(t)) and d = 1
+// for floor(t): the integral over [0,T] gives the transform. Only with jumps
+// or kinks, anything else has a rule of its own or no antiderivative.
+function periodic(f, t, s) {
+    const jumps = fourier_1.steps(f, t);
+    if (!jumps.length && !fourier_1.kinks(f, t).length) {
+        return null;
+    }
+    const lengths = [
+        ...fourier_1.argumentsOf([defs_1.SIN, defs_1.COS], f, t).map((u) => [u, multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI))]),
+        ...jumps.map((p) => [defs_1.cadr(p), defs_1.Constants.one]),
+    ].map(([u, P]) => {
+        var _a;
+        const a = (_a = linear(u, t)) === null || _a === void 0 ? void 0 : _a[0];
+        const sign = a ? test_1.cmp_values(a, defs_1.Constants.zero) : 0;
+        return sign ? multiply_1.divide(P, multiply_1.multiply(bignum_1.integer(sign), a)) : null;
+    });
+    const P = lengths.length && !lengths.includes(null) ? solve_inequality_1.commonMultiple(lengths) : undefined;
+    if (!P) {
+        return null;
+    }
+    for (const T of [multiply_1.divide(P, bignum_1.integer(2)), P]) {
+        // floor(a*t+b) grows by a*T when that is an integer
+        const growth = jumps.map((p) => multiply_1.multiply(derivative_1.derivative(defs_1.cadr(p), t), T));
+        if (!growth.every(is_1.isinteger)) {
+            continue;
+        }
+        const later = jumps.reduce((g, p, k) => subst_1.subst(g, list_1.makeList(defs_1.car(p), eval_1.Eval(subst_1.subst(defs_1.cadr(p), t, add_1.add(t, T)))), add_1.add(p, growth[k])), eval_1.Eval(subst_1.subst(f, t, add_1.add(t, T))));
+        for (const c of [1, -1]) {
+            const d = add_1.subtract(eval_1.Eval(later), multiply_1.multiply(bignum_1.integer(c), f));
+            if (find_1.Find(d, t)) {
+                continue;
+            }
+            const parts = (fourier_1.pieces(f, t, defs_1.Constants.zero, T) || []).map((p) => fourier_1.integrate(multiply_1.multiply(p.f, misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, t)))), t, p.lo, p.hi));
+            if (!parts.length || parts.includes(null)) {
+                return null;
+            }
+            const delay = misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, T)));
+            const total = add_1.add(sum(parts), multiply_1.divide(multiply_1.multiply(d, delay), s));
+            return multiply_1.divide(total, add_1.subtract(defs_1.Constants.one, multiply_1.multiply(bignum_1.integer(c), delay)));
+        }
+    }
+    return null;
 }
 // f in another form that has a transform, else null
 function rewritten(f, t, s) {

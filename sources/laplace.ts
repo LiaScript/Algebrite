@@ -44,12 +44,12 @@ import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { apart } from './expand';
 import { factorial } from './factorial';
-import { kinks, pieces } from './fourier';
+import { argumentsOf, integrate, kinks, pieces, steps } from './fourier';
 import { gamma } from './gamma';
 import { integral } from './integral';
 import { trigProductToSum } from './integral_heuristic';
 import { hasEasyFactors } from './integral_algebraic';
-import { isplusone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
+import { isinteger, isplusone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
 import { byRules, higherDegree } from './invlaplace_rules';
 import { limit } from './limit';
 import { makeList } from './list';
@@ -59,6 +59,7 @@ import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
+import { commonMultiple } from './solve_inequality';
 import { subst } from './subst';
 import { cmp_values } from './test';
 
@@ -109,7 +110,11 @@ export function laplace(f: U, t: U, s: U): U {
     // 1/t and exp(-t)/t have no transform, their difference has one
     const open = f.tail().filter((_: U, k: number) => failed(results[k]));
     const group = open.length > 1 && open.every((g: U) => overPower(g, t)) ? divided(sum(open), t, s) : null;
-    return group ? add(sum(results.filter((F: U) => !failed(F))), group) : sum(results);
+    if (group) {
+      return add(sum(results.filter((F: U) => !failed(F))), group);
+    }
+    // (t-floor(t))^2 is periodic, its terms are not
+    return (open.length && periodic(f, t, s)) || sum(results);
   }
 
   const constant = factors(f).filter((g) => !Find(g, t));
@@ -119,7 +124,8 @@ export function laplace(f: U, t: U, s: U): U {
     (dep.length === 1 && single(dep[0], t, s)) ||
     productRule(dep, t, s) ||
     rewritten(product(dep), t, s) ||
-    overPieces(product(dep), t, s);
+    overPieces(product(dep), t, s) ||
+    periodic(product(dep), t, s);
   return result === null
     ? isplusone(c)
       ? unevaluated
@@ -230,6 +236,55 @@ function overPieces(f: U, t: U, s: U): U | null {
   const rest = laplace(Eval(subst(last.f, t, add(t, last.lo))), t, s);
   const F = add(sum(parts), multiply(exponential(negate(multiply(last.lo, s))), rest));
   return failed(F) || Find(F, symbol(DEFINT)) ? null : F;
+}
+
+// f(t+T) = c*f(t) + d, with c = -1 for half a period of sgn(sin(t)) and d = 1
+// for floor(t): the integral over [0,T] gives the transform. Only with jumps
+// or kinks, anything else has a rule of its own or no antiderivative.
+function periodic(f: U, t: U, s: U): U | null {
+  const jumps = steps(f, t);
+  if (!jumps.length && !kinks(f, t).length) {
+    return null;
+  }
+  const lengths = [
+    ...argumentsOf([SIN, COS], f, t).map((u) => [u, multiply(integer(2), symbol(PI))]),
+    ...jumps.map((p) => [cadr(p), Constants.one]),
+  ].map(([u, P]) => {
+    const a = linear(u, t)?.[0];
+    const sign = a ? cmp_values(a, Constants.zero) : 0;
+    return sign ? divide(P, multiply(integer(sign), a)) : null;
+  });
+  const P = lengths.length && !lengths.includes(null) ? commonMultiple(lengths) : undefined;
+  if (!P) {
+    return null;
+  }
+  for (const T of [divide(P, integer(2)), P]) {
+    // floor(a*t+b) grows by a*T when that is an integer
+    const growth = jumps.map((p) => multiply(derivative(cadr(p), t), T));
+    if (!growth.every(isinteger)) {
+      continue;
+    }
+    const later = jumps.reduce(
+      (g, p, k) => subst(g, makeList(car(p), Eval(subst(cadr(p), t, add(t, T)))), add(p, growth[k])),
+      Eval(subst(f, t, add(t, T)))
+    );
+    for (const c of [1, -1]) {
+      const d = subtract(Eval(later), multiply(integer(c), f));
+      if (Find(d, t)) {
+        continue;
+      }
+      const parts = (pieces(f, t, Constants.zero, T) || []).map((p) =>
+        integrate(multiply(p.f, exponential(negate(multiply(s, t)))), t, p.lo, p.hi)
+      );
+      if (!parts.length || parts.includes(null)) {
+        return null;
+      }
+      const delay = exponential(negate(multiply(s, T)));
+      const total = add(sum(parts), divide(multiply(d, delay), s));
+      return divide(total, subtract(Constants.one, multiply(integer(c), delay)));
+    }
+  }
+  return null;
 }
 
 // f in another form that has a transform, else null

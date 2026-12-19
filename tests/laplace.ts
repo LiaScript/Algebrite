@@ -538,8 +538,25 @@ run_test([
   'laplace(max(t^2,1),t,3)',
   '1/3+8/27*exp(-3)',
   // without a transform the call keeps its max
-  'laplace(max(sin(t),0),t,s)',
-  'laplace(max(sin(t),0),t,s)',
+  'laplace(max(tan(t),0),t,s)',
+  'laplace(max(tan(t),0),t,s)',
   'laplace(max(f(t),0),t,s)',
   'laplace(max(f(t),0),t,s)',
+  // periodic functions: over one period
+  'laplace(abs(sin(t)),t,s)',
+  'exp(-pi*s)/((1-exp(-pi*s))*(s^2+1))+1/((1-exp(-pi*s))*(s^2+1))',
+  'simplify(laplace(max(sin(t),0),t,s))',
+  '1/((1-exp(-pi*s))*(s^2+1))',
+  // half a period is enough with f(t+pi) = -f(t), tanh(pi*s/2)/s
+  'simplify(laplace(sgn(sin(t)),t,s))',
+  '(-1+exp(pi*s))/(s*(1+exp(pi*s)))',
+  // floor(t+1) = floor(t)+1, but floor(t+1/2) is not floor(t)+1/2
+  'laplace(floor(t),t,s)',
+  'exp(-s)/(s*(1-exp(-s)))',
+  'laplace(t-floor(t),t,s)',
+  '1/s^2-exp(-s)/(s*(1-exp(-s)))',
+  'laplace(abs(sin(w*t)),t,s)',
+  'laplace(abs(sin(w*t)),t,s)',
+  'laplace(abs(sin(t)+cos(pi*t)),t,s)',
+  'laplace(abs(cos(pi*t)+sin(t)),t,s)',
 ]);

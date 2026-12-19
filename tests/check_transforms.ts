@@ -26,7 +26,7 @@ const valuesFor = (input: string, positive: boolean) =>
 // The calls that still come back unevaluated. A line here fails as soon as
 // the call has a result: take it out then, the result is checked from there on.
 const UNSOLVED = [
-  'laplace(abs(sin(t)),t,s)', 'laplace(max(sin(t),0),t,s)', 'fourier(max(cos(x),0),x,w)',
+  'laplace(abs(t-floor(t)-1/2),t,s)', 'laplace(abs(tan(t)),t,s)', 'laplace(floor(a*t),t,s)', 'laplace(abs(sin(a*t+1)),t,s)', 'fourier(max(cos(x),0),x,w)',
   'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
   'fourier(exp(-x^2)*heaviside(x),x,w)',
   'fouriercoeff(cosh(x),x,k)',
@@ -230,8 +230,11 @@ setup_test(() => {
     'abs(t-1)*sin(t)', 't*abs(1-t)*exp(-t)', 'abs(1-t)^3', 'sgn(t-1)*sgn(2-t)*t', 'abs(t-1)*abs(t-2)', 'abs(t-1)-abs(t-2)', 'sin(t)*(heaviside(t)-heaviside(t-pi))',
     'cos(t)*dirac(t-2)*exp(t)', 'cos(t)*dirac(t)', 'dirac(t+1)', 'sin(t)*dirac(t+1)', 't*heaviside(t+1)', 'heaviside(1-t)*exp(t)',
     'max(1-t,0)', 'min(t,1)', 'max(t,1)', 'max(min(t,2-t),0)', 'max(t^2,1)', 'abs(t^2-1)', 'min(t,1)*exp(-t)', 'max(t-1,0)^2', 'max(exp(-t),1/2)', 'abs(abs(t-2)-1)', 'min(t^2,min(4,6-t))', 'max(1-t,0)*sin(t)', 't*max(t^2,1)', '5*min(t,1)+t', 'max(sin(t),0)',
+    // periodic ones
+    'abs(cos(t))', 'sgn(sin(t))', 'heaviside(sin(pi*t))', 'abs(sin(t))*exp(-t)', 't*abs(sin(t))', 'abs(sin(2*t+1))', 'max(sin(t),1/2)', 'max(sin(t),cos(t))', 'abs(sin(t)+sin(2*t))', 'abs(sin(t))+abs(cos(pi*t))', 'abs(sin(t))^3', 'sgn(sin(t))*cos(t)', 'abs(sin(t)-sin(3*t/2))',
+    'floor(t)', 't-floor(t)', '(t-floor(t))^2', 'round(2*t)', 'ceiling(t/2+1/3)', 'floor(1-t)', 't*floor(t)', 'exp(-t)*floor(2*t)', 'abs(t-floor(t)-1/2)', 'abs(tan(t))',
   ].forEach((f) => laplace(f));
-  ['exp(-a*t)*t', 'heaviside(t-a)', 'dirac(t-a)', 'heaviside(a*t-b)', 'dirac(a*t-b)', 't*heaviside(t-a)', 'sin(b*t)*heaviside(t-a)', 'abs(t-a)', 'a^t', 't^a', 't^(b-1/2)', 'abs(a-t)*t', 'heaviside(t+a)', 'erf(a*t)', 'exp(-a*t^2)', 'besselj(0,a*t)', 'sin(a*t)/t', '(exp(-a*t)-exp(-b*t))/t', 'cos(b*t)*dirac(t-a)'].forEach((f) => laplace(f, true));
+  ['exp(-a*t)*t', 'heaviside(t-a)', 'dirac(t-a)', 'heaviside(a*t-b)', 'dirac(a*t-b)', 't*heaviside(t-a)', 'sin(b*t)*heaviside(t-a)', 'abs(t-a)', 'a^t', 't^a', 't^(b-1/2)', 'abs(a-t)*t', 'heaviside(t+a)', 'erf(a*t)', 'exp(-a*t^2)', 'besselj(0,a*t)', 'sin(a*t)/t', '(exp(-a*t)-exp(-b*t))/t', 'cos(b*t)*dirac(t-a)', 'abs(sin(a*t))', 'max(cos(b*t),0)', 'floor(a*t)', 'abs(sin(a*t+1))'].forEach((f) => laplace(f, true));
 
   [
     '1/s', '1/s^3', '2/(3*s-1)', '1/(s+a)', '1/(s-a)^3', '(s+1)/s^2', '1/(s^2+4)', '(2*s+1)/(s^2+2*s+5)', '1/(s^2-3)', 's/(s^2-a^2)',

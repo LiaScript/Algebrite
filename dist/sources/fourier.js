@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
+exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.integrate = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -328,6 +328,7 @@ function integrate(f, x, a, b, complex = false) {
     const viaExp = attempt(call(defs_1.CIRCEXP, f));
     return viaExp && (complex || !find_1.Find(viaExp, i())) ? viaExp : null;
 }
+exports.integrate = integrate;
 // ------------------------------------------------------------------ series
 function period(P) {
     const [a, b] = P === symbol_1.symbol(defs_1.NIL)

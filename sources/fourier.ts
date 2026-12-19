@@ -366,7 +366,7 @@ function keepsSign(u: U, x: U, lo: U, hi: U, s: number): boolean {
 
 // defint, or null. integral() has no rule for sin(x)*cos(2*x): those go
 // through exponentials; a result that stays complex counts only on request.
-function integrate(f: U, x: U, a: U, b: U, complex = false): U | null {
+export function integrate(f: U, x: U, a: U, b: U, complex = false): U | null {
   const attempt = (g: U) => {
     try {
       const r = call(DEFINT, g, x, a, b);

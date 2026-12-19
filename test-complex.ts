@@ -55,6 +55,9 @@ const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   log: real(Math.log),
   abs: (z) => [size(z), 0],
   sgn: real(Math.sign),
+  floor: real(Math.floor),
+  ceiling: real(Math.ceil),
+  round: real((t) => Math.floor(t + 0.5)),
   // of two real arguments
   max: ([u], [v]) => [Math.max(u, v), 0],
   min: ([u], [v]) => [Math.min(u, v), 0],

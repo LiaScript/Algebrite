@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.solveInequalities = exports.solveInequality = void 0;
+exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
@@ -318,17 +318,22 @@ function commonPeriod(active, x) {
         periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
     };
     active.forEach(({ E }) => collect(E));
-    // lcm of the rationals a/b in lowest terms: lcm(a)/gcd(b)
-    const ratios = periods.map((p) => simplify_1.simplify(multiply_1.divide(p, periods[0])));
+    return commonMultiple(periods) || run_1.stop('solve: the inequality has no period');
+}
+// The smallest common multiple of positive ps, undefined when a ratio is
+// irrational. Of rationals a/b in lowest terms it is lcm(a)/gcd(b).
+function commonMultiple(ps) {
+    const ratios = ps.map((p) => simplify_1.simplify(multiply_1.divide(p, ps[0])));
     let [a, b] = [big_integer_1.default(1), big_integer_1.default(0)];
     for (const q of ratios) {
         if (!defs_1.isrational(q)) {
-            return run_1.stop('solve: the inequality has no period');
+            return undefined;
         }
         [a, b] = [big_integer_1.default.lcm(a, q.a), big_integer_1.default.gcd(b, q.b)];
     }
-    return multiply_1.multiply(periods[0], bignum_1.rational(a, b));
+    return multiply_1.multiply(ps[0], bignum_1.rational(a, b));
 }
+exports.commonMultiple = commonMultiple;
 // The cuts of E as families in an integer, every copy of them.
 function cutFamilies(E, x) {
     if (piecewise_1.hasExtremum(E, x)) {

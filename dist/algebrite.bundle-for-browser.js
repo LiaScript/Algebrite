@@ -12978,7 +12978,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.solveInequalities = exports.solveInequality = void 0;
+      exports.solveStep = exports.joinPieces = exports.zerosBetween = exports.commonMultiple = exports.solveInequalities = exports.solveInequality = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var find_1 = require_find();
@@ -13235,16 +13235,20 @@
           periods.push(multiply_1.divide(full, size < 0 ? multiply_1.negate(c) : c));
         };
         active.forEach(({ E }) => collect(E));
-        const ratios = periods.map((p) => simplify_1.simplify(multiply_1.divide(p, periods[0])));
+        return commonMultiple(periods) || run_1.stop("solve: the inequality has no period");
+      }
+      function commonMultiple(ps) {
+        const ratios = ps.map((p) => simplify_1.simplify(multiply_1.divide(p, ps[0])));
         let [a, b] = [big_integer_1.default(1), big_integer_1.default(0)];
         for (const q of ratios) {
           if (!defs_1.isrational(q)) {
-            return run_1.stop("solve: the inequality has no period");
+            return void 0;
           }
           [a, b] = [big_integer_1.default.lcm(a, q.a), big_integer_1.default.gcd(b, q.b)];
         }
-        return multiply_1.multiply(periods[0], bignum_1.rational(a, b));
+        return multiply_1.multiply(ps[0], bignum_1.rational(a, b));
       }
+      exports.commonMultiple = commonMultiple;
       function cutFamilies(E, x) {
         if (piecewise_1.hasExtremum(E, x)) {
           return cutsOfExtrema(E, x, (p) => cutFamilies(p, x));
@@ -19862,6 +19866,7 @@
       var numerator_1 = require_numerator();
       var piecewise_1 = require_piecewise();
       var power_1 = require_power();
+      var solve_inequality_1 = require_solve_inequality();
       var subst_1 = require_subst();
       var test_1 = require_test();
       function Eval_laplace(p1) {
@@ -19901,12 +19906,15 @@
           const results = f.tail().map((g) => laplace(g, t, s));
           const open = f.tail().filter((_, k) => failed(results[k]));
           const group = open.length > 1 && open.every((g) => overPower(g, t)) ? divided(sum(open), t, s) : null;
-          return group ? add_1.add(sum(results.filter((F) => !failed(F))), group) : sum(results);
+          if (group) {
+            return add_1.add(sum(results.filter((F) => !failed(F))), group);
+          }
+          return open.length && periodic(f, t, s) || sum(results);
         }
         const constant = factors(f).filter((g) => !find_1.Find(g, t));
         const dep = factors(f).filter((g) => find_1.Find(g, t));
         const c = product(constant);
-        const result = dep.length === 1 && single(dep[0], t, s) || productRule(dep, t, s) || rewritten(product(dep), t, s) || overPieces(product(dep), t, s);
+        const result = dep.length === 1 && single(dep[0], t, s) || productRule(dep, t, s) || rewritten(product(dep), t, s) || overPieces(product(dep), t, s) || periodic(product(dep), t, s);
         return result === null ? is_1.isplusone(c) ? unevaluated : multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.LAPLACE), product(dep), t, s)) : multiply_1.multiply(c, result);
       }
       exports.laplace = laplace;
@@ -19992,6 +20000,46 @@
         const rest = laplace(eval_1.Eval(subst_1.subst(last.f, t, add_1.add(t, last.lo))), t, s);
         const F = add_1.add(sum(parts), multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(last.lo, s))), rest));
         return failed(F) || find_1.Find(F, symbol_1.symbol(defs_1.DEFINT)) ? null : F;
+      }
+      function periodic(f, t, s) {
+        const jumps = fourier_1.steps(f, t);
+        if (!jumps.length && !fourier_1.kinks(f, t).length) {
+          return null;
+        }
+        const lengths = [
+          ...fourier_1.argumentsOf([defs_1.SIN, defs_1.COS], f, t).map((u) => [u, multiply_1.multiply(bignum_1.integer(2), symbol_1.symbol(defs_1.PI))]),
+          ...jumps.map((p) => [defs_1.cadr(p), defs_1.Constants.one])
+        ].map(([u, P2]) => {
+          var _a;
+          const a = (_a = linear(u, t)) === null || _a === void 0 ? void 0 : _a[0];
+          const sign = a ? test_1.cmp_values(a, defs_1.Constants.zero) : 0;
+          return sign ? multiply_1.divide(P2, multiply_1.multiply(bignum_1.integer(sign), a)) : null;
+        });
+        const P = lengths.length && !lengths.includes(null) ? solve_inequality_1.commonMultiple(lengths) : void 0;
+        if (!P) {
+          return null;
+        }
+        for (const T of [multiply_1.divide(P, bignum_1.integer(2)), P]) {
+          const growth = jumps.map((p) => multiply_1.multiply(derivative_1.derivative(defs_1.cadr(p), t), T));
+          if (!growth.every(is_1.isinteger)) {
+            continue;
+          }
+          const later = jumps.reduce((g, p, k) => subst_1.subst(g, list_1.makeList(defs_1.car(p), eval_1.Eval(subst_1.subst(defs_1.cadr(p), t, add_1.add(t, T)))), add_1.add(p, growth[k])), eval_1.Eval(subst_1.subst(f, t, add_1.add(t, T))));
+          for (const c of [1, -1]) {
+            const d = add_1.subtract(eval_1.Eval(later), multiply_1.multiply(bignum_1.integer(c), f));
+            if (find_1.Find(d, t)) {
+              continue;
+            }
+            const parts = (fourier_1.pieces(f, t, defs_1.Constants.zero, T) || []).map((p) => fourier_1.integrate(multiply_1.multiply(p.f, misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, t)))), t, p.lo, p.hi));
+            if (!parts.length || parts.includes(null)) {
+              return null;
+            }
+            const delay = misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, T)));
+            const total = add_1.add(sum(parts), multiply_1.divide(multiply_1.multiply(d, delay), s));
+            return multiply_1.divide(total, add_1.subtract(defs_1.Constants.one, multiply_1.multiply(bignum_1.integer(c), delay)));
+          }
+        }
+        return null;
       }
       function rewritten(f, t, s) {
         if (overPower(f, t)) {
@@ -20267,7 +20315,7 @@
     "bazel-out/k8-fastbuild/bin/sources/fourier.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
+      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.integrate = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -20547,6 +20595,7 @@
         const viaExp = attempt(call(defs_1.CIRCEXP, f));
         return viaExp && (complex || !find_1.Find(viaExp, i())) ? viaExp : null;
       }
+      exports.integrate = integrate;
       function period(P) {
         const [a, b] = P === symbol_1.symbol(defs_1.NIL) ? [multiply_1.negate(pi()), pi()] : defs_1.istensor(P) && P.tensor.nelem === 2 ? [P.tensor.elem[0], P.tensor.elem[1]] : [multiply_1.negate(P), P];
         if (is_1.isZeroAtomOrTensor(add_1.subtract(b, a))) {
