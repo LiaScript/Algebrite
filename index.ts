@@ -367,6 +367,7 @@ const builtin_fns = [
   'fresnelc',
   'digamma',
   'besseli',
+  'besselk',
   'beta',
   'chebyshevt',
   'chebyshevu',

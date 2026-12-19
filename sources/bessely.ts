@@ -4,6 +4,7 @@ import {
   cadr,
   Constants,
   isdouble,
+  isNumericAtom,
   isrational,
   U
 } from '../runtime/defs';
@@ -11,7 +12,7 @@ import { stop } from '../runtime/run';
 import { yn } from '../runtime/otherCFunctions';
 import { symbol } from "../runtime/symbol";
 import { isInteger } from './assume';
-import { double, nativeInt } from './bignum';
+import { double, nativeDouble, nativeInt } from './bignum';
 import { Eval } from './eval';
 import { infinitySign } from './infinity';
 import { isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
@@ -49,9 +50,8 @@ export function bessely(p1: U, p2: U): U {
 function yybessely(X: U, N: U): U {
   const n = nativeInt(N);
 
-  if (isdouble(X) && !isNaN(n)) {
-    const d = yn(n, X.d);
-    return double(d);
+  if (isdouble(X) && (!isNaN(n) || (isNumericAtom(N) && X.d > 0))) {
+    return double(yn(nativeDouble(N), X.d));
   }
 
   // the pole, like bessely(0,0.0): left symbolic, x*bessely(1,x) was 0 at 0

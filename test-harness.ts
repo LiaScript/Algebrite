@@ -294,7 +294,12 @@ const JS: { [name: string]: unknown } = {
     return angles.reduce((sum, u) => sum + cos(n * u - t * sin(u)), 0) / 60;
   },
   // the integral up to 12/t+n is the one to infinity
+  besselk: (n: number, t: number) => area((u) => exp(-t * cosh(u)) * cosh(n * u), Math.acosh(1 + (40 + 5 * n) / t)),
   bessely: (n: number, t: number) => {
+    if (n % 1) {
+      const c = Math.PI * n;
+      return (besselSeries(n, t, -1) * cos(c) - besselSeries(-n, t, -1)) / sin(c);
+    }
     const wave = area((u) => sin(t * sin(u) - n * u), Math.PI);
     const end = Math.asinh((40 + 5 * n) / t);
     return (wave - area((u) => (exp(n * u) + (-1) ** n * exp(-n * u)) * exp(-t * sinh(u)), end)) / Math.PI;

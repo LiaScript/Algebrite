@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.besselj = exports.Eval_besselj = void 0;
+exports.hasClosedForm = exports.besselj = exports.Eval_besselj = void 0;
 const defs_1 = require("../runtime/defs");
 const otherCFunctions_1 = require("../runtime/otherCFunctions");
+const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const assume_1 = require("./assume");
@@ -64,12 +65,23 @@ function besselj(p1, p2) {
     return yybesselj(p1, p2);
 }
 exports.besselj = besselj;
+// Orders n+1/2 in terms of sin and cos, besseli and besselk with exp: up to
+// 41/2, the recursion takes twice as long for every step, and not for a
+// number x below the order, where the terms cancel: float(besselj(21/2,1/100))
+// was wrong.
+function hasClosedForm(N, X) {
+    if (N.k !== defs_1.NUM || !defs_1.MEQUAL(N.b, 2)) {
+        return false;
+    }
+    const n = Math.abs(bignum_1.nativeDouble(N));
+    return n === 0.5 || (n < 21 && !(defs_1.isNumericAtom(X) && Math.abs(bignum_1.nativeDouble(X)) < n));
+}
+exports.hasClosedForm = hasClosedForm;
 function yybesselj(X, N) {
     const n = bignum_1.nativeInt(N);
     // numerical result
-    if (defs_1.isdouble(X) && !isNaN(n)) {
-        const d = otherCFunctions_1.jn(n, X.d);
-        return bignum_1.double(d);
+    if (defs_1.isdouble(X) && (!isNaN(n) || (defs_1.isNumericAtom(N) && X.d > 0))) {
+        return bignum_1.double(otherCFunctions_1.jn(bignum_1.nativeDouble(N), X.d));
     }
     // the oscillation dies off like 1/sqrt(x)
     if (defs_1.isrational(N) && (infinity_1.infinitySign(X) > 0 || (infinity_1.infinitySign(X) < 0 && is_1.isinteger(N)))) {
@@ -83,8 +95,15 @@ function yybesselj(X, N) {
     if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {
         return defs_1.Constants.zero;
     }
+    if (is_1.isZeroAtomOrTensor(X) && is_1.isnegativenumber(N)) {
+        run_1.stop('divide by zero'); // the pole: 0*besselj(-1/3,0) is not 0
+    }
+    // J_n(-x) = (-x)^n/x^n J_n(x), also for (2/(pi*x))^(1/2) below
+    if (is_1.isnegativeterm(X)) {
+        return multiply_1.multiply(multiply_1.multiply(power_1.power(X, N), power_1.power(multiply_1.negate(X), multiply_1.negate(N))), besselj(multiply_1.negate(X), N));
+    }
     // half arguments
-    if (N.k === defs_1.NUM && defs_1.MEQUAL(N.q.b, 2)) {
+    if (hasClosedForm(N, X)) {
         // n = 1/2
         if (defs_1.MEQUAL(N.q.a, 1)) {
             const twoOverPi = defs_1.defs.evaluatingAsFloats
@@ -102,10 +121,6 @@ function yybesselj(X, N) {
         // J_n(x) = (2/x) (n-sgn(n)) J_(n-sgn(n))(x) - J_(n-2*sgn(n))(x)
         const SGN = bignum_1.integer(defs_1.MSIGN(N.q.a));
         return add_1.subtract(multiply_1.multiply(multiply_1.multiply(multiply_1.divide(bignum_1.integer(2), X), add_1.subtract(N, SGN)), besselj(X, add_1.subtract(N, SGN))), besselj(X, add_1.subtract(N, multiply_1.multiply(bignum_1.integer(2), SGN))));
-    }
-    //if 0 # test cases needed
-    if (is_1.isnegativeterm(X)) {
-        return multiply_1.multiply(multiply_1.multiply(power_1.power(multiply_1.negate(X), N), power_1.power(X, multiply_1.negate(N))), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, multiply_1.negate(X)));
     }
     if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
         return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), multiply_1.negate(N), X));

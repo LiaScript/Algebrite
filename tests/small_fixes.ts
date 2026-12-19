@@ -588,8 +588,8 @@ run_test([
   'float(bessely(0,1),30)',
   'Stop: float: cannot evaluate bessely(0,1) to 30 digits: no arbitrary precision for bessely',
 
-  'float(besselj(1/3,1),30)',
-  'Stop: float: cannot evaluate besselj(1/3,1) to 30 digits: no arbitrary precision for besselj of this order',
+  'float(besselj(2^(1/2),1),30)',
+  'Stop: float: cannot evaluate besselj(2^(1/2),1) to 30 digits: no arbitrary precision for besselj of this order',
 
   'float(f(2),20)',
   'Stop: float: cannot evaluate f(2) to 20 digits: no arbitrary precision for f',

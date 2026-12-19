@@ -1492,6 +1492,25 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/list.js
+  var require_list = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/list.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.makeList = void 0;
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      function makeList(...items) {
+        let node = symbol_1.symbol(defs_1.NIL);
+        for (let i = items.length - 1; i >= 0; i--) {
+          node = new defs_1.Cons(items[i], node);
+        }
+        return node;
+      }
+      exports.makeList = makeList;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/guess.js
   var require_guess = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/guess.js"(exports) {
@@ -6140,9 +6159,10 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/sources/besselj.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.besselj = exports.Eval_besselj = void 0;
+      exports.hasClosedForm = exports.besselj = exports.Eval_besselj = void 0;
       var defs_1 = require_defs();
       var otherCFunctions_1 = require_otherCFunctions();
+      var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var assume_1 = require_assume();
@@ -6165,11 +6185,18 @@ FACTOR=${p8}`);
         return yybesselj(p1, p2);
       }
       exports.besselj = besselj;
+      function hasClosedForm(N, X) {
+        if (N.k !== defs_1.NUM || !defs_1.MEQUAL(N.b, 2)) {
+          return false;
+        }
+        const n = Math.abs(bignum_1.nativeDouble(N));
+        return n === 0.5 || n < 21 && !(defs_1.isNumericAtom(X) && Math.abs(bignum_1.nativeDouble(X)) < n);
+      }
+      exports.hasClosedForm = hasClosedForm;
       function yybesselj(X, N) {
         const n = bignum_1.nativeInt(N);
-        if (defs_1.isdouble(X) && !isNaN(n)) {
-          const d = otherCFunctions_1.jn(n, X.d);
-          return bignum_1.double(d);
+        if (defs_1.isdouble(X) && (!isNaN(n) || defs_1.isNumericAtom(N) && X.d > 0)) {
+          return bignum_1.double(otherCFunctions_1.jn(bignum_1.nativeDouble(N), X.d));
         }
         if (defs_1.isrational(N) && (infinity_1.infinitySign(X) > 0 || infinity_1.infinitySign(X) < 0 && is_1.isinteger(N))) {
           return defs_1.Constants.zero;
@@ -6180,7 +6207,13 @@ FACTOR=${p8}`);
         if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {
           return defs_1.Constants.zero;
         }
-        if (N.k === defs_1.NUM && defs_1.MEQUAL(N.q.b, 2)) {
+        if (is_1.isZeroAtomOrTensor(X) && is_1.isnegativenumber(N)) {
+          run_1.stop("divide by zero");
+        }
+        if (is_1.isnegativeterm(X)) {
+          return multiply_1.multiply(multiply_1.multiply(power_1.power(X, N), power_1.power(multiply_1.negate(X), multiply_1.negate(N))), besselj(multiply_1.negate(X), N));
+        }
+        if (hasClosedForm(N, X)) {
           if (defs_1.MEQUAL(N.q.a, 1)) {
             const twoOverPi = defs_1.defs.evaluatingAsFloats ? bignum_1.double(2 / Math.PI) : multiply_1.divide(bignum_1.integer(2), symbol_1.symbol(defs_1.PI));
             return multiply_1.multiply(power_1.power(multiply_1.divide(twoOverPi, X), bignum_1.rational(1, 2)), sin_1.sine(X));
@@ -6191,9 +6224,6 @@ FACTOR=${p8}`);
           }
           const SGN = bignum_1.integer(defs_1.MSIGN(N.q.a));
           return add_1.subtract(multiply_1.multiply(multiply_1.multiply(multiply_1.divide(bignum_1.integer(2), X), add_1.subtract(N, SGN)), besselj(X, add_1.subtract(N, SGN))), besselj(X, add_1.subtract(N, multiply_1.multiply(bignum_1.integer(2), SGN))));
-        }
-        if (is_1.isnegativeterm(X)) {
-          return multiply_1.multiply(multiply_1.multiply(power_1.power(multiply_1.negate(X), N), power_1.power(X, multiply_1.negate(N))), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), N, multiply_1.negate(X)));
         }
         if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
           return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), list_1.makeList(symbol_1.symbol(defs_1.BESSELJ), multiply_1.negate(N), X));
@@ -6304,9 +6334,11 @@ FACTOR=${p8}`);
       exports.besseli = exports.Eval_besseli = void 0;
       var defs_1 = require_defs();
       var otherCFunctions_1 = require_otherCFunctions();
+      var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
       var assume_1 = require_assume();
+      var besselj_1 = require_besselj();
       var bignum_1 = require_bignum();
       var cosh_1 = require_cosh();
       var eval_1 = require_eval();
@@ -6327,11 +6359,14 @@ FACTOR=${p8}`);
           N = bignum_1.rational(2 * N.d, 2);
         }
         const n = bignum_1.nativeInt(N);
-        if (defs_1.isdouble(x) && !isNaN(n)) {
-          return bignum_1.double(otherCFunctions_1.besselI(n, x.d));
+        if (defs_1.isdouble(x) && (!isNaN(n) || defs_1.isNumericAtom(N) && x.d > 0)) {
+          return bignum_1.double(otherCFunctions_1.besselI(bignum_1.nativeDouble(N), x.d));
         }
         if ((infinity_1.infinitySign(x) < 0 || is_1.isnegativeterm(x)) && assume_1.isInteger(N) === true) {
           return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), besseli(multiply_1.negate(x), N));
+        }
+        if (is_1.isnegativeterm(x) && defs_1.isNumericAtom(N)) {
+          return multiply_1.multiply(multiply_1.multiply(power_1.power(x, N), power_1.power(multiply_1.negate(x), multiply_1.negate(N))), besseli(multiply_1.negate(x), N));
         }
         if (infinity_1.infinitySign(x) > 0) {
           return symbol_1.symbol(defs_1.INF);
@@ -6343,8 +6378,11 @@ FACTOR=${p8}`);
           if (!isNaN(n) || is_1.ispositivenumber(N)) {
             return defs_1.Constants.zero;
           }
+          if (is_1.isnegativenumber(N)) {
+            run_1.stop("divide by zero");
+          }
         }
-        if (defs_1.isrational(N) && defs_1.MEQUAL(N.b, 2)) {
+        if (besselj_1.hasClosedForm(N, x)) {
           return halfOrder(x, N);
         }
         if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {
@@ -6367,110 +6405,59 @@ FACTOR=${p8}`);
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/gamma.js
-  var require_gamma = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/gamma.js"(exports) {
+  // bazel-out/k8-fastbuild/bin/sources/besselk.js
+  var require_besselk = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/besselk.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.lanczos = exports.gamma = exports.Eval_gamma = void 0;
+      exports.besselk = exports.Eval_besselk = void 0;
       var defs_1 = require_defs();
+      var otherCFunctions_1 = require_otherCFunctions();
       var run_1 = require_run();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
+      var besselj_1 = require_besselj();
       var bignum_1 = require_bignum();
       var eval_1 = require_eval();
-      var factorial_1 = require_factorial();
+      var infinity_1 = require_infinity();
       var is_1 = require_is();
       var list_1 = require_list();
+      var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
-      var sin_1 = require_sin();
-      var misc_1 = require_misc();
-      function Eval_gamma(p1) {
-        misc_1.checkArgCount(p1, 1);
-        return gamma(eval_1.Eval(defs_1.cadr(p1)));
+      function Eval_besselk(p1) {
+        misc_1.checkArgCount(p1, 2);
+        return besselk(eval_1.Eval(defs_1.caddr(p1)), eval_1.Eval(defs_1.cadr(p1)));
       }
-      exports.Eval_gamma = Eval_gamma;
-      function gamma(p1) {
-        return gammaf(p1);
+      exports.Eval_besselk = Eval_besselk;
+      function besselk(x, N) {
+        if (is_1.isZeroAtomOrTensor(x)) {
+          run_1.stop("besselk: x must be positive");
+        }
+        if (defs_1.isdouble(x) && x.d > 0 && defs_1.isNumericAtom(N)) {
+          return bignum_1.double(otherCFunctions_1.besselK(bignum_1.nativeDouble(N), x.d));
+        }
+        if (is_1.isnegativeterm(N)) {
+          return besselk(x, multiply_1.negate(N));
+        }
+        if (infinity_1.infinitySign(x) > 0) {
+          return defs_1.Constants.zero;
+        }
+        if (!is_1.isnegativeterm(x) && besselj_1.hasClosedForm(N, x)) {
+          return halfOrder(x, N);
+        }
+        return list_1.makeList(symbol_1.usr_symbol(defs_1.BESSELK), N, x);
       }
-      exports.gamma = gamma;
-      function gammaf(p1) {
-        if (is_1.isZeroAtomOrTensor(p1) || is_1.isinteger(p1) && is_1.isnegativeterm(p1)) {
-          run_1.stop("divide by zero");
+      exports.besselk = besselk;
+      function halfOrder(x, N) {
+        if (is_1.isplusone(multiply_1.multiply(bignum_1.integer(2), N))) {
+          const front = power_1.power(multiply_1.divide(defs_1.Constants.Pi(), multiply_1.multiply(bignum_1.integer(2), x)), bignum_1.rational(1, 2));
+          return multiply_1.multiply(front, misc_1.exponential(multiply_1.negate(x)));
         }
-        if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.a, 1) && defs_1.MEQUAL(p1.q.b, 2)) {
-          return power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2));
-        }
-        if (is_1.isposint(p1)) {
-          return factorial_1.factorial(add_1.subtract(p1, defs_1.Constants.one));
-        }
-        if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.b, 2) && is_1.ispositivenumber(p1)) {
-          const n = add_1.subtract(p1, bignum_1.rational(1, 2));
-          return n.q.a.gt(1e4) ? list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1) : multiply_1.multiply(multiply_1.divide(factorial_1.factorial(multiply_1.multiply(bignum_1.integer(2), n)), multiply_1.multiply(power_1.power(bignum_1.integer(4), n), factorial_1.factorial(n))), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2)));
-        }
-        if (defs_1.isdouble(p1)) {
-          if (p1.d === -Infinity) {
-            return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
-          }
-          if (p1.d <= 0 && Number.isInteger(p1.d)) {
-            run_1.stop("divide by zero");
-          }
-          return bignum_1.double(lanczos(p1.d));
-        }
-        if (is_1.isnegativeterm(p1)) {
-          return multiply_1.divide(multiply_1.multiply(defs_1.Constants.Pi(), defs_1.Constants.negOne), multiply_1.multiply(multiply_1.multiply(sin_1.sine(multiply_1.multiply(defs_1.Constants.Pi(), p1)), p1), gamma(multiply_1.negate(p1))));
-        }
-        if (defs_1.isadd(p1)) {
-          return gamma_of_sum(p1);
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
+        const inner = add_1.subtract(N, defs_1.Constants.one);
+        const factor = multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), inner), x);
+        return add_1.add(besselk(x, add_1.subtract(inner, defs_1.Constants.one)), multiply_1.multiply(factor, besselk(x, inner)));
       }
-      function gamma_of_sum(p1) {
-        const p3 = defs_1.cdr(p1);
-        if (defs_1.isrational(defs_1.car(p3)) && defs_1.MEQUAL(defs_1.car(p3).q.a, 1) && defs_1.MEQUAL(defs_1.car(p3).q.b, 1)) {
-          return multiply_1.multiply(defs_1.cadr(p3), gamma(defs_1.cadr(p3)));
-        }
-        if (defs_1.isrational(defs_1.car(p3)) && defs_1.MEQUAL(defs_1.car(p3).q.a, -1) && defs_1.MEQUAL(defs_1.car(p3).q.b, 1)) {
-          return multiply_1.divide(gamma(defs_1.cadr(p3)), add_1.add(defs_1.cadr(p3), defs_1.Constants.negOne));
-        }
-        return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
-      }
-      var LANCZOS = [
-        0.9999999999998099,
-        676.5203681218851,
-        -1259.1392167224028,
-        771.3234287776531,
-        -176.6150291621406,
-        12.507343278686905,
-        -0.13857109526572012,
-        9984369578019572e-21,
-        15056327351493116e-23
-      ];
-      function lanczos(x) {
-        if (Number.isInteger(x) && x > 0 && x < 172) {
-          let f = 1;
-          for (let i = 2; i < x; i++) {
-            f *= i;
-          }
-          return f;
-        }
-        if (x > 172) {
-          return Infinity;
-        }
-        if (x < 0.5) {
-          return Math.PI / (Math.sin(Math.PI * x) * lanczos(1 - x));
-        }
-        x -= 1;
-        let a = LANCZOS[0];
-        const t = x + 7.5;
-        for (let i = 1; i < 9; i++) {
-          a += LANCZOS[i] / (x + i);
-        }
-        const half = Math.pow(t, (x + 0.5) / 2);
-        return Math.sqrt(2 * Math.PI) * half * Math.exp(-t) * half * a;
-      }
-      exports.lanczos = lanczos;
     }
   });
 
@@ -7363,6 +7350,7 @@ FACTOR=${p8}`);
       var add_1 = require_add();
       var bignum_1 = require_bignum();
       var besseli_1 = require_besseli();
+      var besselk_1 = require_besselk();
       var eval_1 = require_eval();
       var float_1 = require_float();
       var is_1 = require_is();
@@ -7465,6 +7453,14 @@ FACTOR=${p8}`);
           const I = (k) => besseli_1.besseli(x, add_1.add(n, bignum_1.integer(k)));
           const slope = is_1.isZeroAtomOrTensor(n) ? I(1) : atZero && is_1.isposint(n) ? multiply_1.divide(add_1.add(I(-1), I(1)), bignum_1.integer(2)) : add_1.subtract(I(-1), multiply_1.multiply(multiply_1.divide(n, x), p));
           return multiply_1.multiply(slope, dx(x));
+        }
+        if (name === defs_1.BESSELK) {
+          const [n, x] = [defs_1.cadr(p), defs_1.caddr(p)];
+          if (!is_1.isZeroAtomOrTensor(dx(n))) {
+            return void 0;
+          }
+          const slope = is_1.isZeroAtomOrTensor(n) ? besselk_1.besselk(x, defs_1.Constants.one) : add_1.add(besselk_1.besselk(x, add_1.subtract(n, defs_1.Constants.one)), multiply_1.multiply(multiply_1.divide(n, x), p));
+          return multiply_1.negate(multiply_1.multiply(slope, dx(x)));
         }
         if (name === "lambertw") {
           if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
@@ -7940,9 +7936,8 @@ FACTOR=${p8}`);
       exports.bessely = bessely;
       function yybessely(X, N) {
         const n = bignum_1.nativeInt(N);
-        if (defs_1.isdouble(X) && !isNaN(n)) {
-          const d = otherCFunctions_1.yn(n, X.d);
-          return bignum_1.double(d);
+        if (defs_1.isdouble(X) && (!isNaN(n) || defs_1.isNumericAtom(N) && X.d > 0)) {
+          return bignum_1.double(otherCFunctions_1.yn(bignum_1.nativeDouble(N), X.d));
         }
         if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {
           run_1.stop("bessely: x must be positive");
@@ -10769,7 +10764,7 @@ FACTOR=${p8}`);
         if (defs_1.isfactorial(p) || isFn(p, "gamma") || isFn(p, "Gamma")) {
           return stirling(p, X);
         }
-        if (isFn(p, defs_1.BESSELI) && !find_1.Find(defs_1.cadr(p), X)) {
+        if ((isFn(p, defs_1.BESSELI) || isFn(p, defs_1.BESSELK)) && !find_1.Find(defs_1.cadr(p), X)) {
           return bessel(p, X);
         }
         if (defs_1.ispower(p)) {
@@ -10832,17 +10827,23 @@ FACTOR=${p8}`);
         if (!L || !inverse) {
           return void 0;
         }
+        const isK = isFn(p, defs_1.BESSELK);
         const mu = multiply_1.multiply(bignum_1.integer(4), power_1.power(defs_1.cadr(p), bignum_1.integer(2)));
         let a = constant(defs_1.Constants.one);
         let S = a;
         for (let k = 1; k <= 3; k++) {
-          a = scale(product(a, inverse), multiply_1.divide(add_1.subtract(bignum_1.integer(Math.pow(2 * k - 1, 2)), mu), bignum_1.integer(8 * k)));
+          const c = multiply_1.divide(add_1.subtract(bignum_1.integer(Math.pow(2 * k - 1, 2)), mu), bignum_1.integer(8 * k));
+          a = scale(product(a, inverse), isK ? multiply_1.negate(c) : c);
           S = sum(S, a);
         }
         const square = product(inverse, inverse);
         const correction = logOfSeries(sum(S, { terms: [], err: product(square, square).terms[0].o }));
-        const front = add_1.add(log_1.logarithm(bignum_1.integer(2)), log_1.logarithm(symbol_1.symbol(defs_1.PI)));
-        return correction && { log: [scale(L, bignum_1.rational(-1, 2)), constant(multiply_1.divide(front, bignum_1.integer(-2))), correction].reduce(sum, g), sign: 1 };
+        const pi = log_1.logarithm(symbol_1.symbol(defs_1.PI));
+        const front = multiply_1.divide(add_1.add(log_1.logarithm(bignum_1.integer(2)), isK ? multiply_1.negate(pi) : pi), bignum_1.integer(-2));
+        return correction && {
+          log: [scale(L, bignum_1.rational(-1, 2)), constant(front), correction].reduce(sum, isK ? scale(g, defs_1.Constants.negOne) : g),
+          sign: 1
+        };
       }
       function limitOf(s) {
         const zero = [0, 0];
@@ -10892,7 +10893,7 @@ FACTOR=${p8}`);
       exports.asymptoticLimit = asymptoticLimit;
       var equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
       function growsFast(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic", "polygamma", defs_1.BESSELI].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
+        return defs_1.iscons(p) && find_1.Find(p, X) && (defs_1.isfactorial(p) || defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X) || ["gamma", "Gamma", "digamma", "harmonic", "polygamma", defs_1.BESSELI, defs_1.BESSELK].some((name) => isFn(p, name)) || p.tail().some((q) => growsFast(q, X)));
       }
       exports.growsFast = growsFast;
     }
@@ -11112,7 +11113,7 @@ FACTOR=${p8}`);
         try {
           return regularTaylor(F, X, k, A, (f) => byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A)));
         } catch (e) {
-          const hasLog = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci"), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f));
+          const hasLog = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci"), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELK)].some((f) => find_1.Find(F, f));
           const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
           if (q !== void 0) {
             return q;
@@ -11128,7 +11129,7 @@ FACTOR=${p8}`);
         }
       }
       function hasSymbolicOrder(p, X) {
-        return defs_1.iscons(p) && find_1.Find(p, X) && ([symbol_1.symbol(defs_1.BESSELJ), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELI)].includes(defs_1.car(p)) && assume_1.hasSymbol(defs_1.cadr(p)) || p.tail().some((q) => hasSymbolicOrder(q, X)));
+        return defs_1.iscons(p) && find_1.Find(p, X) && ([symbol_1.symbol(defs_1.BESSELJ), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELI), symbol_1.usr_symbol(defs_1.BESSELK)].includes(defs_1.car(p)) && assume_1.hasSymbol(defs_1.cadr(p)) || p.tail().some((q) => hasSymbolicOrder(q, X)));
       }
       function finiteLimit(F, X, A) {
         const L = limit_1.limit(F, X, A, [1, -1]);
@@ -11351,6 +11352,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var abs_1 = require_abs();
       var asymptotic_1 = require_asymptotic();
+      var besseli_1 = require_besseli();
       var besselj_1 = require_besselj();
       var bignum_1 = require_bignum();
       var coeff_1 = require_coeff();
@@ -11522,7 +11524,7 @@ FACTOR=${p8}`);
             return r;
           }
         }
-        if ([symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci"), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
+        if ([symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci"), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELK)].some((f) => find_1.Find(F, f))) {
           const G = regularizePoles(F, X, A);
           if (G !== F) {
             return limit(G, X, A, sides);
@@ -12328,7 +12330,7 @@ FACTOR=${p8}`);
       function regularizePoles(F, X, A) {
         const digamma = symbol_1.usr_symbol("digamma");
         const [Ei, Ci] = [symbol_1.usr_symbol("Ei"), symbol_1.usr_symbol("Ci")];
-        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, symbol_1.usr_symbol("polygamma"), Ei, Ci, symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
+        if (![symbol_1.symbol(defs_1.TAN), symbol_1.symbol(defs_1.GAMMA), digamma, symbol_1.usr_symbol("polygamma"), Ei, Ci, symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELK)].some((f) => find_1.Find(F, f))) {
           return F;
         }
         const walk = (p) => {
@@ -12337,10 +12339,11 @@ FACTOR=${p8}`);
           }
           const head = defs_1.car(p);
           const args = p.tail().map(walk);
-          const argument = head === symbol_1.symbol(defs_1.BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
+          const isK = head === symbol_1.usr_symbol(defs_1.BESSELK);
+          const argument = isK || head === symbol_1.symbol(defs_1.BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
           if (argument !== INDETERMINATE && is_1.isZeroAtomOrTensor(argument)) {
             const n = bignum_1.nativeInt(args[0]);
-            return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : list_1.makeList(head, ...args);
+            return n >= 0 && n <= 20 ? (isK ? besselkAtZero : besselyAtZero)(n, args[1]) : list_1.makeList(head, ...args);
           }
           if (misc_1.equal(head, symbol_1.usr_symbol("polygamma")) && args.length === 2) {
             const at2 = tryEvalAt(args[1], X, A);
@@ -12383,14 +12386,27 @@ FACTOR=${p8}`);
       }
       exports.regularizePoles = regularizePoles;
       function besselyAtZero(n, g) {
+        const { log, poles, rest } = besselTermsAtZero(n, g, besselj_1.besselj);
+        const signed = rest.map((p, k) => multiply_1.multiply(bignum_1.integer(Math.pow(-1, k)), p));
+        return multiply_1.divide([...poles, ...signed].reduce(add_1.subtract, log), defs_1.Constants.Pi());
+      }
+      function besselTermsAtZero(n, g, f) {
         const h = multiply_1.divide(g, bignum_1.integer(2));
         const fact = (k) => factorial_1.factorial(bignum_1.integer(k));
         const H = (k) => [...Array(k).keys()].reduce((sum, j) => add_1.add(sum, bignum_1.rational(1, j + 1)), defs_1.Constants.zero);
         const gamma = multiply_1.negate(list_1.makeList(symbol_1.usr_symbol("digamma"), defs_1.Constants.one));
-        const log = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), add_1.add(log_1.logarithm(h), gamma)), besselj_1.besselj(g, bignum_1.integer(n)));
+        const log = multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), add_1.add(log_1.logarithm(h), gamma)), f(g, bignum_1.integer(n)));
         const poles = [...Array(n).keys()].map((k) => multiply_1.multiply(multiply_1.divide(fact(n - k - 1), fact(k)), power_1.power(h, bignum_1.integer(2 * k - n))));
-        const rest = [0, 1, 2, 3, 4].map((k) => multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(Math.pow(-1, k)), add_1.add(H(k), H(n + k))), multiply_1.multiply(fact(k), fact(n + k))), power_1.power(h, bignum_1.integer(2 * k + n))));
-        return multiply_1.divide([...poles, ...rest].reduce(add_1.subtract, log), defs_1.Constants.Pi());
+        const rest = [0, 1, 2, 3, 4].map((k) => multiply_1.multiply(multiply_1.divide(add_1.add(H(k), H(n + k)), multiply_1.multiply(fact(k), fact(n + k))), power_1.power(h, bignum_1.integer(2 * k + n))));
+        return { log, poles, rest };
+      }
+      function besselkAtZero(n, g) {
+        const { log, poles, rest } = besselTermsAtZero(n, g, besseli_1.besseli);
+        const half = (k) => bignum_1.rational(Math.pow(-1, k), 2);
+        return [
+          ...poles.map((p, k) => multiply_1.multiply(half(k), p)),
+          ...rest.map((p) => multiply_1.multiply(half(n), p))
+        ].reduce(add_1.add, multiply_1.multiply(half(n + 1), log));
       }
       function hasWave(p, X, A, side) {
         if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
@@ -19219,6 +19235,7 @@ FACTOR=${p8}`);
       var symbol_1 = require_symbol();
       var arctan_1 = require_arctan();
       var besseli_1 = require_besseli();
+      var besselk_1 = require_besselk();
       var eval_1 = require_eval();
       var fourier_1 = require_fourier();
       var gamma_1 = require_gamma();
@@ -19265,6 +19282,7 @@ FACTOR=${p8}`);
             zeta: zeta_1.Eval_zeta,
             bernoulli: zeta_1.Eval_bernoulli,
             besseli: besseli_1.Eval_besseli,
+            besselk: besselk_1.Eval_besselk,
             beta: special_1.Eval_beta,
             chebyshevt: special_1.evalChebyshev("chebyshevt"),
             chebyshevu: special_1.evalChebyshev("chebyshevu"),
@@ -25103,11 +25121,11 @@ FACTOR=${p8}`);
           }
           return w;
         }
-        hankel(n, x) {
+        hankel(n, x, b = 1) {
           let P = this.S;
           let Q = big_integer_1.default.zero;
           for (let a = this.S, k = 1; !a.isZero(); k++) {
-            const next = this.div(a.multiply(4 * n * n - Math.pow(2 * k - 1, 2)), x.multiply(8 * k));
+            const next = this.div(a.multiply(4 * n * n - Math.pow((2 * k - 1) * b, 2)), x.multiply(8 * k * b * b));
             if (next.abs().geq(a.abs())) {
               return void 0;
             }
@@ -25119,13 +25137,45 @@ FACTOR=${p8}`);
               P = P.add(term);
             }
           }
-          const c = x.subtract(this.pi().multiply(2 * n + 1).divide(4));
+          const c = x.subtract(this.pi().multiply(2 * n + b).divide(4 * b));
           const [sin, cos] = [this.sin(c), this.cos(c)];
           const scale = this.root(this.mul(this.pi(), x).divide(2), 2);
           return [
             this.div(this.mul(P, cos).subtract(this.mul(Q, sin)), scale),
             this.div(this.mul(P, sin).add(this.mul(Q, cos)), scale)
           ];
+        }
+        besselK(v, x) {
+          const order = this.toNumber(v);
+          this.checkSize(order, 1e3);
+          if (x.isZero()) {
+            throw new Error(POLE);
+          }
+          if (x.isNegative()) {
+            throw new Error("besselk is complex there");
+          }
+          this.checkSize(this.toNumber(x) * Math.LOG10E, 2500);
+          const z = x.divide(2);
+          if (this.mul(z, z).isZero()) {
+            if (order === 0) {
+              return this.log(z).add(this.eulerGamma()).negate();
+            }
+            const term = (w) => this.mul(this.gamma(w), this.exp(this.mul(w, this.log(z)).negate())).divide(2);
+            return order < 1 ? term(v).add(term(v.negate())) : term(v);
+          }
+          const h = this.S.multiply(3).divide(Math.ceil(this.P + order));
+          const [step, stepV] = [this.exp(h), this.exp(this.mul(h, v))];
+          const both = (e2) => e2.add(this.div(this.S, e2)).divide(2);
+          let sum = this.exp(x.negate()).divide(2);
+          let [e, ev] = [step, stepV];
+          for (let last = sum, rising = true; rising || !last.isZero(); ) {
+            const term = this.mul(this.exp(this.mul(x, both(e)).negate()), both(ev));
+            rising = term.gt(last);
+            last = term;
+            sum = sum.add(term);
+            [e, ev] = [this.mul(e, step), this.mul(ev, stepV)];
+          }
+          return this.mul(sum, h);
         }
         arcsin(x) {
           if (x.abs().gt(this.S)) {
@@ -25138,6 +25188,34 @@ FACTOR=${p8}`);
           return this.arctan(this.div(x, this.root(this.S.subtract(this.mul(x, x)), 2)));
         }
       };
+      function fractionalBessel(name, order, z, f) {
+        if (order.a.abs().gt(1e3) || order.b.gt(1e3) || z.isNegative()) {
+          throw new Error(`no arbitrary precision for ${name} of this order`);
+        }
+        const b = order.b.toJSNumber();
+        const series = (a2, isI) => {
+          const v = f.fromRatio(big_integer_1.default(a2), order.b);
+          const first = f.div(f.exp(f.mul(v, f.log(z.divide(2)))), f.gamma(v.add(f.S)));
+          const step = f.mul(z, z).multiply(b).divide(4);
+          return f.series(first, step, (k) => k * (a2 + b * k), () => 1, !isI, true);
+        };
+        const a = order.a.toJSNumber();
+        if (z.isZero()) {
+          if (a < 0 || name === defs_1.BESSELY) {
+            throw new Error(POLE);
+          }
+          return big_integer_1.default.zero;
+        }
+        const large = name === defs_1.BESSELI ? void 0 : f.hankel(a, z, b);
+        if (large) {
+          return large[name === defs_1.BESSELY ? 1 : 0];
+        }
+        if (name !== defs_1.BESSELY) {
+          return series(a, name === defs_1.BESSELI);
+        }
+        const angle = f.pi().multiply(a).divide(b);
+        return f.div(f.mul(series(a, false), f.cos(angle)).subtract(series(-a, false)), f.sin(angle));
+      }
       function evaluate(p, f) {
         if (defs_1.isrational(p)) {
           return f.fromRatio(p.a, p.b);
@@ -25284,10 +25362,17 @@ FACTOR=${p8}`);
               const sum = name === "fresnels" ? f.series(u, f.mul(u, u), (k) => 2 * k * (2 * k + 1), (k) => 4 * k + 3, true) : f.series(f.S, f.mul(u, u), (k) => (2 * k - 1) * 2 * k, (k) => 4 * k + 1, true);
               return f.mul(x(), sum);
             }
+            case defs_1.BESSELK: {
+              const order = defs_1.cadr(p);
+              return f.besselK(evaluate(order, f).abs(), evaluate(defs_1.caddr(p), f));
+            }
             case defs_1.BESSELI:
             case defs_1.BESSELY:
             case defs_1.BESSELJ: {
               const order = defs_1.cadr(p);
+              if (defs_1.isrational(order) && !is_1.isinteger(order)) {
+                return fractionalBessel(name, order, evaluate(defs_1.caddr(p), f), f);
+              }
               if (!is_1.isinteger(order) || order.a.abs().gt(1e3)) {
                 throw new Error(`no arbitrary precision for ${name} of this order`);
               }
@@ -27941,22 +28026,110 @@ FACTOR=${p8}`);
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/list.js
-  var require_list = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/list.js"(exports) {
+  // bazel-out/k8-fastbuild/bin/sources/gamma.js
+  var require_gamma = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/gamma.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.makeList = void 0;
+      exports.lanczos = exports.gamma = exports.Eval_gamma = void 0;
       var defs_1 = require_defs();
+      var run_1 = require_run();
       var symbol_1 = require_symbol();
-      function makeList(...items) {
-        let node = symbol_1.symbol(defs_1.NIL);
-        for (let i = items.length - 1; i >= 0; i--) {
-          node = new defs_1.Cons(items[i], node);
-        }
-        return node;
+      var add_1 = require_add();
+      var bignum_1 = require_bignum();
+      var eval_1 = require_eval();
+      var factorial_1 = require_factorial();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var multiply_1 = require_multiply();
+      var power_1 = require_power();
+      var sin_1 = require_sin();
+      var misc_1 = require_misc();
+      function Eval_gamma(p1) {
+        misc_1.checkArgCount(p1, 1);
+        return gamma(eval_1.Eval(defs_1.cadr(p1)));
       }
-      exports.makeList = makeList;
+      exports.Eval_gamma = Eval_gamma;
+      function gamma(p1) {
+        return gammaf(p1);
+      }
+      exports.gamma = gamma;
+      function gammaf(p1) {
+        if (is_1.isZeroAtomOrTensor(p1) || is_1.isinteger(p1) && is_1.isnegativeterm(p1)) {
+          run_1.stop("divide by zero");
+        }
+        if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.a, 1) && defs_1.MEQUAL(p1.q.b, 2)) {
+          return power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2));
+        }
+        if (is_1.isposint(p1)) {
+          return factorial_1.factorial(add_1.subtract(p1, defs_1.Constants.one));
+        }
+        if (defs_1.isrational(p1) && defs_1.MEQUAL(p1.q.b, 2) && is_1.ispositivenumber(p1)) {
+          const n = add_1.subtract(p1, bignum_1.rational(1, 2));
+          return n.q.a.gt(1e4) ? list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1) : multiply_1.multiply(multiply_1.divide(factorial_1.factorial(multiply_1.multiply(bignum_1.integer(2), n)), multiply_1.multiply(power_1.power(bignum_1.integer(4), n), factorial_1.factorial(n))), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(1, 2)));
+        }
+        if (defs_1.isdouble(p1)) {
+          if (p1.d === -Infinity) {
+            return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
+          }
+          if (p1.d <= 0 && Number.isInteger(p1.d)) {
+            run_1.stop("divide by zero");
+          }
+          return bignum_1.double(lanczos(p1.d));
+        }
+        if (is_1.isnegativeterm(p1)) {
+          return multiply_1.divide(multiply_1.multiply(defs_1.Constants.Pi(), defs_1.Constants.negOne), multiply_1.multiply(multiply_1.multiply(sin_1.sine(multiply_1.multiply(defs_1.Constants.Pi(), p1)), p1), gamma(multiply_1.negate(p1))));
+        }
+        if (defs_1.isadd(p1)) {
+          return gamma_of_sum(p1);
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
+      }
+      function gamma_of_sum(p1) {
+        const p3 = defs_1.cdr(p1);
+        if (defs_1.isrational(defs_1.car(p3)) && defs_1.MEQUAL(defs_1.car(p3).q.a, 1) && defs_1.MEQUAL(defs_1.car(p3).q.b, 1)) {
+          return multiply_1.multiply(defs_1.cadr(p3), gamma(defs_1.cadr(p3)));
+        }
+        if (defs_1.isrational(defs_1.car(p3)) && defs_1.MEQUAL(defs_1.car(p3).q.a, -1) && defs_1.MEQUAL(defs_1.car(p3).q.b, 1)) {
+          return multiply_1.divide(gamma(defs_1.cadr(p3)), add_1.add(defs_1.cadr(p3), defs_1.Constants.negOne));
+        }
+        return list_1.makeList(symbol_1.symbol(defs_1.GAMMA), p1);
+      }
+      var LANCZOS = [
+        0.9999999999998099,
+        676.5203681218851,
+        -1259.1392167224028,
+        771.3234287776531,
+        -176.6150291621406,
+        12.507343278686905,
+        -0.13857109526572012,
+        9984369578019572e-21,
+        15056327351493116e-23
+      ];
+      function lanczos(x) {
+        if (Number.isInteger(x) && x > 0 && x < 172) {
+          let f = 1;
+          for (let i = 2; i < x; i++) {
+            f *= i;
+          }
+          return f;
+        }
+        if (x > 172) {
+          return Infinity;
+        }
+        if (x < 0.5) {
+          return Math.PI / (Math.sin(Math.PI * x) * lanczos(1 - x));
+        }
+        x -= 1;
+        let a = LANCZOS[0];
+        const t = x + 7.5;
+        for (let i = 1; i < 9; i++) {
+          a += LANCZOS[i] / (x + i);
+        }
+        const half = Math.pow(t, (x + 0.5) / 2);
+        return Math.sqrt(2 * Math.PI) * half * Math.exp(-t) * half * a;
+      }
+      exports.lanczos = lanczos;
     }
   });
 
@@ -27965,8 +28138,9 @@ FACTOR=${p8}`);
     "bazel-out/k8-fastbuild/bin/runtime/otherCFunctions.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.besselI = exports.yn = exports.jn = exports.append = exports.isalnumorunderscore = exports.isalpha = exports.isdigit = exports.isspace = exports.clear_term = exports.doubleToReasonableString = exports.strcmp = void 0;
+      exports.besselK = exports.besselI = exports.yn = exports.jn = exports.append = exports.isalnumorunderscore = exports.isalpha = exports.isdigit = exports.isspace = exports.clear_term = exports.doubleToReasonableString = exports.strcmp = void 0;
       var bignum_1 = require_bignum();
+      var gamma_1 = require_gamma();
       var is_1 = require_is();
       var list_1 = require_list();
       var defs_1 = require_defs();
@@ -28089,6 +28263,9 @@ FACTOR=${p8}`);
       }
       exports.append = append;
       function jn(n, x) {
+        if (!Number.isInteger(n) && Number.isFinite(n)) {
+          return fractionalJY(n, x)[0];
+        }
         if (x === 0) {
           return n === 0 ? 1 : 0;
         }
@@ -28144,6 +28321,9 @@ FACTOR=${p8}`);
         if (!(x > 0)) {
           run_1.stop("bessely: x must be positive");
         }
+        if (!Number.isInteger(n) && Number.isFinite(n)) {
+          return fractionalJY(n, x)[1];
+        }
         if (x === Infinity) {
           return 0;
         }
@@ -28163,6 +28343,68 @@ FACTOR=${p8}`);
         return sign * (first - second) / Math.PI;
       }
       exports.yn = yn;
+      function sinPi(n) {
+        const whole = Math.round(n);
+        return (whole % 2 ? -1 : 1) * Math.sin(Math.PI * (n - whole));
+      }
+      var cosPi = (n) => sinPi(n + 0.5);
+      function fractionalJY(n, x) {
+        if (x === Infinity) {
+          return [0, 0];
+        }
+        if (n < 0) {
+          const [J, Y2] = fractionalJY(-n, x);
+          const [c, s] = [cosPi(n), sinPi(-n)];
+          return [(c && c * J) - s * Y2, s * J + (c && c * Y2)];
+        }
+        const m = n % 1;
+        const start = [m, m + 1].map((k) => hankelOrIntegral(k, x));
+        const up = (f) => {
+          let [a, b] = f;
+          for (let k = m + 1; k < n + 0.5; k++) {
+            run_1.check_esc_flag();
+            [a, b] = [b, b === -Infinity ? b : 2 * k / x * b - a];
+          }
+          return a;
+        };
+        const Y = up(start.map((f) => f[1]));
+        if (x * x / 4 <= n + 1) {
+          return [besselSeries(n, x, -1), Y];
+        }
+        if (n <= x) {
+          return [up(start.map((f) => f[0])), Y];
+        }
+        let [above, here, answer] = [0, 1, 0];
+        for (let k = n + Math.floor(Math.sqrt(160 * n)) + 10; k > m + 0.5; k--) {
+          run_1.check_esc_flag();
+          [above, here] = [here, 2 * k / x * here - above];
+          if (Math.abs(here) > 1e250) {
+            [above, here, answer] = [above, here, answer].map((v) => v * 1e-250);
+          }
+          if (Math.abs(k - 1 - n) < 0.5) {
+            answer = here;
+          }
+        }
+        const [J0, J1] = start.map((f) => f[0]);
+        return [Math.abs(J0) > Math.abs(J1) ? answer * (J0 / here) : answer * (J1 / above), Y];
+      }
+      function hankelOrIntegral(n, x) {
+        const big = x >= 25 ? hankel(n, x) : void 0;
+        if (big) {
+          return big;
+        }
+        let T = 1;
+        while (x * Math.sinh(T) - n * T < 50) {
+          T += 1;
+        }
+        const wave = (f) => tanhSinh((t) => f(n * t - x * Math.sin(t)), 0, Math.PI);
+        const tail = (sign) => tanhSinh((t) => Math.exp(sign * n * t - x * Math.sinh(t)), 0, T);
+        const down = tail(-1);
+        return [
+          (wave(Math.cos) - sinPi(n) * down) / Math.PI,
+          (-wave(Math.sin) - tail(1) - cosPi(n) * down) / Math.PI
+        ];
+      }
       function hankel(n, x) {
         const mu = 4 * n * n;
         let P = 1;
@@ -28170,7 +28412,11 @@ FACTOR=${p8}`);
         let a = 1;
         for (let k = 1; k < 1e3; k++) {
           const next = a * (mu - (2 * k - 1) * (2 * k - 1)) / (k * 8 * x);
-          if (Math.abs(next) >= Math.abs(a) || next === 0) {
+          if (next === 0) {
+            a = 0;
+            break;
+          }
+          if (Math.abs(next) >= Math.abs(a)) {
             break;
           }
           a = next;
@@ -28192,6 +28438,9 @@ FACTOR=${p8}`);
         return [scale * (P * cosC - Q * sinC), scale * (P * sinC + Q * cosC)];
       }
       function besselI(n, x) {
+        if (n < 0 && n % 1) {
+          return besselI(-n, x) + 2 / Math.PI * sinPi(-n) * besselK(n, x);
+        }
         n = Math.abs(n);
         const a = Math.abs(x);
         const sign = x < 0 && n % 2 ? -1 : 1;
@@ -28210,25 +28459,30 @@ FACTOR=${p8}`);
           return 0;
         }
         if (a >= 25) {
-          let term2 = 1;
-          let sum2 = 1;
-          for (let k = 1; Math.abs(term2) > 1e-17; k++) {
-            const next = term2 * (Math.pow(2 * k - 1, 2) - 4 * n * n) / (k * 8 * a);
-            if (Math.abs(next) >= Math.abs(term2)) {
-              sum2 = NaN;
+          let term = 1;
+          let sum = 1;
+          for (let k = 1; Math.abs(term) > 1e-17; k++) {
+            const next = term * (Math.pow(2 * k - 1, 2) - 4 * n * n) / (k * 8 * a);
+            if (Math.abs(next) >= Math.abs(term)) {
+              sum = NaN;
               break;
             }
-            term2 = next;
-            sum2 += term2;
+            term = next;
+            sum += term;
           }
-          if (!Number.isNaN(sum2)) {
-            return sign * Math.exp(a / 2) * (sum2 / Math.sqrt(2 * Math.PI * a)) * Math.exp(a / 2);
+          if (!Number.isNaN(sum)) {
+            return sign * Math.exp(a / 2) * (sum / Math.sqrt(2 * Math.PI * a)) * Math.exp(a / 2);
           }
         }
+        return sign * besselSeries(n, a, 1);
+      }
+      exports.besselI = besselI;
+      function besselSeries(n, a, s) {
         const [BIG, LOG_BIG] = [Math.pow(2, 800), 800];
         let scale = 0;
-        let term = 1;
-        for (let k = 1; k <= n; k++) {
+        const m = n % 1;
+        let term = m ? Math.pow(a / 2, m) / gamma_1.lanczos(m + 1) : 1;
+        for (let k = m + 1; k < n + 0.5; k++) {
           run_1.check_esc_flag();
           term *= a / 2 / k;
           if (term < 1 / BIG) {
@@ -28240,9 +28494,9 @@ FACTOR=${p8}`);
           }
         }
         let sum = term;
-        for (let k = 1; term > 1e-17 * sum; k++) {
+        for (let k = 1; Math.abs(term) > 1e-17 * sum; k++) {
           run_1.check_esc_flag();
-          term *= a / 2 / k * (a / 2 / (n + k));
+          term *= s * (a / 2 / k) * (a / 2 / (n + k));
           sum += term;
           if (sum > BIG) {
             sum /= BIG;
@@ -28250,9 +28504,41 @@ FACTOR=${p8}`);
             scale += LOG_BIG;
           }
         }
-        return sign * sum * Math.pow(2, scale / 2) * Math.pow(2, scale / 2);
+        return sum * Math.pow(2, scale / 2) * Math.pow(2, scale / 2);
       }
-      exports.besselI = besselI;
+      function besselK(n, x) {
+        if (!(x > 0)) {
+          run_1.stop("besselk: x must be positive");
+        }
+        n = Math.abs(n);
+        if (x === Infinity) {
+          return 0;
+        }
+        if (n === Infinity) {
+          return Infinity;
+        }
+        const T = Math.asinh(n / x);
+        const size = n * T - Math.hypot(n, x);
+        if (size < -760) {
+          return 0;
+        }
+        if (size > 720) {
+          return Infinity;
+        }
+        const below = (t) => n * (t - T) - 2 * x * Math.sinh((t + T) / 2) * Math.sinh((t - T) / 2);
+        const f = (t) => Math.exp(below(t)) * (1 + Math.exp(-2 * n * t));
+        let end = T + 1;
+        while (below(end) > -50) {
+          end += 1;
+        }
+        let begin = T;
+        while (begin > 0 && below(begin) > -50) {
+          begin -= 1;
+        }
+        const sum = (T ? tanhSinh(f, Math.max(begin, 0), T) : 0) + tanhSinh(f, T, end);
+        return Math.exp(size / 2) * (sum / 2) * Math.exp(size / 2);
+      }
+      exports.besselK = besselK;
       function tanhSinh(f, a, b) {
         const c = (a + b) / 2;
         const d = (b - a) / 2;
@@ -28274,6 +28560,7 @@ FACTOR=${p8}`);
           add(-k * h);
         }
         let I = h * sum;
+        let last = Infinity;
         for (let level = 1; level <= 16; level++) {
           h /= 2;
           for (let k = 1; k * h <= TMAX; k += 2) {
@@ -28281,10 +28568,11 @@ FACTOR=${p8}`);
             add(-k * h);
           }
           const next = h * sum;
-          if (level >= 3 && Math.abs(next - I) <= 1e-15 * h * abs) {
+          const change = Math.abs(next - I) / (h * abs);
+          if (level >= 3 && (change <= 1e-15 || change <= 1e-14 && change >= last)) {
             return next;
           }
-          I = next;
+          [I, last] = [next, change];
         }
         return I;
       }
@@ -31362,6 +31650,7 @@ FACTOR=${p8}`);
       var bignum_1 = require_bignum();
       var besseli_1 = require_besseli();
       var besselj_1 = require_besselj();
+      var besselk_1 = require_besselk();
       var bessely_1 = require_bessely();
       var coeff_1 = require_coeff();
       var denominator_1 = require_denominator();
@@ -31533,14 +31822,11 @@ FACTOR=${p8}`);
           return null;
         }
         const n = dsolve_1.stripAbs(simplify_1.simplify(multiply_1.divide(D, size)));
-        if (isModified && assume_1.isInteger(n) !== false) {
-          return null;
-        }
         const root = power_1.power(isModified ? multiply_1.negate(A) : A, bignum_1.rational(1, 2));
         const z = multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), root), size), power_1.power(x, half(m)));
-        const f = isModified ? besseli_1.besseli : besselj_1.besselj;
+        const [f, second] = isModified ? [besseli_1.besseli, besselk_1.besselk] : [besselj_1.besselj, bessely_1.bessely];
         return assume_1.withSign(x, "positive", () => [n, multiply_1.negate(n)].map((order, i) => {
-          const u = i === 1 && assume_1.isInteger(n) !== false ? bessely_1.bessely(z, n) : f(z, order);
+          const u = i === 1 && assume_1.isInteger(n) !== false ? second(z, n) : f(z, order);
           const y = simplify_1.simplify(multiply_1.multiply(power_1.power(x, bignum_1.rational(1, 2)), u));
           return defs_1.ismultiply(y) ? y.tail().filter((q) => find_1.Find(q, x)).reduce(multiply_1.multiply) : y;
         }));
@@ -38258,13 +38544,13 @@ FACTOR=${p8}`);
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.CIRCEXP = exports.CHOOSE = exports.CHECK = exports.CEILING = exports.BINOMIAL = exports.BINDING = exports.BESSELY = exports.BESSELJ = exports.BESSELI = exports.ATOMIZE = exports.ARG = exports.ARCTANH = exports.ARCTAN = exports.ARCSINH = exports.ARCSIN = exports.ARCCOSH = exports.ARCCOS = exports.APPROXRATIO = exports.APART = exports.AND = exports.ADJ = exports.ADD = exports.ABS = exports.SYM = exports.TENSOR = exports.STR = exports.DOUBLE = exports.NUM = exports.CONS = exports.Sym = exports.Tensor = exports.Str = exports.Double = exports.Num = exports.Cons = exports.BaseAtom = exports.avoidCalculatingPowersIntoArctans = exports.do_simplify_nested_radicals = exports.dontCreateNewRadicalsInDenominatorWhenEvalingMultiplication = exports.defs = exports.PRINTMODE_LIST = exports.PRINTMODE_HUMAN = exports.PRINTMODE_COMPUTER = exports.PRINTMODE_2DASCII = exports.PRINTMODE_LATEX = exports.PRINTOUTRESULT = exports.DEBUG = exports.NSYM = exports.version = exports.breakpoint = void 0;
-      exports.GAMMA = exports.FUNCTION = exports.FOR = exports.FLOOR = exports.FLOATF = exports.FILTER = exports.FACTORPOLY = exports.FACTORIAL = exports.FACTOR = exports.EXPSIN = exports.EXPCOS = exports.EXPAND = exports.EXP = exports.EVAL = exports.ERFC = exports.ERF = exports.EIGENVECTORS = exports.EIGENVALUES = exports.EIGENVEC = exports.EIGENVAL = exports.EIGEN = exports.DSOLVE = exports.DRAW = exports.DOT = exports.DO = exports.DIVISORS = exports.DIV = exports.DIRAC = exports.DIMENSIONOF = exports.DIM = exports.DET = exports.DERIVATIVE = exports.DENOMINATOR = exports.DEGREE = exports.DEFINT = exports.DECOMP = exports.COSH = exports.COS = exports.CONVERT = exports.CURL = exports.CROSS = exports.CONTRACT = exports.CONJ = exports.CONDENSE = exports.COFACTOR = exports.COEFF = exports.CLOCK = exports.CLEARPATTERNS = exports.CLEARALL = exports.CLEAR = void 0;
-      exports.OPERATOR = exports.NUMERATOR = exports.NUMBER = exports.NULLSPACE = exports.NROOTS = exports.NOT = exports.MULTIPLY = exports.MOD = exports.MIN = exports.MAX = exports.ISNONZERO = exports.ISNEGATIVE = exports.ISPOSITIVE = exports.ISREAL = exports.ASSUMPTIONS = exports.FORGET = exports.ASSUME = exports.AT = exports.INVLAPLACE = exports.LAPLACE = exports.NSOLVE = exports.TRIGSIMP = exports.TRIGEXPAND = exports.RANDOM = exports.SSD = exports.SD = exports.SVARIANCE = exports.VARIANCE = exports.MEDIAN = exports.MEAN = exports.MATRIXRANK = exports.LOOKUP = exports.LOG = exports.LIMIT = exports.LEGENDRE = exports.LEADING = exports.LCM = exports.LAGUERRE = exports.ISPRIME = exports.ISINTEGER = exports.INVG = exports.INV = exports.INTEGRAL = exports.INNER = exports.INDEX = exports.IMAG = exports.HILBERT = exports.HERMITE = exports.GROEBNER = exports.GCD = void 0;
-      exports.TESTLT = exports.TESTLE = exports.TESTGT = exports.TESTGE = exports.TESTEQ = exports.TEST = exports.TAYLOR = exports.TANH = exports.TAN = exports.SYMBOLSINFO = exports.SUM = exports.SUBST = exports.STOP = exports.SQRT = exports.SOLVE = exports.SHAPE = exports.SINH = exports.SIN = exports.SIMPLIFY = exports.SILENTPATTERN = exports.SGN = exports.SETQ = exports.ROOTS = exports.YYRECT = exports.RREF = exports.ROUND = exports.RESULTANT = exports.REAL = exports.RATIONALIZE = exports.RANK = exports.QUOTIENT = exports.QUOTE = exports.QUANTITY = exports.PRODUCT = exports.PRINTPLAIN = exports.PRINTLIST = exports.PRINTLATEX = exports.PRINTFULL = exports.PRINT2DASCII = exports.PRINT = exports.PRINT_LEAVE_X_ALONE = exports.PRINT_LEAVE_E_ALONE = exports.PRIME = exports.POWER = exports.POLAR = exports.PATTERNSINFO = exports.PATTERN = exports.PARTFRAC = exports.OUTER = exports.OR = void 0;
-      exports.C5 = exports.C4 = exports.C3 = exports.C2 = exports.C1 = exports.SYMBOL_X_UNDERSCORE = exports.SYMBOL_B_UNDERSCORE = exports.SYMBOL_A_UNDERSCORE = exports.SYMBOL_IDENTITY_MATRIX = exports.SYMBOL_Z = exports.SYMBOL_Y = exports.SYMBOL_X = exports.SYMBOL_T = exports.SYMBOL_S = exports.SYMBOL_R = exports.SYMBOL_N = exports.SYMBOL_J = exports.SYMBOL_I = exports.SYMBOL_D = exports.SYMBOL_C = exports.SYMBOL_B = exports.SYMBOL_A = exports.INF = exports.PI = exports.VERSION = exports.SECRETX = exports.METAX = exports.METAB = exports.METAA = exports.DRAWX = exports.YYE = exports.MAX_FIXED_PRINTOUT_DIGITS = exports.FORCE_FIXED_PRINTOUT = exports.ASSUME_REAL_VARIABLES = exports.BAKE = exports.AUTOEXPAND = exports.LAST_PLAIN_PRINT = exports.LAST_LIST_PRINT = exports.LAST_LATEX_PRINT = exports.LAST_FULL_PRINT = exports.LAST_2DASCII_PRINT = exports.LAST_PRINT = exports.LAST = exports.NIL = exports.BERNOULLI = exports.ZETA = exports.ZERO = exports.UNITS = exports.UNIT = exports.TRANSPOSE = void 0;
-      exports.isinnerordot = exports.isfactorial = exports.ispower = exports.ismultiply = exports.isadd = exports.caddaddr = exports.cdddaddr = exports.caddadr = exports.cddaddr = exports.cadaddr = exports.caddddr = exports.cddddr = exports.cadddr = exports.cdaddr = exports.caddar = exports.cadadr = exports.caaddr = exports.cdddr = exports.cddar = exports.cdadr = exports.cadar = exports.caddr = exports.caadr = exports.cddr = exports.cdar = exports.cadr = exports.caar = exports.cdr = exports.car = exports.issymbol = exports.isNumericAtomOrTensor = exports.istensor = exports.isstr = exports.isNumericAtom = exports.isdouble = exports.isrational = exports.iscons = exports.dotprod_unicode = exports.transpose_unicode = exports.logbuf = exports.mtotal = exports.primetab = exports.parse_time_simplifications = exports.predefinedSymbolsInGlobalScope_doNotTrackInDependencies = exports.MAXDIM = exports.MAX_CONSECUTIVE_APPLICATIONS_OF_SINGLE_RULE = exports.MAX_CONSECUTIVE_APPLICATIONS_OF_ALL_RULES = exports.MAXPRIMETAB = exports.E = exports.C6 = void 0;
-      exports.evalFloats = exports.noFloats = exports.evalPolar = exports.doexpand = exports.noexpand = exports.Constants = exports.$ = exports.reset_after_error = exports.MEQUAL = exports.MZERO = exports.MSIGN = exports.isidentitymatrix = exports.isinv = exports.istranspose = void 0;
+      exports.CHOOSE = exports.CHECK = exports.CEILING = exports.BINOMIAL = exports.BINDING = exports.BESSELY = exports.BESSELK = exports.BESSELJ = exports.BESSELI = exports.ATOMIZE = exports.ARG = exports.ARCTANH = exports.ARCTAN = exports.ARCSINH = exports.ARCSIN = exports.ARCCOSH = exports.ARCCOS = exports.APPROXRATIO = exports.APART = exports.AND = exports.ADJ = exports.ADD = exports.ABS = exports.SYM = exports.TENSOR = exports.STR = exports.DOUBLE = exports.NUM = exports.CONS = exports.Sym = exports.Tensor = exports.Str = exports.Double = exports.Num = exports.Cons = exports.BaseAtom = exports.avoidCalculatingPowersIntoArctans = exports.do_simplify_nested_radicals = exports.dontCreateNewRadicalsInDenominatorWhenEvalingMultiplication = exports.defs = exports.PRINTMODE_LIST = exports.PRINTMODE_HUMAN = exports.PRINTMODE_COMPUTER = exports.PRINTMODE_2DASCII = exports.PRINTMODE_LATEX = exports.PRINTOUTRESULT = exports.DEBUG = exports.NSYM = exports.version = exports.breakpoint = void 0;
+      exports.FUNCTION = exports.FOR = exports.FLOOR = exports.FLOATF = exports.FILTER = exports.FACTORPOLY = exports.FACTORIAL = exports.FACTOR = exports.EXPSIN = exports.EXPCOS = exports.EXPAND = exports.EXP = exports.EVAL = exports.ERFC = exports.ERF = exports.EIGENVECTORS = exports.EIGENVALUES = exports.EIGENVEC = exports.EIGENVAL = exports.EIGEN = exports.DSOLVE = exports.DRAW = exports.DOT = exports.DO = exports.DIVISORS = exports.DIV = exports.DIRAC = exports.DIMENSIONOF = exports.DIM = exports.DET = exports.DERIVATIVE = exports.DENOMINATOR = exports.DEGREE = exports.DEFINT = exports.DECOMP = exports.COSH = exports.COS = exports.CONVERT = exports.CURL = exports.CROSS = exports.CONTRACT = exports.CONJ = exports.CONDENSE = exports.COFACTOR = exports.COEFF = exports.CLOCK = exports.CLEARPATTERNS = exports.CLEARALL = exports.CLEAR = exports.CIRCEXP = void 0;
+      exports.NUMERATOR = exports.NUMBER = exports.NULLSPACE = exports.NROOTS = exports.NOT = exports.MULTIPLY = exports.MOD = exports.MIN = exports.MAX = exports.ISNONZERO = exports.ISNEGATIVE = exports.ISPOSITIVE = exports.ISREAL = exports.ASSUMPTIONS = exports.FORGET = exports.ASSUME = exports.AT = exports.INVLAPLACE = exports.LAPLACE = exports.NSOLVE = exports.TRIGSIMP = exports.TRIGEXPAND = exports.RANDOM = exports.SSD = exports.SD = exports.SVARIANCE = exports.VARIANCE = exports.MEDIAN = exports.MEAN = exports.MATRIXRANK = exports.LOOKUP = exports.LOG = exports.LIMIT = exports.LEGENDRE = exports.LEADING = exports.LCM = exports.LAGUERRE = exports.ISPRIME = exports.ISINTEGER = exports.INVG = exports.INV = exports.INTEGRAL = exports.INNER = exports.INDEX = exports.IMAG = exports.HILBERT = exports.HERMITE = exports.GROEBNER = exports.GCD = exports.GAMMA = void 0;
+      exports.TESTLE = exports.TESTGT = exports.TESTGE = exports.TESTEQ = exports.TEST = exports.TAYLOR = exports.TANH = exports.TAN = exports.SYMBOLSINFO = exports.SUM = exports.SUBST = exports.STOP = exports.SQRT = exports.SOLVE = exports.SHAPE = exports.SINH = exports.SIN = exports.SIMPLIFY = exports.SILENTPATTERN = exports.SGN = exports.SETQ = exports.ROOTS = exports.YYRECT = exports.RREF = exports.ROUND = exports.RESULTANT = exports.REAL = exports.RATIONALIZE = exports.RANK = exports.QUOTIENT = exports.QUOTE = exports.QUANTITY = exports.PRODUCT = exports.PRINTPLAIN = exports.PRINTLIST = exports.PRINTLATEX = exports.PRINTFULL = exports.PRINT2DASCII = exports.PRINT = exports.PRINT_LEAVE_X_ALONE = exports.PRINT_LEAVE_E_ALONE = exports.PRIME = exports.POWER = exports.POLAR = exports.PATTERNSINFO = exports.PATTERN = exports.PARTFRAC = exports.OUTER = exports.OR = exports.OPERATOR = void 0;
+      exports.C4 = exports.C3 = exports.C2 = exports.C1 = exports.SYMBOL_X_UNDERSCORE = exports.SYMBOL_B_UNDERSCORE = exports.SYMBOL_A_UNDERSCORE = exports.SYMBOL_IDENTITY_MATRIX = exports.SYMBOL_Z = exports.SYMBOL_Y = exports.SYMBOL_X = exports.SYMBOL_T = exports.SYMBOL_S = exports.SYMBOL_R = exports.SYMBOL_N = exports.SYMBOL_J = exports.SYMBOL_I = exports.SYMBOL_D = exports.SYMBOL_C = exports.SYMBOL_B = exports.SYMBOL_A = exports.INF = exports.PI = exports.VERSION = exports.SECRETX = exports.METAX = exports.METAB = exports.METAA = exports.DRAWX = exports.YYE = exports.MAX_FIXED_PRINTOUT_DIGITS = exports.FORCE_FIXED_PRINTOUT = exports.ASSUME_REAL_VARIABLES = exports.BAKE = exports.AUTOEXPAND = exports.LAST_PLAIN_PRINT = exports.LAST_LIST_PRINT = exports.LAST_LATEX_PRINT = exports.LAST_FULL_PRINT = exports.LAST_2DASCII_PRINT = exports.LAST_PRINT = exports.LAST = exports.NIL = exports.BERNOULLI = exports.ZETA = exports.ZERO = exports.UNITS = exports.UNIT = exports.TRANSPOSE = exports.TESTLT = void 0;
+      exports.isfactorial = exports.ispower = exports.ismultiply = exports.isadd = exports.caddaddr = exports.cdddaddr = exports.caddadr = exports.cddaddr = exports.cadaddr = exports.caddddr = exports.cddddr = exports.cadddr = exports.cdaddr = exports.caddar = exports.cadadr = exports.caaddr = exports.cdddr = exports.cddar = exports.cdadr = exports.cadar = exports.caddr = exports.caadr = exports.cddr = exports.cdar = exports.cadr = exports.caar = exports.cdr = exports.car = exports.issymbol = exports.isNumericAtomOrTensor = exports.istensor = exports.isstr = exports.isNumericAtom = exports.isdouble = exports.isrational = exports.iscons = exports.dotprod_unicode = exports.transpose_unicode = exports.logbuf = exports.mtotal = exports.primetab = exports.parse_time_simplifications = exports.predefinedSymbolsInGlobalScope_doNotTrackInDependencies = exports.MAXDIM = exports.MAX_CONSECUTIVE_APPLICATIONS_OF_SINGLE_RULE = exports.MAX_CONSECUTIVE_APPLICATIONS_OF_ALL_RULES = exports.MAXPRIMETAB = exports.E = exports.C6 = exports.C5 = void 0;
+      exports.evalFloats = exports.noFloats = exports.evalPolar = exports.doexpand = exports.noexpand = exports.Constants = exports.$ = exports.reset_after_error = exports.MEQUAL = exports.MZERO = exports.MSIGN = exports.isidentitymatrix = exports.isinv = exports.istranspose = exports.isinnerordot = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var print_1 = require_print();
       var symbol_1 = require_symbol();
@@ -38422,6 +38708,7 @@ FACTOR=${p8}`);
       exports.ATOMIZE = "atomize";
       exports.BESSELI = "besseli";
       exports.BESSELJ = "besselj";
+      exports.BESSELK = "besselk";
       exports.BESSELY = "bessely";
       exports.BINDING = "binding";
       exports.BINOMIAL = "binomial";
@@ -39329,6 +39616,7 @@ FACTOR=${p8}`);
         "fresnelc",
         "digamma",
         "besseli",
+        "besselk",
         "beta",
         "chebyshevt",
         "chebyshevu",

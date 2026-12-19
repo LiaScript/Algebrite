@@ -1282,6 +1282,15 @@ nodejs_test(
 )
 
 nodejs_test(
+    name = "test_besselk",
+    data = [
+        ":tsc",
+        "@npm//big-integer",
+    ],
+    entry_point = ":tests/besselk.ts",
+)
+
+nodejs_test(
     name = "test_besselj",
     data = [
         ":tsc",

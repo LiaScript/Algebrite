@@ -1,4 +1,5 @@
 import { nativeInt } from '../sources/bignum';
+import { lanczos } from '../sources/gamma';
 import { isZeroAtomOrTensor } from '../sources/is';
 import { makeList } from '../sources/list';
 import { defs, FORCE_FIXED_PRINTOUT, iscons, MAX_FIXED_PRINTOUT_DIGITS, PRINTMODE_LATEX, Sign, U } from './defs';
@@ -206,6 +207,9 @@ export function append(p1: U, p2: U): U {
 // For abs(n) > abs(x) J is small (J_20(0.01) ~ 1e-66) and the integral
 // only gives rounding noise: Miller's backward recurrence instead.
 export function jn(n: number, x: number): number {
+  if (!Number.isInteger(n) && Number.isFinite(n)) {
+    return fractionalJY(n, x)[0];
+  }
   if (x === 0) {
     return n === 0 ? 1 : 0;
   }
@@ -274,6 +278,9 @@ export function yn(n: number, x: number): number {
   if (!(x > 0)) {
     stop('bessely: x must be positive');
   }
+  if (!Number.isInteger(n) && Number.isFinite(n)) {
+    return fractionalJY(n, x)[1];
+  }
   if (x === Infinity) {
     return 0;
   }
@@ -297,6 +304,79 @@ export function yn(n: number, x: number): number {
   return (sign * (first - second)) / Math.PI;
 }
 
+// sin(pi n) and cos(pi n) from the distance to the next integer: exactly 0
+// where they are, and right beside an integer
+function sinPi(n: number): number {
+  const whole = Math.round(n);
+  return (whole % 2 ? -1 : 1) * Math.sin(Math.PI * (n - whole));
+}
+const cosPi = (n: number) => sinPi(n + 0.5);
+
+// [J_n(x), Y_n(x)] for x > 0 and an n that is no integer: both at m = n mod 1
+// and m+1, then f_(k+1) = 2k/x f_k - f_(k-1), upwards for Y and up to k = x
+// for J. Above that J is small: downwards as in millerJ, or its power series,
+// which has no large terms for x^2/4 <= n+1. Orders below 0 by reflection.
+function fractionalJY(n: number, x: number): [number, number] {
+  if (x === Infinity) {
+    return [0, 0];
+  }
+  if (n < 0) {
+    const [J, Y] = fractionalJY(-n, x);
+    const [c, s] = [cosPi(n), sinPi(-n)];
+    return [(c && c * J) - s * Y, s * J + (c && c * Y)]; // c = 0 beside Y = -inf
+  }
+  const m = n % 1;
+  const start = [m, m + 1].map((k) => hankelOrIntegral(k, x));
+  const up = (f: number[]) => {
+    let [a, b] = f;
+    for (let k = m + 1; k < n + 0.5; k++) {
+      check_esc_flag();
+      [a, b] = [b, b === -Infinity ? b : ((2 * k) / x) * b - a];
+    }
+    return a;
+  };
+  const Y = up(start.map((f) => f[1]));
+  if ((x * x) / 4 <= n + 1) {
+    return [besselSeries(n, x, -1), Y];
+  }
+  if (n <= x) {
+    return [up(start.map((f) => f[0])), Y];
+  }
+  let [above, here, answer] = [0, 1, 0];
+  for (let k = n + Math.floor(Math.sqrt(160 * n)) + 10; k > m + 0.5; k--) {
+    check_esc_flag();
+    // k runs over n plus integers
+    [above, here] = [here, ((2 * k) / x) * here - above]; // J_(k-1)
+    if (Math.abs(here) > 1e250) {
+      [above, here, answer] = [above, here, answer].map((v) => v * 1e-250);
+    }
+    if (Math.abs(k - 1 - n) < 0.5) {
+      answer = here;
+    }
+  }
+  const [J0, J1] = start.map((f) => f[0]);
+  return [Math.abs(J0) > Math.abs(J1) ? answer * (J0 / here) : answer * (J1 / above), Y];
+}
+
+// Schlaefli's integrals for 0 < n < 2, see yn
+function hankelOrIntegral(n: number, x: number): [number, number] {
+  const big = x >= 25 ? hankel(n, x) : undefined;
+  if (big) {
+    return big;
+  }
+  let T = 1;
+  while (x * Math.sinh(T) - n * T < 50) {
+    T += 1;
+  }
+  const wave = (f: (u: number) => number) => tanhSinh((t) => f(n * t - x * Math.sin(t)), 0, Math.PI);
+  const tail = (sign: number) => tanhSinh((t) => Math.exp(sign * n * t - x * Math.sinh(t)), 0, T);
+  const down = tail(-1);
+  return [
+    (wave(Math.cos) - sinPi(n) * down) / Math.PI,
+    (-wave(Math.sin) - tail(1) - cosPi(n) * down) / Math.PI
+  ];
+}
+
 // [J_n(x), Y_n(x)] for large x > 0: sqrt(2/(pi x)) times P cos(c) - Q sin(c)
 // and P sin(c) + Q cos(c), c = x - n pi/2 - pi/4, with
 // a_k = prod_(j<=k) (4n^2 - (2j-1)^2) / (k! (8x)^k) in P (even k, signs
@@ -310,7 +390,11 @@ function hankel(n: number, x: number): [number, number] | undefined {
   let a = 1;
   for (let k = 1; k < 1000; k++) {
     const next = (a * (mu - (2 * k - 1) * (2 * k - 1))) / (k * 8 * x);
-    if (Math.abs(next) >= Math.abs(a) || next === 0) {
+    if (next === 0) {
+      a = 0; // n = 3/2, ...: the sum is finite
+      break;
+    }
+    if (Math.abs(next) >= Math.abs(a)) {
       break;
     }
     a = next;
@@ -334,10 +418,13 @@ function hankel(n: number, x: number): [number, number] | undefined {
   return [scale * (P * cosC - Q * sinC), scale * (P * sinC + Q * cosC)];
 }
 
-// I_n(x), n an integer: Hankel's expansion for large x, exp(x)/sqrt(2 pi x)
+// I_n(x), n an integer or x > 0: Hankel's expansion for large x, exp(x)/sqrt(2 pi x)
 // times sum (-1)^k a_k, else the power series. All its terms are positive, so
 // it loses no digits, also for large x; scaled against over- and underflow.
 export function besselI(n: number, x: number): number {
+  if (n < 0 && n % 1) {
+    return besselI(-n, x) + (2 / Math.PI) * sinPi(-n) * besselK(n, x);
+  }
   n = Math.abs(n);
   const a = Math.abs(x);
   const sign = x < 0 && n % 2 ? -1 : 1;
@@ -372,10 +459,16 @@ export function besselI(n: number, x: number): number {
       return sign * Math.exp(a / 2) * (sum / Math.sqrt(2 * Math.PI * a)) * Math.exp(a / 2);
     }
   }
+  return sign * besselSeries(n, a, 1);
+}
+
+// sum s^k (x/2)^(2k+n)/(k! Gamma(n+k+1)) for n >= 0, x > 0
+function besselSeries(n: number, a: number, s: number): number {
   const [BIG, LOG_BIG] = [2 ** 800, 800];
   let scale = 0; // the value is sum*2^scale
-  let term = 1;
-  for (let k = 1; k <= n; k++) {
+  const m = n % 1;
+  let term = m ? (a / 2) ** m / lanczos(m + 1) : 1;
+  for (let k = m + 1; k < n + 0.5; k++) {
     check_esc_flag();
     term *= a / 2 / k;
     if (term < 1 / BIG) {
@@ -387,9 +480,9 @@ export function besselI(n: number, x: number): number {
     }
   }
   let sum = term;
-  for (let k = 1; term > 1e-17 * sum; k++) {
+  for (let k = 1; Math.abs(term) > 1e-17 * sum; k++) {
     check_esc_flag();
-    term *= (a / 2 / k) * (a / 2 / (n + k));
+    term *= s * (a / 2 / k) * (a / 2 / (n + k));
     sum += term;
     if (sum > BIG) {
       sum /= BIG;
@@ -397,7 +490,43 @@ export function besselI(n: number, x: number): number {
       scale += LOG_BIG;
     }
   }
-  return sign * sum * 2 ** (scale / 2) * 2 ** (scale / 2);
+  return sum * 2 ** (scale / 2) * 2 ** (scale / 2);
+}
+
+// K_n(x) = int_0^inf exp(-x cosh t) cosh(n t) dt for x > 0, any real n. The
+// exponent n t - x cosh t has its maximum at T = arsinh(n/x); it is taken out,
+// and the integral is cut there, where the quadrature is densest.
+export function besselK(n: number, x: number): number {
+  if (!(x > 0)) {
+    stop('besselk: x must be positive');
+  }
+  n = Math.abs(n);
+  if (x === Infinity) {
+    return 0;
+  }
+  if (n === Infinity) {
+    return Infinity;
+  }
+  const T = Math.asinh(n / x);
+  const size = n * T - Math.hypot(n, x);
+  if (size < -760) {
+    return 0;
+  }
+  if (size > 720) {
+    return Infinity;
+  }
+  const below = (t: number) => n * (t - T) - 2 * x * Math.sinh((t + T) / 2) * Math.sinh((t - T) / 2);
+  const f = (t: number) => Math.exp(below(t)) * (1 + Math.exp(-2 * n * t));
+  let end = T + 1;
+  while (below(end) > -50) {
+    end += 1;
+  }
+  let begin = T;
+  while (begin > 0 && below(begin) > -50) {
+    begin -= 1;
+  }
+  const sum = (T ? tanhSinh(f, Math.max(begin, 0), T) : 0) + tanhSinh(f, T, end);
+  return Math.exp(size / 2) * (sum / 2) * Math.exp(size / 2);
 }
 
 // int_a^b f by the tanh-sinh (double exponential) rule, the step halved
@@ -424,6 +553,7 @@ function tanhSinh(f: (t: number) => number, a: number, b: number): number {
     add(-k * h);
   }
   let I = h * sum;
+  let last = Infinity;
   for (let level = 1; level <= 16; level++) {
     h /= 2;
     for (let k = 1; k * h <= TMAX; k += 2) {
@@ -431,10 +561,12 @@ function tanhSinh(f: (t: number) => number, a: number, b: number): number {
       add(-k * h);
     }
     const next = h * sum;
-    if (level >= 3 && Math.abs(next - I) <= 1e-15 * h * abs) {
+    const change = Math.abs(next - I) / (h * abs);
+    // what does not shrink any more is rounding
+    if (level >= 3 && (change <= 1e-15 || (change <= 1e-14 && change >= last))) {
       return next;
     }
-    I = next;
+    [I, last] = [next, change];
   }
   return I;
 }

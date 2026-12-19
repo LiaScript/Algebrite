@@ -1307,6 +1307,7 @@ prime(5)              # the 5th prime number
 | `Gamma(x)` | Gamma function |
 | `besselj(n, x)`, `bessely(n, x)` | Bessel functions of the first / second kind of order `n` |
 | `besseli(n, x)` | Modified Bessel function of the first kind of order `n` |
+| `besselk(n, x)` | Modified Bessel function of the second kind of order `n`, for `x > 0` |
 | `dirac(x)` | Dirac delta function |
 | `heaviside(x)` | Heaviside step function, `1/2` at `x=0` |
 | `hermite(n, x)`, `laguerre(n, x)`, `legendre(n, x)` | Classical orthogonal polynomials of degree `n` |
@@ -1348,7 +1349,7 @@ legendre(2,x)               # Legendre polynomial of degree 2
 ```
 @Algebrite.pretty
 
-`besselj(n, x)`, `bessely(n, x)`, `besseli(n, x)` and the orthogonal polynomials `hermite(n, x)`,
+`besselj(n, x)`, `bessely(n, x)`, `besseli(n, x)`, `besselk(n, x)` and the orthogonal polynomials `hermite(n, x)`,
 `legendre(n, x)`, `laguerre(n, x)`, `chebyshevt(n, x)` take the order or degree
 first and the argument last, as Maxima, Mathematica and SymPy do. The associated
 forms are `legendre(n, m, x)` and `laguerre(n, k, x)`. Older versions of this
@@ -1689,8 +1690,8 @@ without a macro; one-letter names such as `f(x)` stay as they are.
 `float(x, n)` first evaluates `x` exactly and then computes `n` significant
 digits. It covers arithmetic, roots, `pi`, `exp`, `log`, the trigonometric and
 hyperbolic functions and their inverses, `Gamma`, `erf` and `erfc`, `zeta`,
-`digamma`, `Si`, `Ci`, `Ei`, `fresnels`, `fresnelc`, `lambertw`, `besselj` and `besseli` of
-integer order (not `bessely`, which has double precision only). The digits
+`digamma`, `Si`, `Ci`, `Ei`, `fresnels`, `fresnelc`, `lambertw`, `besselj`, `besseli` and `besselk`, also of
+orders such as `1/3` (`bessely` only there or for large `x`). The digits
 are for display: calculating on with the result is double precision again, so
 the whole expression belongs inside `float`.
 
@@ -1991,6 +1992,7 @@ is experimental and may misbehave.
 | `atomize(expr)` | Top-level arguments of an expression as a vector |
 | `bernoulli(n)` | Bernoulli number, `B1 = -1/2` |
 | `besseli(n, x)` | Modified Bessel function of the first kind of order `n` |
+| `besselk(n, x)` | Modified Bessel function of the second kind of order `n` |
 | `besselj(n, x)` | Bessel function of the first kind of order `n` |
 | `bessely(n, x)` | Bessel function of the second kind of order `n` |
 | `beta(a, b)` | Beta function `Gamma(a)*Gamma(b)/Gamma(a+b)` |

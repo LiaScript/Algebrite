@@ -42,9 +42,8 @@ function bessely(p1, p2) {
 exports.bessely = bessely;
 function yybessely(X, N) {
     const n = bignum_1.nativeInt(N);
-    if (defs_1.isdouble(X) && !isNaN(n)) {
-        const d = otherCFunctions_1.yn(n, X.d);
-        return bignum_1.double(d);
+    if (defs_1.isdouble(X) && (!isNaN(n) || (defs_1.isNumericAtom(N) && X.d > 0))) {
+        return bignum_1.double(otherCFunctions_1.yn(bignum_1.nativeDouble(N), X.d));
     }
     // the pole, like bessely(0,0.0): left symbolic, x*bessely(1,x) was 0 at 0
     if (is_1.isZeroAtomOrTensor(X) && (!isNaN(n) || is_1.ispositivenumber(N))) {

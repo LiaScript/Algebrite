@@ -5,22 +5,25 @@ import {
   Constants,
   defs,
   isdouble,
+  isNumericAtom,
   isrational,
   MEQUAL,
   MSIGN,
   NUM,
+  Num,
   PI,
   U
 } from '../runtime/defs';
 import { jn } from '../runtime/otherCFunctions';
+import { stop } from '../runtime/run';
 import { symbol } from "../runtime/symbol";
 import { subtract } from './add';
 import { isInteger } from './assume';
-import { double, integer, nativeInt, rational } from './bignum';
+import { double, integer, nativeDouble, nativeInt, rational } from './bignum';
 import { cosine } from './cos';
 import { Eval } from './eval';
 import { infinitySign } from './infinity';
-import { isinteger, isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
+import { isinteger, isnegativenumber, isnegativeterm, ispositivenumber, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
@@ -75,13 +78,24 @@ export function besselj(p1: U, p2: U): U {
   return yybesselj(p1, p2);
 }
 
+// Orders n+1/2 in terms of sin and cos, besseli and besselk with exp: up to
+// 41/2, the recursion takes twice as long for every step, and not for a
+// number x below the order, where the terms cancel: float(besselj(21/2,1/100))
+// was wrong.
+export function hasClosedForm(N: U, X: U): N is Num {
+  if (N.k !== NUM || !MEQUAL(N.b, 2)) {
+    return false;
+  }
+  const n = Math.abs(nativeDouble(N));
+  return n === 0.5 || (n < 21 && !(isNumericAtom(X) && Math.abs(nativeDouble(X)) < n));
+}
+
 function yybesselj(X: U, N: U): U {
   const n = nativeInt(N);
 
   // numerical result
-  if (isdouble(X) && !isNaN(n)) {
-    const d = jn(n, X.d);
-    return double(d);
+  if (isdouble(X) && (!isNaN(n) || (isNumericAtom(N) && X.d > 0))) {
+    return double(jn(nativeDouble(N), X.d));
   }
 
   // the oscillation dies off like 1/sqrt(x)
@@ -99,8 +113,20 @@ function yybesselj(X: U, N: U): U {
     return Constants.zero;
   }
 
+  if (isZeroAtomOrTensor(X) && isnegativenumber(N)) {
+    stop('divide by zero'); // the pole: 0*besselj(-1/3,0) is not 0
+  }
+
+  // J_n(-x) = (-x)^n/x^n J_n(x), also for (2/(pi*x))^(1/2) below
+  if (isnegativeterm(X)) {
+    return multiply(
+      multiply(power(X, N), power(negate(X), negate(N))),
+      besselj(negate(X), N)
+    );
+  }
+
   // half arguments
-  if (N.k === NUM && MEQUAL(N.q.b, 2)) {
+  if (hasClosedForm(N, X)) {
     // n = 1/2
     if (MEQUAL(N.q.a, 1)) {
       const twoOverPi = defs.evaluatingAsFloats
@@ -126,14 +152,6 @@ function yybesselj(X: U, N: U): U {
         besselj(X, subtract(N, SGN))
       ),
       besselj(X, subtract(N, multiply(integer(2), SGN)))
-    );
-  }
-
-  //if 0 # test cases needed
-  if (isnegativeterm(X)) {
-    return multiply(
-      multiply(power(negate(X), N), power(X, negate(N))),
-      makeList(symbol(BESSELJ), N, negate(X))
     );
   }
 

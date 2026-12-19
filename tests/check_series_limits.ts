@@ -477,7 +477,10 @@ run_value_test(
     ['limit((exp(sqrt(1-cos(x)))-1)/x,x,0,right)', Math.SQRT1_2],
     // mpmath
     ['limit(bessely(0,x)-2/pi*log(x),x,0,right)', -0.0738042951086872],
-    ['limit(bessely(0,x)-bessely(0,2*x),x,0,right)', -0.441271200305303]
+    ['limit(bessely(0,x)-bessely(0,2*x),x,0,right)', -0.441271200305303],
+    ['limit(besselk(0,x)+log(x),x,0,right)', 0.1159315156584124],
+    ['limit((besselk(1,x)-1/x)/(x*log(x)),x,0,right)', 0.5],
+    ['limit(besselk(3,x)*x^3,x,0,right)', 8]
   ],
   /limit\(/,
   1e-9

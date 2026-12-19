@@ -98,7 +98,7 @@ function seriesAt(F, X, k, A) {
         // not analytic at A: a removable singularity or a pole still has a
         // (Laurent) series, from dividing numerator and denominator series
         // these have a logarithm there, no series
-        const hasLog = [symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci'), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f));
+        const hasLog = [symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci'), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELK)].some((f) => find_1.Find(F, f));
         const q = quotientSeries(hasLog ? F : limit_1.regularizePoles(F, X, A), X, k, A);
         if (q !== undefined) {
             return q;
@@ -119,7 +119,7 @@ function seriesAt(F, X, k, A) {
 function hasSymbolicOrder(p, X) {
     return (defs_1.iscons(p) &&
         find_1.Find(p, X) &&
-        (([symbol_1.symbol(defs_1.BESSELJ), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELI)].includes(defs_1.car(p)) && assume_1.hasSymbol(defs_1.cadr(p))) ||
+        (([symbol_1.symbol(defs_1.BESSELJ), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELI), symbol_1.usr_symbol(defs_1.BESSELK)].includes(defs_1.car(p)) && assume_1.hasSymbol(defs_1.cadr(p))) ||
             p.tail().some((q) => hasSymbolicOrder(q, X))));
 }
 function finiteLimit(F, X, A) {

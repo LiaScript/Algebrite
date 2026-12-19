@@ -10,6 +10,7 @@ const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
 const besseli_1 = require("./besseli");
+const besselk_1 = require("./besselk");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const is_1 = require("./is");
@@ -126,6 +127,17 @@ function specialDerivative(p, dx, atZero) {
                 ? multiply_1.divide(add_1.add(I(-1), I(1)), bignum_1.integer(2))
                 : add_1.subtract(I(-1), multiply_1.multiply(multiply_1.divide(n, x), p));
         return multiply_1.multiply(slope, dx(x));
+    }
+    if (name === defs_1.BESSELK) {
+        // K0' = -K1, Kn' = -K(n-1) - n/x*Kn
+        const [n, x] = [defs_1.cadr(p), defs_1.caddr(p)];
+        if (!is_1.isZeroAtomOrTensor(dx(n))) {
+            return undefined;
+        }
+        const slope = is_1.isZeroAtomOrTensor(n)
+            ? besselk_1.besselk(x, defs_1.Constants.one)
+            : add_1.add(besselk_1.besselk(x, add_1.subtract(n, defs_1.Constants.one)), multiply_1.multiply(multiply_1.divide(n, x), p));
+        return multiply_1.negate(multiply_1.multiply(slope, dx(x)));
     }
     if (name === 'lambertw') {
         if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {

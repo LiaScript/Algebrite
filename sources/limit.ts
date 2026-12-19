@@ -2,6 +2,7 @@ import {
   ABS,
   ARCTAN,
   ARCTANH,
+  BESSELK,
   BESSELY,
   caddddr,
   cadddr,
@@ -62,6 +63,7 @@ import { check_esc_flag, stop } from '../runtime/run';
 import { symbol, usr_symbol, withFreeVariables } from '../runtime/symbol';
 import { abs } from './abs';
 import { asymptoticLimit, growsFast } from './asymptotic';
+import { besseli } from './besseli';
 import { besselj } from './besselj';
 import { double, integer, nativeInt, rational } from './bignum';
 import { coeff } from './coeff';
@@ -304,7 +306,7 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
       return r;
     }
   }
-  if ([usr_symbol('Ei'), usr_symbol('Ci'), symbol(BESSELY)].some((f) => Find(F, f))) {
+  if ([usr_symbol('Ei'), usr_symbol('Ci'), symbol(BESSELY), usr_symbol(BESSELK)].some((f) => Find(F, f))) {
     const G = regularizePoles(F, X, A);
     if (G !== F) {
       return limit(G, X, A, sides); // the methods below know logarithms
@@ -1378,7 +1380,7 @@ function unboundFloors(F: U, X: U, A: U, sides: number[]): U {
 export function regularizePoles(F: U, X: U, A: U): U {
   const digamma = usr_symbol('digamma');
   const [Ei, Ci] = [usr_symbol('Ei'), usr_symbol('Ci')];
-  if (![symbol(TAN), symbol(GAMMA), digamma, usr_symbol('polygamma'), Ei, Ci, symbol(BESSELY)].some((f) => Find(F, f))) {
+  if (![symbol(TAN), symbol(GAMMA), digamma, usr_symbol('polygamma'), Ei, Ci, symbol(BESSELY), usr_symbol(BESSELK)].some((f) => Find(F, f))) {
     return F;
   }
   const walk = (p: U): U => {
@@ -1387,10 +1389,11 @@ export function regularizePoles(F: U, X: U, A: U): U {
     }
     const head = car(p);
     const args = p.tail().map(walk);
-    const argument = head === symbol(BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
+    const isK = head === usr_symbol(BESSELK);
+    const argument = isK || head === symbol(BESSELY) ? tryEvalAt(args[1], X, A) : INDETERMINATE;
     if (argument !== INDETERMINATE && isZeroAtomOrTensor(argument)) {
       const n = nativeInt(args[0]);
-      return n >= 0 && n <= 20 ? besselyAtZero(n, args[1]) : makeList(head, ...args);
+      return n >= 0 && n <= 20 ? (isK ? besselkAtZero : besselyAtZero)(n, args[1]) : makeList(head, ...args);
     }
     if (equal(head, usr_symbol('polygamma')) && args.length === 2) {
       // polygamma(m,g) = polygamma(m,g+n+1) - (-1)^m*m!*(1/g^(m+1) + ... + 1/(g+n)^(m+1))
@@ -1443,22 +1446,40 @@ export function regularizePoles(F: U, X: U, A: U): U {
 //            - sum_k (-1)^k*(H_k+H_(n+k))/(k!*(n+k)!)*h^(2*k+n)
 // shortcut: k up to 4, more when an expression cancels all of them
 function besselyAtZero(n: number, g: U): U {
+  const { log, poles, rest } = besselTermsAtZero(n, g, besselj);
+  const signed = rest.map((p, k) => multiply(integer((-1) ** k), p));
+  return divide([...poles, ...signed].reduce(subtract, log), Constants.Pi());
+}
+
+function besselTermsAtZero(n: number, g: U, f: (x: U, n: U) => U): { log: U; poles: U[]; rest: U[] } {
   const h = divide(g, integer(2));
   const fact = (k: number) => factorial(integer(k));
   const H = (k: number) =>
     [...Array(k).keys()].reduce((sum: U, j) => add(sum, rational(1, j + 1)), Constants.zero);
   const gamma = negate(makeList(usr_symbol('digamma'), Constants.one));
-  const log = multiply(multiply(integer(2), add(logarithm(h), gamma)), besselj(g, integer(n)));
+  const log = multiply(multiply(integer(2), add(logarithm(h), gamma)), f(g, integer(n)));
   const poles = [...Array(n).keys()].map((k) =>
     multiply(divide(fact(n - k - 1), fact(k)), power(h, integer(2 * k - n)))
   );
   const rest = [0, 1, 2, 3, 4].map((k) =>
     multiply(
-      divide(multiply(integer((-1) ** k), add(H(k), H(n + k))), multiply(fact(k), fact(n + k))),
+      divide(add(H(k), H(n + k)), multiply(fact(k), fact(n + k))),
       power(h, integer(2 * k + n))
     )
   );
-  return divide([...poles, ...rest].reduce(subtract, log), Constants.Pi());
+  return { log, poles, rest };
+}
+
+// K_n is Y_n with h = g/2 replaced by i*h, times a constant:
+//   K_n = (-1)^(n+1)*(log(h)+gamma)*I_n(g) + 1/2*sum_(k<n) (-1)^k*(n-k-1)!/k!*h^(2*k-n)
+//         + (-1)^n/2*sum_k (H_k+H_(n+k))/(k!*(n+k)!)*h^(2*k+n)
+function besselkAtZero(n: number, g: U): U {
+  const { log, poles, rest } = besselTermsAtZero(n, g, besseli);
+  const half = (k: number) => rational((-1) ** k, 2);
+  return [
+    ...poles.map((p, k) => multiply(half(k), p)),
+    ...rest.map((p) => multiply(half(n), p))
+  ].reduce(add, multiply(half(n + 1), log));
 }
 
 // sin or cos of something that goes to infinity, anywhere inside

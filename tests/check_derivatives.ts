@@ -146,7 +146,7 @@ setup_test(() => {
     'x^3*y^2*z', 'sin(x*y)', 'exp(x*y*z)', 'x/y', '(x-y)/(x+y)', '1/(x^2+y^2+z^2)', 'sqrt(x^2+y^2+z^2)', 'log(x^2+y^2)', 'arctan(y/x)',
     'x^y', 'y^(x*y)', '(1+x^2)^(y*z)', '2^(x*y)', 'cos(x-y)^2', 'tan(x*y/3)', 'exp(-x^2-y^2)*z', 'x*exp(y/z)', 'sinh(x)*cosh(y*z)', 'arcsin(x*y/3)',
     'arccos(x/2)*y', 'arccosh(2+x^2*y^2)', 'arctanh(x*y/4)', 'tanh(x-y*z)', 'abs(x*y)', 'abs(x)^3*y', 'sgn(x)*y^2', 'log(abs(x*y),2)', 'log(y^2+1,x^2+3)',
-    'erf(x/y)', 'erfc(x*y)', 'Si(x*y)', 'fresnels(x*y)', 'fresnelc(x-y)', 'besselj(2,x*y)', 'besselj(0,x+y^2)', 'besseli(0,x*y)', 'besseli(3,x-y^2)', 'lambertw(x^2*y^2)', 'piecewise(x*y,x<y,x^2)', 'x^(1/3)*y^(2/3)',
+    'erf(x/y)', 'erfc(x*y)', 'Si(x*y)', 'fresnels(x*y)', 'fresnelc(x-y)', 'besselj(2,x*y)', 'besselj(0,x+y^2)', 'besseli(0,x*y)', 'besseli(3,x-y^2)', 'besselk(0,x*y)', 'besselk(3,x*y)', 'besselj(1/3,x*y)', 'bessely(1/3,x*y)', 'besseli(1/3,x*y)', 'besselk(2/3,x*y)', 'lambertw(x^2*y^2)', 'piecewise(x*y,x<y,x^2)', 'x^(1/3)*y^(2/3)',
     'max(x,y)', 'min(x,y)', 'max(x*y,z,x^2)', 'min(x,y^2,z,1)', 'max(x,0.5)^2*y', 'exp(min(x,x^3))', 'abs(max(x,-y))', 'max(x,min(y,z))',
     'sin(x)^2*cos(y)^3', 'exp(sin(x*y))', '(x*y+z)^4', 'sqrt(x*y+3)/z', '7', 'z', 'x^2*y-x^2*y',
   ];

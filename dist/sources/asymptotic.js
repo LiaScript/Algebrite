@@ -262,7 +262,7 @@ function logOf(p, X) {
     if (defs_1.isfactorial(p) || isFn(p, 'gamma') || isFn(p, 'Gamma')) {
         return stirling(p, X);
     }
-    if (isFn(p, defs_1.BESSELI) && !find_1.Find(defs_1.cadr(p), X)) {
+    if ((isFn(p, defs_1.BESSELI) || isFn(p, defs_1.BESSELK)) && !find_1.Find(defs_1.cadr(p), X)) {
         return bessel(p, X);
     }
     if (defs_1.ispower(p)) {
@@ -326,7 +326,8 @@ function stirling(p, X) {
     return { log, sign: 1 };
 }
 // I_n(g) = exp(g)/sqrt(2*pi*g)*(1 - a1 + a2 - a3 + O(1/g^4)),
-// a_k = a_(k-1)*(4n^2-(2k-1)^2)/(8k*g)
+// a_k = a_(k-1)*(4n^2-(2k-1)^2)/(8k*g), and
+// K_n(g) = sqrt(pi/(2*g))*exp(-g)*(1 + a1 + a2 + a3 + O(1/g^4))
 function bessel(p, X) {
     const g = valueOf(defs_1.caddr(p), X);
     const L = g && growsToInfinity(g) && logOfSeries(g);
@@ -334,17 +335,23 @@ function bessel(p, X) {
     if (!L || !inverse) {
         return undefined;
     }
+    const isK = isFn(p, defs_1.BESSELK);
     const mu = multiply_1.multiply(bignum_1.integer(4), power_1.power(defs_1.cadr(p), bignum_1.integer(2)));
     let a = constant(defs_1.Constants.one);
     let S = a;
     for (let k = 1; k <= 3; k++) {
-        a = scale(product(a, inverse), multiply_1.divide(add_1.subtract(bignum_1.integer(Math.pow((2 * k - 1), 2)), mu), bignum_1.integer(8 * k)));
+        const c = multiply_1.divide(add_1.subtract(bignum_1.integer(Math.pow((2 * k - 1), 2)), mu), bignum_1.integer(8 * k));
+        a = scale(product(a, inverse), isK ? multiply_1.negate(c) : c);
         S = sum(S, a);
     }
     const square = product(inverse, inverse);
     const correction = logOfSeries(sum(S, { terms: [], err: product(square, square).terms[0].o }));
-    const front = add_1.add(log_1.logarithm(bignum_1.integer(2)), log_1.logarithm(symbol_1.symbol(defs_1.PI)));
-    return correction && { log: [scale(L, bignum_1.rational(-1, 2)), constant(multiply_1.divide(front, bignum_1.integer(-2))), correction].reduce(sum, g), sign: 1 };
+    const pi = log_1.logarithm(symbol_1.symbol(defs_1.PI));
+    const front = multiply_1.divide(add_1.add(log_1.logarithm(bignum_1.integer(2)), isK ? multiply_1.negate(pi) : pi), bignum_1.integer(-2));
+    return correction && {
+        log: [scale(L, bignum_1.rational(-1, 2)), constant(front), correction].reduce(sum, isK ? scale(g, defs_1.Constants.negOne) : g),
+        sign: 1
+    };
 }
 // the limit of a series: a value, +-inf, or undefined
 function limitOf(s) {
@@ -404,7 +411,7 @@ function asymptoticLimit(F, X) {
 }
 exports.asymptoticLimit = asymptoticLimit;
 const equalsMinusInf = (p) => defs_1.ismultiply(p) && multiply_1.negate(p) === symbol_1.symbol(defs_1.INF);
-// X inside a factorial, gamma, digamma or besseli, where the general methods of limit()
+// X inside a factorial, gamma, digamma, besseli or besselk, where the general methods of limit()
 // cannot differentiate or substitute, or in an exponent: L'Hopital takes long
 // on 27^X*exp(2*X)/X^X
 function growsFast(p, X) {
@@ -412,7 +419,7 @@ function growsFast(p, X) {
         find_1.Find(p, X) &&
         (defs_1.isfactorial(p) ||
             (defs_1.ispower(p) && find_1.Find(defs_1.caddr(p), X)) ||
-            ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma', defs_1.BESSELI].some((name) => isFn(p, name)) ||
+            ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma', defs_1.BESSELI, defs_1.BESSELK].some((name) => isFn(p, name)) ||
             p.tail().some((q) => growsFast(q, X))));
 }
 exports.growsFast = growsFast;

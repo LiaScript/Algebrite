@@ -1,4 +1,4 @@
-import { ABS, BESSELI, BESSELJ, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, iscons, isdouble, LIMIT, LOG, NIL, ROUND, SGN, Sym, TAYLOR, U } from '../runtime/defs';
+import { ABS, BESSELI, BESSELJ, BESSELK, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, iscons, isdouble, LIMIT, LOG, NIL, ROUND, SGN, Sym, TAYLOR, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from "../runtime/symbol";
@@ -99,7 +99,7 @@ function seriesAt(F: U, X: U, k: number, A: U): U {
     // not analytic at A: a removable singularity or a pole still has a
     // (Laurent) series, from dividing numerator and denominator series
     // these have a logarithm there, no series
-    const hasLog = [usr_symbol('Ei'), usr_symbol('Ci'), symbol(BESSELY)].some((f) => Find(F, f));
+    const hasLog = [usr_symbol('Ei'), usr_symbol('Ci'), symbol(BESSELY), usr_symbol(BESSELK)].some((f) => Find(F, f));
     const q = quotientSeries(hasLog ? F : regularizePoles(F, X, A), X, k, A);
     if (q !== undefined) {
       return q;
@@ -121,7 +121,7 @@ function hasSymbolicOrder(p: U, X: U): boolean {
   return (
     iscons(p) &&
     Find(p, X) &&
-    (([symbol(BESSELJ), symbol(BESSELY), usr_symbol(BESSELI)].includes(car(p) as Sym) && hasSymbol(cadr(p))) ||
+    (([symbol(BESSELJ), symbol(BESSELY), usr_symbol(BESSELI), usr_symbol(BESSELK)].includes(car(p) as Sym) && hasSymbol(cadr(p))) ||
       p.tail().some((q) => hasSymbolicOrder(q, X)))
   );
 }

@@ -103,7 +103,6 @@ function dsolve(t: any, args: string): string {
 
 // no solution is found for these: such a test fails as soon as it passes
 const UNSOLVED = [
-  'x^2*d(y(x),x,2)+x*d(y(x),x)-(x^2+4)*y(x)=0', // besselk
   'd(y(x),x,2)+sin(x)*y(x)=0',
 ];
 
@@ -396,8 +395,10 @@ setup_test(() => {
     [`${y2}+b*x*y(x)=0`],
     [`${y1}=x^2+y(x)^2`],
     [`${y1}=x-y(x)^2`, 'y(1)=0'],
-    // no solution yet
     [`x^2*${y2}+x*${y1}-(x^2+4)*y(x)=0`],
+    [`x*${y2}+${y1}-x*y(x)=0`, 'y(1)=1', "y'(1)=0"],
+    [`x*${y2}-y(x)=0`],
+    // no solution yet
     [`${y2}+sin(x)*y(x)=0`],
     // Euler-Cauchy, without y, without x
     [`x^2*${y2}-2*y(x)=0`, 'y(1)=1', 'y(2)=4'],

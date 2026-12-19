@@ -1,13 +1,15 @@
-import { BESSELI, caddr, cadr, Constants, INF, isdouble, isrational, MEQUAL, U } from '../runtime/defs';
+import { BESSELI, caddr, cadr, Constants, INF, isdouble, isNumericAtom, U } from '../runtime/defs';
 import { besselI } from '../runtime/otherCFunctions';
+import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { isInteger } from './assume';
-import { double, integer, nativeInt, rational } from './bignum';
+import { hasClosedForm } from './besselj';
+import { double, integer, nativeDouble, nativeInt, rational } from './bignum';
 import { ycosh } from './cosh';
 import { Eval } from './eval';
 import { infinitySign } from './infinity';
-import { isnegativeterm, ispositivenumber, isplusone, isZeroAtomOrTensor } from './is';
+import { isnegativenumber, isnegativeterm, ispositivenumber, isplusone, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { checkArgCount } from './misc';
 import { divide, multiply, negate } from './multiply';
@@ -26,12 +28,15 @@ export function besseli(x: U, N: U): U {
     N = rational(2 * N.d, 2); // beside a decimal x the order comes as 0.5
   }
   const n = nativeInt(N);
-  if (isdouble(x) && !isNaN(n)) {
-    return double(besselI(n, x.d));
+  if (isdouble(x) && (!isNaN(n) || (isNumericAtom(N) && x.d > 0))) {
+    return double(besselI(nativeDouble(N), x.d));
   }
-  // I_n(-x) = (-1)^n I_n(x) for integer n
+  // I_n(-x) = (-x)^n/x^n I_n(x), (-1)^n for integer n
   if ((infinitySign(x) < 0 || isnegativeterm(x)) && isInteger(N) === true) {
     return multiply(power(Constants.negOne, N), besseli(negate(x), N));
+  }
+  if (isnegativeterm(x) && isNumericAtom(N)) {
+    return multiply(multiply(power(x, N), power(negate(x), negate(N))), besseli(negate(x), N));
   }
   if (infinitySign(x) > 0) {
     return symbol(INF);
@@ -43,8 +48,11 @@ export function besseli(x: U, N: U): U {
     if (!isNaN(n) || ispositivenumber(N)) {
       return Constants.zero;
     }
+    if (isnegativenumber(N)) {
+      stop('divide by zero'); // the pole: 0*besseli(-1/3,0) is not 0
+    }
   }
-  if (isrational(N) && MEQUAL(N.b, 2)) {
+  if (hasClosedForm(N, x)) {
     return halfOrder(x, N);
   }
   if (isnegativeterm(N) && isInteger(N) === true) {

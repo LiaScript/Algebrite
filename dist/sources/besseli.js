@@ -3,9 +3,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.besseli = exports.Eval_besseli = void 0;
 const defs_1 = require("../runtime/defs");
 const otherCFunctions_1 = require("../runtime/otherCFunctions");
+const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const assume_1 = require("./assume");
+const besselj_1 = require("./besselj");
 const bignum_1 = require("./bignum");
 const cosh_1 = require("./cosh");
 const eval_1 = require("./eval");
@@ -28,12 +30,15 @@ function besseli(x, N) {
         N = bignum_1.rational(2 * N.d, 2); // beside a decimal x the order comes as 0.5
     }
     const n = bignum_1.nativeInt(N);
-    if (defs_1.isdouble(x) && !isNaN(n)) {
-        return bignum_1.double(otherCFunctions_1.besselI(n, x.d));
+    if (defs_1.isdouble(x) && (!isNaN(n) || (defs_1.isNumericAtom(N) && x.d > 0))) {
+        return bignum_1.double(otherCFunctions_1.besselI(bignum_1.nativeDouble(N), x.d));
     }
-    // I_n(-x) = (-1)^n I_n(x) for integer n
+    // I_n(-x) = (-x)^n/x^n I_n(x), (-1)^n for integer n
     if ((infinity_1.infinitySign(x) < 0 || is_1.isnegativeterm(x)) && assume_1.isInteger(N) === true) {
         return multiply_1.multiply(power_1.power(defs_1.Constants.negOne, N), besseli(multiply_1.negate(x), N));
+    }
+    if (is_1.isnegativeterm(x) && defs_1.isNumericAtom(N)) {
+        return multiply_1.multiply(multiply_1.multiply(power_1.power(x, N), power_1.power(multiply_1.negate(x), multiply_1.negate(N))), besseli(multiply_1.negate(x), N));
     }
     if (infinity_1.infinitySign(x) > 0) {
         return symbol_1.symbol(defs_1.INF);
@@ -45,8 +50,11 @@ function besseli(x, N) {
         if (!isNaN(n) || is_1.ispositivenumber(N)) {
             return defs_1.Constants.zero;
         }
+        if (is_1.isnegativenumber(N)) {
+            run_1.stop('divide by zero'); // the pole: 0*besseli(-1/3,0) is not 0
+        }
     }
-    if (defs_1.isrational(N) && defs_1.MEQUAL(N.b, 2)) {
+    if (besselj_1.hasClosedForm(N, x)) {
         return halfOrder(x, N);
     }
     if (is_1.isnegativeterm(N) && assume_1.isInteger(N) === true) {

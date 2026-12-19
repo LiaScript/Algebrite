@@ -6,6 +6,7 @@ import { isInteger, isNegative, isPositive, isReal, withSign } from './assume';
 import { integer, rational } from './bignum';
 import { besseli } from './besseli';
 import { besselj } from './besselj';
+import { besselk } from './besselk';
 import { bessely } from './bessely';
 import { coeff } from './coeff';
 import { denominator } from './denominator';
@@ -191,8 +192,7 @@ export function normalForm([a0, a1, a2]: U[], x: U): { s: U; I: U } | null {
 
 // u'' + (A x^(m-2) + B/x^2) u = 0: x^(1/2) times the Bessel functions of order
 // n = (1-4B)^(1/2)/abs(m) at 2 A^(1/2)/abs(m) x^(m/2), the modified ones for
-// A < 0. null for these when n may be an integer: there is no besselk. Real
-// for x > 0; constant factors are left out.
+// A < 0. Real for x > 0; constant factors are left out.
 export function besselBasis(I: U, x: U): U[] | null {
   const all = simplify(multiply(I, power(x, integer(2)))); // A x^m + B
   const slope = simplify(multiply(x, derivative(all, x)));
@@ -213,15 +213,12 @@ export function besselBasis(I: U, x: U): U[] | null {
     return null;
   }
   const n = stripAbs(simplify(divide(D, size))); // n and -n are the same equation
-  if (isModified && isInteger(n) !== false) {
-    return null;
-  }
   const root = power(isModified ? negate(A) : A, rational(1, 2));
   const z = multiply(divide(multiply(integer(2), root), size), power(x, half(m)));
-  const f = isModified ? besseli : besselj;
+  const [f, second] = isModified ? [besseli, besselk] : [besselj, bessely];
   return withSign(x, 'positive', () =>
     [n, negate(n)].map((order, i) => {
-      const u = i === 1 && isInteger(n) !== false ? bessely(z, n) : f(z, order);
+      const u = i === 1 && isInteger(n) !== false ? second(z, n) : f(z, order);
       const y = simplify(multiply(power(x, rational(1, 2)), u));
       return ismultiply(y) ? y.tail().filter((q) => Find(q, x)).reduce(multiply) : y;
     })

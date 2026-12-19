@@ -1,5 +1,6 @@
 import {
   BESSELI,
+  BESSELK,
   caddr,
   cadr,
   car,
@@ -21,6 +22,7 @@ import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { double, integer, nativeInt, rational } from './bignum';
 import { besseli } from './besseli';
+import { besselk } from './besselk';
 import { Eval } from './eval';
 import { zzfloat } from './float';
 import { isinteger, isnegativeterm, isposint, isZeroAtomOrTensor } from './is';
@@ -153,6 +155,17 @@ export function specialDerivative(p: U, dx: (q: U) => U, atZero: boolean): U | u
       ? divide(add(I(-1), I(1)), integer(2))
       : subtract(I(-1), multiply(divide(n, x), p));
     return multiply(slope, dx(x));
+  }
+  if (name === BESSELK) {
+    // K0' = -K1, Kn' = -K(n-1) - n/x*Kn
+    const [n, x] = [cadr(p), caddr(p)];
+    if (!isZeroAtomOrTensor(dx(n))) {
+      return undefined;
+    }
+    const slope = isZeroAtomOrTensor(n)
+      ? besselk(x, Constants.one)
+      : add(besselk(x, subtract(n, Constants.one)), multiply(divide(n, x), p));
+    return negate(multiply(slope, dx(x)));
   }
   if (name === 'lambertw') {
     if (!isZeroAtomOrTensor(dx(caddr(p)))) {

@@ -416,11 +416,12 @@ class Fixed {
     }
     // [J_n(x), Y_n(x)] for large x > 0 by Hankel's expansion, see hankel in
     // runtime/otherCFunctions.ts; undefined when its terms do not reach 0
-    hankel(n, x) {
+    // the order is n/b
+    hankel(n, x, b = 1) {
         let P = this.S;
         let Q = big_integer_1.default.zero;
         for (let a = this.S, k = 1; !a.isZero(); k++) {
-            const next = this.div(a.multiply(4 * n * n - Math.pow((2 * k - 1), 2)), x.multiply(8 * k));
+            const next = this.div(a.multiply(4 * n * n - Math.pow(((2 * k - 1) * b), 2)), x.multiply(8 * k * b * b));
             if (next.abs().geq(a.abs())) {
                 return undefined;
             }
@@ -433,13 +434,49 @@ class Fixed {
                 P = P.add(term);
             }
         }
-        const c = x.subtract(this.pi().multiply(2 * n + 1).divide(4));
+        const c = x.subtract(this.pi().multiply(2 * n + b).divide(4 * b));
         const [sin, cos] = [this.sin(c), this.cos(c)];
         const scale = this.root(this.mul(this.pi(), x).divide(2), 2);
         return [
             this.div(this.mul(P, cos).subtract(this.mul(Q, sin)), scale),
             this.div(this.mul(P, sin).add(this.mul(Q, cos)), scale)
         ];
+    }
+    // K_v(x) = int_0^inf exp(-x*cosh(t))*cosh(v*t) dt: the trapezoidal rule with
+    // step h is exact up to about exp(-pi^2/h)
+    besselK(v, x) {
+        const order = this.toNumber(v);
+        this.checkSize(order, 1000);
+        if (x.isZero()) {
+            throw new Error(POLE);
+        }
+        if (x.isNegative()) {
+            throw new Error('besselk is complex there');
+        }
+        // below 10^(-2500) it would be 0 at every precision of bigFloat
+        this.checkSize(this.toNumber(x) * Math.LOG10E, 2500);
+        const z = x.divide(2);
+        if (this.mul(z, z).isZero()) {
+            // the first terms at 0: Gamma(v)/2*z^(-v)+Gamma(-v)/2*z^v
+            if (order === 0) {
+                return this.log(z).add(this.eulerGamma()).negate();
+            }
+            const term = (w) => this.mul(this.gamma(w), this.exp(this.mul(w, this.log(z)).negate())).divide(2);
+            return order < 1 ? term(v).add(term(v.negate())) : term(v);
+        }
+        const h = this.S.multiply(3).divide(Math.ceil(this.P + order));
+        const [step, stepV] = [this.exp(h), this.exp(this.mul(h, v))];
+        const both = (e) => e.add(this.div(this.S, e)).divide(2); // cosh
+        let sum = this.exp(x.negate()).divide(2);
+        let [e, ev] = [step, stepV];
+        for (let last = sum, rising = true; rising || !last.isZero();) {
+            const term = this.mul(this.exp(this.mul(x, both(e)).negate()), both(ev));
+            rising = term.gt(last);
+            last = term;
+            sum = sum.add(term);
+            [e, ev] = [this.mul(e, step), this.mul(ev, stepV)];
+        }
+        return this.mul(sum, h);
     }
     arcsin(x) {
         if (x.abs().gt(this.S)) {
@@ -451,6 +488,36 @@ class Fixed {
         }
         return this.arctan(this.div(x, this.root(this.S.subtract(this.mul(x, x)), 2)));
     }
+}
+// J, Y and I of the order a/b for z > 0: Hankel's expansion or the power
+// series, Y = (J_n*cos(n*pi)-J_(-n))/sin(n*pi)
+function fractionalBessel(name, order, z, f) {
+    if (order.a.abs().gt(1000) || order.b.gt(1000) || z.isNegative()) {
+        throw new Error(`no arbitrary precision for ${name} of this order`);
+    }
+    const b = order.b.toJSNumber();
+    const series = (a, isI) => {
+        const v = f.fromRatio(big_integer_1.default(a), order.b);
+        const first = f.div(f.exp(f.mul(v, f.log(z.divide(2)))), f.gamma(v.add(f.S)));
+        const step = f.mul(z, z).multiply(b).divide(4);
+        return f.series(first, step, (k) => k * (a + b * k), () => 1, !isI, true);
+    };
+    const a = order.a.toJSNumber();
+    if (z.isZero()) {
+        if (a < 0 || name === defs_1.BESSELY) {
+            throw new Error(POLE);
+        }
+        return big_integer_1.default.zero;
+    }
+    const large = name === defs_1.BESSELI ? undefined : f.hankel(a, z, b);
+    if (large) {
+        return large[name === defs_1.BESSELY ? 1 : 0];
+    }
+    if (name !== defs_1.BESSELY) {
+        return series(a, name === defs_1.BESSELI);
+    }
+    const angle = f.pi().multiply(a).divide(b);
+    return f.div(f.mul(series(a, false), f.cos(angle)).subtract(series(-a, false)), f.sin(angle));
 }
 function evaluate(p, f) {
     if (defs_1.isrational(p)) {
@@ -623,12 +690,19 @@ function evaluate(p, f) {
                     : f.series(f.S, f.mul(u, u), (k) => (2 * k - 1) * 2 * k, (k) => 4 * k + 1, true);
                 return f.mul(x(), sum);
             }
+            case defs_1.BESSELK: {
+                const order = defs_1.cadr(p);
+                return f.besselK(evaluate(order, f).abs(), evaluate(defs_1.caddr(p), f));
+            }
             // J_n(x) = (x/2)^n/n! sum (-1)^k (x^2/4)^k/(k! (n+1)...(n+k)),
             // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x); I_n without the signs
             case defs_1.BESSELI:
             case defs_1.BESSELY:
             case defs_1.BESSELJ: {
                 const order = defs_1.cadr(p);
+                if (defs_1.isrational(order) && !is_1.isinteger(order)) {
+                    return fractionalBessel(name, order, evaluate(defs_1.caddr(p), f), f);
+                }
                 if (!is_1.isinteger(order) || order.a.abs().gt(1000)) {
                     throw new Error(`no arbitrary precision for ${name} of this order`);
                 }

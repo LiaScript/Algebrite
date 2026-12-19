@@ -9,6 +9,7 @@ const assume_1 = require("./assume");
 const bignum_1 = require("./bignum");
 const besseli_1 = require("./besseli");
 const besselj_1 = require("./besselj");
+const besselk_1 = require("./besselk");
 const bessely_1 = require("./bessely");
 const coeff_1 = require("./coeff");
 const denominator_1 = require("./denominator");
@@ -183,8 +184,7 @@ function normalForm([a0, a1, a2], x) {
 exports.normalForm = normalForm;
 // u'' + (A x^(m-2) + B/x^2) u = 0: x^(1/2) times the Bessel functions of order
 // n = (1-4B)^(1/2)/abs(m) at 2 A^(1/2)/abs(m) x^(m/2), the modified ones for
-// A < 0. null for these when n may be an integer: there is no besselk. Real
-// for x > 0; constant factors are left out.
+// A < 0. Real for x > 0; constant factors are left out.
 function besselBasis(I, x) {
     const all = simplify_1.simplify(multiply_1.multiply(I, power_1.power(x, bignum_1.integer(2)))); // A x^m + B
     const slope = simplify_1.simplify(multiply_1.multiply(x, derivative_1.derivative(all, x)));
@@ -205,14 +205,11 @@ function besselBasis(I, x) {
         return null;
     }
     const n = dsolve_1.stripAbs(simplify_1.simplify(multiply_1.divide(D, size))); // n and -n are the same equation
-    if (isModified && assume_1.isInteger(n) !== false) {
-        return null;
-    }
     const root = power_1.power(isModified ? multiply_1.negate(A) : A, bignum_1.rational(1, 2));
     const z = multiply_1.multiply(multiply_1.divide(multiply_1.multiply(bignum_1.integer(2), root), size), power_1.power(x, half(m)));
-    const f = isModified ? besseli_1.besseli : besselj_1.besselj;
+    const [f, second] = isModified ? [besseli_1.besseli, besselk_1.besselk] : [besselj_1.besselj, bessely_1.bessely];
     return assume_1.withSign(x, 'positive', () => [n, multiply_1.negate(n)].map((order, i) => {
-        const u = i === 1 && assume_1.isInteger(n) !== false ? bessely_1.bessely(z, n) : f(z, order);
+        const u = i === 1 && assume_1.isInteger(n) !== false ? second(z, n) : f(z, order);
         const y = simplify_1.simplify(multiply_1.multiply(power_1.power(x, bignum_1.rational(1, 2)), u));
         return defs_1.ismultiply(y) ? y.tail().filter((q) => find_1.Find(q, x)).reduce(multiply_1.multiply) : y;
     }));
