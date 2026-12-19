@@ -16,7 +16,7 @@ import { double, integer, nativeInt, rational } from './bignum';
 import { decimalsToFractions, hasDouble } from './decimals';
 import { Eval } from './eval';
 import { zzfloat } from './float';
-import { yfloor } from './floor';
+import { constantFloor, yfloor } from './floor';
 import { isinteger } from './is';
 import { makeList } from './list';
 import { divide, multiply } from './multiply';
@@ -48,7 +48,9 @@ function roundDigits(p1: U, n: number): U {
 function yround(p1: U): U {
   if (!isNumericAtom(p1)) {
     // an integer by the assumptions, e.g. n or n^2+1 for integer n
-    return isInteger(p1) ? p1 : makeList(symbol(ROUND), p1);
+    return isInteger(p1)
+      ? p1
+      : constantFloor(add(p1, rational(1, 2))) || makeList(symbol(ROUND), p1);
   }
 
   if (isdouble(p1)) {

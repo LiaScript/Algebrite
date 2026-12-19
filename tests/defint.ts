@@ -431,4 +431,8 @@ run_test([
   // exp(1) times the laplace transform at 2, 1/(5*(1-exp(-2*pi)))
   'float(defint(max(sin(x),0)*exp(-2*x+1),x,0,inf)-exp(1)/(5*(1-exp(-2*pi))))',
   '0.0',
+
+  // 318 half waves and a rest
+  'defint(abs(sin(t)),t,0,1000)',
+  '637-cos(1000)',
 ]);

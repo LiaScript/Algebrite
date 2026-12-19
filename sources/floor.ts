@@ -1,21 +1,27 @@
-import { isInteger } from './assume';
+import { hasSymbol, isInteger } from './assume';
 import {
   cadr,
   Constants,
   FLOOR,
   isdouble,
   isNumericAtom,
+  isstr,
+  istensor,
   Num,
   U
 } from '../runtime/defs';
 import { symbol } from "../runtime/symbol";
-import { add } from './add';
+import { add, subtract } from './add';
+import { certifiedFloor } from './bigfloat';
 import { double } from './bignum';
+import { decimalsToFractions, hasDouble } from './decimals';
 import { Eval } from './eval';
-import { isinteger, isnegativenumber } from './is';
+import { zzfloat } from './float';
+import { isinteger, isnegativenumber, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { mdiv } from './mmul';
 import { mapQuantity } from './quantity';
+import { simplify } from './simplify';
 
 export function Eval_floor(p1: U) {
   const arg = Eval(cadr(p1));
@@ -29,7 +35,7 @@ export function yfloor(p1: U): U {
 function yyfloor(p1: U): U {
   if (!isNumericAtom(p1)) {
     // an integer by the assumptions, e.g. n or n^2+1 for integer n
-    return isInteger(p1) ? p1 : makeList(symbol(FLOOR), p1);
+    return isInteger(p1) ? p1 : constantFloor(p1) || makeList(symbol(FLOOR), p1);
   }
 
   if (isdouble(p1)) {
@@ -46,4 +52,16 @@ function yyfloor(p1: U): U {
     p3 = add(p3, Constants.negOne);
   }
   return p3;
+}
+
+// floor of a constant such as 1000/pi from certified digits, never from a
+// double; undefined when it is undecided or p has symbols
+export function constantFloor(p: U): U | undefined {
+  if (hasSymbol(p) || istensor(p) || isstr(p)) {
+    return undefined;
+  }
+  const exact = decimalsToFractions(p);
+  const ns = certifiedFloor(exact) || [];
+  const n = ns.length < 2 || isZeroAtomOrTensor(simplify(subtract(exact, ns[1]))) ? ns[ns.length - 1] : undefined;
+  return n && hasDouble(p) ? zzfloat(n) : n;
 }

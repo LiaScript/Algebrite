@@ -123,8 +123,19 @@ run_test([
   '12345678901234567890',
 
   'round(pi)',
-  'round(pi)',
+  '3',
 
   'round(x)+round(x)',
   '2*round(x)',
+
+  'round(100*2^(1/2))',
+  '141',
+  'round(-pi)',
+  '-3',
+  // exactly 3/2
+  'round(log(8)/log(4))',
+  '2',
+  // 3.142
+  'round(pi,3)',
+  '1571/500',
 ]);

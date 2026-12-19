@@ -40,7 +40,9 @@ function roundDigits(p1, n) {
 function yround(p1) {
     if (!defs_1.isNumericAtom(p1)) {
         // an integer by the assumptions, e.g. n or n^2+1 for integer n
-        return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.ROUND), p1);
+        return assume_1.isInteger(p1)
+            ? p1
+            : floor_1.constantFloor(add_1.add(p1, bignum_1.rational(1, 2))) || list_1.makeList(symbol_1.symbol(defs_1.ROUND), p1);
     }
     if (defs_1.isdouble(p1)) {
         return bignum_1.double(Math.round(p1.d));

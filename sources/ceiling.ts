@@ -15,6 +15,8 @@ import { Eval } from './eval';
 import { isinteger, isnegativenumber } from './is';
 import { makeList } from './list';
 import { mdiv } from './mmul';
+import { constantFloor } from './floor';
+import { negate } from './multiply';
 import { mapQuantity } from './quantity';
 
 /* ceiling =====================================================================
@@ -45,7 +47,11 @@ function ceiling(p1: U): U {
 function yyceiling(p1: U): U {
   if (!isNumericAtom(p1)) {
     // an integer by the assumptions, e.g. n or n^2+1 for integer n
-    return isInteger(p1) ? p1 : makeList(symbol(CEILING), p1);
+    if (isInteger(p1)) {
+      return p1;
+    }
+    const n = constantFloor(negate(p1));
+    return n ? negate(n) : makeList(symbol(CEILING), p1);
   }
 
   if (isdouble(p1)) {

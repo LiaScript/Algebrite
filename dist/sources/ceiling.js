@@ -10,6 +10,8 @@ const eval_1 = require("./eval");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const mmul_1 = require("./mmul");
+const floor_1 = require("./floor");
+const multiply_1 = require("./multiply");
 const quantity_1 = require("./quantity");
 /* ceiling =====================================================================
 
@@ -38,7 +40,11 @@ function ceiling(p1) {
 function yyceiling(p1) {
     if (!defs_1.isNumericAtom(p1)) {
         // an integer by the assumptions, e.g. n or n^2+1 for integer n
-        return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.CEILING), p1);
+        if (assume_1.isInteger(p1)) {
+            return p1;
+        }
+        const n = floor_1.constantFloor(multiply_1.negate(p1));
+        return n ? multiply_1.negate(n) : list_1.makeList(symbol_1.symbol(defs_1.CEILING), p1);
     }
     if (defs_1.isdouble(p1)) {
         return bignum_1.double(Math.ceil(p1.d));

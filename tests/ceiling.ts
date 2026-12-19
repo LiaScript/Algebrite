@@ -101,5 +101,9 @@ run_test([
   '-12345678901234567890',
 
   'ceiling(pi)',
-  'ceiling(pi)',
+  '4',
+  'ceiling(-2^(1/2))',
+  '-1',
+  'ceiling(log(8)/log(2))',
+  '3',
 ]);

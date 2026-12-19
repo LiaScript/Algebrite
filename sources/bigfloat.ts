@@ -30,6 +30,7 @@ import {
   issymbol,
   istensor,
   LOG,
+  Num,
   PI,
   POWER,
   SIN,
@@ -793,6 +794,39 @@ export function certifiedSign(p: U): number | undefined {
     const gap = low.multiply(bigInt(10).pow(GUARD)).subtract(high).abs();
     if (!high.isZero() && gap.multiply(1e12).lt(high.abs())) {
       return high.isNegative() ? -1 : 1;
+    }
+  }
+  return result;
+}
+
+// The integers n with n <= p < n+1 that the digits of an exact real constant
+// leave: one when two evaluations agree and no integer lies between them, two
+// when p cannot be told from the larger one (log(8)/log(2)). undefined: no
+// real evaluation, or too few correct digits (sin(10^300)).
+export function certifiedFloor(p: U): U[] | undefined {
+  let result: U[] | undefined;
+  for (const P of [30, 60, 120]) {
+    let low: Big;
+    let high: Big;
+    try {
+      low = evaluate(p, new Fixed(P, 1000));
+      high = evaluate(p, new Fixed(P + GUARD, 1000));
+    } catch (e) {
+      continue;
+    }
+    const one = bigInt(10).pow(P + GUARD);
+    const gap = low.multiply(bigInt(10).pow(GUARD)).subtract(high).abs();
+    const margin = gap.multiply(1000).add(bigInt(10).pow(GUARD + 3));
+    if (margin.multiply(1e6).gt(one)) {
+      continue;
+    }
+    const [from, to] = [high.subtract(margin), high.add(margin)].map((v) => {
+      const { quotient, remainder } = v.divmod(one);
+      return remainder.isNegative() ? quotient.subtract(1) : quotient;
+    });
+    result = [...(from.equals(to) ? [from] : [from, to])].map((n) => new Num(n));
+    if (result.length === 1) {
+      return result;
     }
   }
   return result;

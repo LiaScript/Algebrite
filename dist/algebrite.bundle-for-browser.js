@@ -3118,7 +3118,7 @@
         return mod && mod.__esModule ? mod : { "default": mod };
       };
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
+      exports.certifiedFloor = exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
       var big_integer_1 = __importDefault(require_BigInteger());
       var defs_1 = require_defs();
       var run_1 = require_run();
@@ -3722,6 +3722,35 @@
         return result;
       }
       exports.certifiedSign = certifiedSign;
+      function certifiedFloor(p) {
+        let result;
+        for (const P of [30, 60, 120]) {
+          let low;
+          let high;
+          try {
+            low = evaluate(p, new Fixed(P, 1e3));
+            high = evaluate(p, new Fixed(P + GUARD, 1e3));
+          } catch (e) {
+            continue;
+          }
+          const one = big_integer_1.default(10).pow(P + GUARD);
+          const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
+          const margin = gap.multiply(1e3).add(big_integer_1.default(10).pow(GUARD + 3));
+          if (margin.multiply(1e6).gt(one)) {
+            continue;
+          }
+          const [from, to] = [high.subtract(margin), high.add(margin)].map((v) => {
+            const { quotient, remainder } = v.divmod(one);
+            return remainder.isNegative() ? quotient.subtract(1) : quotient;
+          });
+          result = [...from.equals(to) ? [from] : [from, to]].map((n) => new defs_1.Num(n));
+          if (result.length === 1) {
+            return result;
+          }
+        }
+        return result;
+      }
+      exports.certifiedFloor = certifiedFloor;
     }
   });
 
@@ -27721,6 +27750,64 @@ FACTOR=${p8}`);
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/floor.js
+  var require_floor = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/floor.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.constantFloor = exports.yfloor = exports.Eval_floor = void 0;
+      var assume_1 = require_assume();
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bigfloat_1 = require_bigfloat();
+      var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var mmul_1 = require_mmul();
+      var quantity_1 = require_quantity();
+      var simplify_1 = require_simplify();
+      function Eval_floor(p1) {
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        return quantity_1.mapQuantity(arg, yfloor) || yfloor(arg);
+      }
+      exports.Eval_floor = Eval_floor;
+      function yfloor(p1) {
+        return yyfloor(p1);
+      }
+      exports.yfloor = yfloor;
+      function yyfloor(p1) {
+        if (!defs_1.isNumericAtom(p1)) {
+          return assume_1.isInteger(p1) ? p1 : constantFloor(p1) || list_1.makeList(symbol_1.symbol(defs_1.FLOOR), p1);
+        }
+        if (defs_1.isdouble(p1)) {
+          return bignum_1.double(Math.floor(p1.d));
+        }
+        if (is_1.isinteger(p1)) {
+          return p1;
+        }
+        let p3 = new defs_1.Num(mmul_1.mdiv(p1.q.a, p1.q.b));
+        if (is_1.isnegativenumber(p1)) {
+          p3 = add_1.add(p3, defs_1.Constants.negOne);
+        }
+        return p3;
+      }
+      function constantFloor(p) {
+        if (assume_1.hasSymbol(p) || defs_1.istensor(p) || defs_1.isstr(p)) {
+          return void 0;
+        }
+        const exact = decimals_1.decimalsToFractions(p);
+        const ns = bigfloat_1.certifiedFloor(exact) || [];
+        const n = ns.length < 2 || is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(exact, ns[1]))) ? ns[ns.length - 1] : void 0;
+        return n && decimals_1.hasDouble(p) ? float_1.zzfloat(n) : n;
+      }
+      exports.constantFloor = constantFloor;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/ceiling.js
   var require_ceiling = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/ceiling.js"(exports) {
@@ -27736,6 +27823,8 @@ FACTOR=${p8}`);
       var is_1 = require_is();
       var list_1 = require_list();
       var mmul_1 = require_mmul();
+      var floor_1 = require_floor();
+      var multiply_1 = require_multiply();
       var quantity_1 = require_quantity();
       function Eval_ceiling(p1) {
         const arg = eval_1.Eval(defs_1.cadr(p1));
@@ -27747,7 +27836,11 @@ FACTOR=${p8}`);
       }
       function yyceiling(p1) {
         if (!defs_1.isNumericAtom(p1)) {
-          return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.CEILING), p1);
+          if (assume_1.isInteger(p1)) {
+            return p1;
+          }
+          const n = floor_1.constantFloor(multiply_1.negate(p1));
+          return n ? multiply_1.negate(n) : list_1.makeList(symbol_1.symbol(defs_1.CEILING), p1);
         }
         if (defs_1.isdouble(p1)) {
           return bignum_1.double(Math.ceil(p1.d));
@@ -28372,50 +28465,6 @@ FACTOR=${p8}`);
         });
       }
       exports.checkBuiltinArgCounts = checkBuiltinArgCounts;
-    }
-  });
-
-  // bazel-out/k8-fastbuild/bin/sources/floor.js
-  var require_floor = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/floor.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.yfloor = exports.Eval_floor = void 0;
-      var assume_1 = require_assume();
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var mmul_1 = require_mmul();
-      var quantity_1 = require_quantity();
-      function Eval_floor(p1) {
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        return quantity_1.mapQuantity(arg, yfloor) || yfloor(arg);
-      }
-      exports.Eval_floor = Eval_floor;
-      function yfloor(p1) {
-        return yyfloor(p1);
-      }
-      exports.yfloor = yfloor;
-      function yyfloor(p1) {
-        if (!defs_1.isNumericAtom(p1)) {
-          return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.FLOOR), p1);
-        }
-        if (defs_1.isdouble(p1)) {
-          return bignum_1.double(Math.floor(p1.d));
-        }
-        if (is_1.isinteger(p1)) {
-          return p1;
-        }
-        let p3 = new defs_1.Num(mmul_1.mdiv(p1.q.a, p1.q.b));
-        if (is_1.isnegativenumber(p1)) {
-          p3 = add_1.add(p3, defs_1.Constants.negOne);
-        }
-        return p3;
-      }
     }
   });
 
@@ -31192,7 +31241,7 @@ FACTOR=${p8}`);
       }
       function yround(p1) {
         if (!defs_1.isNumericAtom(p1)) {
-          return assume_1.isInteger(p1) ? p1 : list_1.makeList(symbol_1.symbol(defs_1.ROUND), p1);
+          return assume_1.isInteger(p1) ? p1 : floor_1.constantFloor(add_1.add(p1, bignum_1.rational(1, 2))) || list_1.makeList(symbol_1.symbol(defs_1.ROUND), p1);
         }
         if (defs_1.isdouble(p1)) {
           return bignum_1.double(Math.round(p1.d));

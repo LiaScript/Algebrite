@@ -217,9 +217,9 @@ run_test([
   'sgn(pi^2-987/100)',
   '-1',
 
-  // floor has no certified evaluation: undecided now (the double said -1)
+  // floor(pi) is 3 by certified digits
   'sgn(floor(pi)-4)',
-  'sgn(-4+floor(pi))',
+  '-1',
 
   'abs(x+sin(3^34))',
   'abs(x+sin(16677181699666569))',
@@ -590,10 +590,8 @@ run_test([
   'besselj(1/3,1)>0',
   'besselj(1/3,1)>0',
 
-  // floor of a constant is not evaluated, and has no certified value:
-  // undecided (the double said 0, which is right)
   'floor(pi)>3',
-  'floor(pi)>3',
+  '0',
 
   'and(sqrt(10^20+1)>10^10,2^(1/2)*10^15>1414213562373095)',
   '1',

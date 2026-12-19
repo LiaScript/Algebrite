@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
+exports.certifiedFloor = exports.certifiedSign = exports.bigFloat = exports.MAX_DIGITS = void 0;
 const big_integer_1 = __importDefault(require("big-integer"));
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
@@ -708,3 +708,37 @@ function certifiedSign(p) {
     return result;
 }
 exports.certifiedSign = certifiedSign;
+// The integers n with n <= p < n+1 that the digits of an exact real constant
+// leave: one when two evaluations agree and no integer lies between them, two
+// when p cannot be told from the larger one (log(8)/log(2)). undefined: no
+// real evaluation, or too few correct digits (sin(10^300)).
+function certifiedFloor(p) {
+    let result;
+    for (const P of [30, 60, 120]) {
+        let low;
+        let high;
+        try {
+            low = evaluate(p, new Fixed(P, 1000));
+            high = evaluate(p, new Fixed(P + GUARD, 1000));
+        }
+        catch (e) {
+            continue;
+        }
+        const one = big_integer_1.default(10).pow(P + GUARD);
+        const gap = low.multiply(big_integer_1.default(10).pow(GUARD)).subtract(high).abs();
+        const margin = gap.multiply(1000).add(big_integer_1.default(10).pow(GUARD + 3));
+        if (margin.multiply(1e6).gt(one)) {
+            continue;
+        }
+        const [from, to] = [high.subtract(margin), high.add(margin)].map((v) => {
+            const { quotient, remainder } = v.divmod(one);
+            return remainder.isNegative() ? quotient.subtract(1) : quotient;
+        });
+        result = [...(from.equals(to) ? [from] : [from, to])].map((n) => new defs_1.Num(n));
+        if (result.length === 1) {
+            return result;
+        }
+    }
+    return result;
+}
+exports.certifiedFloor = certifiedFloor;
