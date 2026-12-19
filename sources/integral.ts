@@ -35,7 +35,7 @@ import { add } from './add';
 import { evalAtValue } from './at';
 import { isPositive, isReal } from './assume';
 import { steps } from './fourier';
-import { stepIntegral } from './integral_steps';
+import { stepIntegral, waveIntegral } from './integral_steps';
 import { logarithm } from './log';
 import { double, nativeInt } from './bignum';
 import { derivative } from './derivative';
@@ -669,6 +669,10 @@ export function integral(F: U, X: U, depth = 0): U {
     }
     const H = heuristicIntegral(F, X, depth);
     if (H === undefined) {
+      const I = waveIntegral(F, X, depth);
+      if (I) {
+        return I;
+      }
       return openOrStop(F, X, depth);
     }
     if (isFinalForm(H)) {

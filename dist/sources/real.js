@@ -30,7 +30,8 @@ function real(p) {
     if (!assume_1.allSymbolsReal(p)) {
         return list_1.makeList(symbol_1.symbol(defs_1.REAL), p);
     }
-    const p1 = rect_1.rect(p);
+    // conjugate() evaluates floor((1+2*x)/pi) again, both must do so to cancel
+    const p1 = eval_1.Eval(rect_1.rect(p));
     return multiply_1.divide(add_1.add(p1, conj_1.conjugate(p1)), bignum_1.integer(2));
 }
 exports.real = real;

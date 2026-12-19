@@ -201,7 +201,7 @@ export function definite(F: U, X: U, A: U, B: U): U {
   const sides = (side: number) => (dir ? [side * dir] : [-1, 1]);
   // with floor(x) in it the antiderivative is continuous, its terms are not
   const atBound = (G: U, P: U, side: number) => {
-    if (steps(integrand, X).length && !Find(P, symbol(INF))) {
+    if (steps(G, X).length && !Find(P, symbol(INF))) {
       try {
         const value = Eval(subst(G, X, P));
         if (!Find(value, makeList(symbol(LOG), Constants.zero))) {

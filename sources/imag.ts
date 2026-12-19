@@ -29,7 +29,7 @@ export function imag(p: U): U {
   if (!allSymbolsReal(p)) {
     return makeList(symbol(IMAG), p);
   }
-  const p1 = rect(p);
+  const p1 = Eval(rect(p)); // as in real()
   const conj = conjugate(p1);
   const arg1 = divide(subtract(p1, conj), integer(2));
   const result = divide(arg1, Constants.imaginaryunit);

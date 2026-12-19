@@ -729,8 +729,13 @@ function checkSteps(f: string, a: string, b: string, cell = 1 / 12) {
   'abs(x-floor(x)-1/2)', 'sgn(x-floor(x)-1/3)', 'floor(x)*cos(x)*exp(-x)',
 ].forEach((f) => checkSteps(f, '-5/2', '10/3'));
 ['(-1)^floor(x/pi)*sin(x)', '(-1)^round(x/pi)*cos(x)', 'floor(2*x/pi)*cos(x)'].forEach((f) => checkSteps(f, '-5', '8', Math.PI / 12));
+// abs and sgn of sin and cos
+[
+  'abs(sin(x))', 'sgn(sin(x))', 'abs(cos(x))', 'sgn(cos(x))', 'x*abs(sin(x))', 'x^2*sgn(cos(x))', 'exp(-x)*abs(sin(x))', 'abs(sin(x))^3', 'abs(sin(x))*sin(x)', 'abs(sin(x))*cos(x)', 'sgn(sin(x))*cos(x)',
+  'abs(sin(x))*sin(2*x)', 'abs(sin(x))+abs(cos(2*x))', 'max(sin(x),0)', 'min(cos(x),0)', 'abs(sin(2*x+pi/3))', 'sgn(cos(pi/4-3*x))', 'abs(x)*abs(sin(x))', 'floor(x/pi)*abs(sin(x))', 'x*max(cos(x/2),0)', 'sgn(sin(x))*exp(x)*cos(2*x)',
+].forEach((f) => checkSteps(f, '-5', '8', Math.PI / 36));
 // more jumps than defint cuts at
-['floor(x)', 'x-floor(x)', 'exp(-x/100)*floor(x)', '(-1)^floor(x)*x'].forEach((f) => checkSteps(f, '-1/2', '250'));
+['floor(x)', 'x-floor(x)', 'exp(-x/100)*floor(x)', '(-1)^floor(x)*x', 'abs(sin(pi*x))', 'x*sgn(cos(pi*x))'].forEach((f) => checkSteps(f, '-1/2', '250'));
 
 const random = randomNumbers(20261222);
 const pick = <T>(of: T[]): T => of[Math.floor(random() * of.length)];

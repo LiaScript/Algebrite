@@ -5130,7 +5130,7 @@
         if (!assume_1.allSymbolsReal(p)) {
           return list_1.makeList(symbol_1.symbol(defs_1.IMAG), p);
         }
-        const p1 = rect_1.rect(p);
+        const p1 = eval_1.Eval(rect_1.rect(p));
         const conj = conj_1.conjugate(p1);
         const arg1 = multiply_1.divide(add_1.subtract(p1, conj), bignum_1.integer(2));
         const result = multiply_1.divide(arg1, defs_1.Constants.imaginaryunit);
@@ -6746,7 +6746,7 @@
         if (!assume_1.allSymbolsReal(p)) {
           return list_1.makeList(symbol_1.symbol(defs_1.REAL), p);
         }
-        const p1 = rect_1.rect(p);
+        const p1 = eval_1.Eval(rect_1.rect(p));
         return multiply_1.divide(add_1.add(p1, conj_1.conjugate(p1)), bignum_1.integer(2));
       }
       exports.real = real;
@@ -12847,6 +12847,7 @@
       var eval_1 = require_eval();
       var fourier_1 = require_fourier();
       var is_1 = require_is();
+      var laplace_1 = require_laplace();
       var limit_1 = require_limit();
       var list_1 = require_list();
       var misc_1 = require_misc();
@@ -12928,6 +12929,10 @@
       exports.powerOverBinomial = powerOverBinomial;
       function defintAtInfinity(F, X, A, B) {
         const range = rangeOf(A, B);
+        const damped = range === 1 ? dampedSteps(F, X) : void 0;
+        if (damped) {
+          return damped;
+        }
         if (!range || !termsOf(F).some((t) => factorsOf(t).some((f) => isOscillating(f, X))) || !termsOf(F).every((t) => isSmallAtInfinity(t, X)) || range === 1 && !isEven(F, X)) {
           return void 0;
         }
@@ -12952,6 +12957,28 @@
         return find_1.Find(value, i) ? void 0 : multiply_1.divide(value, bignum_1.integer(3 - range));
       }
       exports.defintAtInfinity = defintAtInfinity;
+      function dampedSteps(F, X) {
+        const s = symbol_1.usr_symbol("integral_s");
+        let total = defs_1.Constants.zero;
+        if (!fourier_1.steps(F, X).length && !fourier_1.kinks(F, X).some((u) => fourier_1.hasTrig(u, X))) {
+          return void 0;
+        }
+        for (const term of termsOf(F)) {
+          const isExp = (p) => defs_1.ispower(p) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E);
+          const exp = factorsOf(term).find(isExp);
+          const lin = exp && laplace_1.linear(defs_1.caddr(exp), X);
+          const rest = multiply_1.multiply_all(factorsOf(term).filter((p) => p !== exp));
+          if (!lin || assume_1.isNegative(lin[0]) !== true || [defs_1.E, defs_1.SINH, defs_1.COSH].some((name) => find_1.Find(rest, symbol_1.symbol(name)))) {
+            return void 0;
+          }
+          const L = laplace_1.laplace(rest, X, s);
+          if (find_1.Find(L, symbol_1.symbol(defs_1.LAPLACE))) {
+            return void 0;
+          }
+          total = add_1.add(total, multiply_1.multiply(power_1.power(symbol_1.symbol(defs_1.E), lin[1]), eval_1.Eval(subst_1.subst(L, s, multiply_1.negate(lin[0])))));
+        }
+        return simplify_1.simplify(total);
+      }
       function isFiniteAt0(F, X) {
         const removable = defint_1.isRemovable(F, X, 0);
         return removable === void 0 ? limitAt0(F, X) !== void 0 : removable;
@@ -13185,7 +13212,7 @@
         const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
         const sides = (side) => dir ? [side * dir] : [-1, 1];
         const atBound = (G, P, side) => {
-          if (fourier_1.steps(integrand, X).length && !find_1.Find(P, symbol_1.symbol(defs_1.INF))) {
+          if (fourier_1.steps(G, X).length && !find_1.Find(P, symbol_1.symbol(defs_1.INF))) {
             try {
               const value = eval_1.Eval(subst_1.subst(G, X, P));
               if (!find_1.Find(value, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero))) {
@@ -18191,7 +18218,7 @@
     "bazel-out/k8-fastbuild/bin/sources/integral_steps.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.stepIntegral = void 0;
+      exports.waveIntegral = exports.stepIntegral = void 0;
       var defs_1 = require_defs();
       var run_1 = require_run();
       var find_1 = require_find();
@@ -18207,9 +18234,20 @@
       var laplace_1 = require_laplace();
       var list_1 = require_list();
       var multiply_1 = require_multiply();
+      var power_1 = require_power();
       var simplify_1 = require_simplify();
       var subst_1 = require_subst();
       function stepIntegral(F, X, depth) {
+        level++;
+        try {
+          return continuous(F, X, depth);
+        } finally {
+          level--;
+        }
+      }
+      exports.stepIntegral = stepIntegral;
+      var level = 0;
+      function continuous(F, X, depth) {
         const ss = fourier_1.steps(F, X);
         const shifted = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.ROUND) ? add_1.add(defs_1.cadr(p), bignum_1.rational(1, 2)) : defs_1.cadr(p);
         const u = shifted(ss[0]);
@@ -18217,7 +18255,7 @@
         if (!lin || is_1.isZeroAtomOrTensor(lin[0])) {
           return void 0;
         }
-        const [n, N] = [symbol_1.usr_symbol("$k"), symbol_1.usr_symbol("$K")];
+        const [n, N] = [symbol_1.usr_symbol(`$k${level}`), symbol_1.usr_symbol(`$K${level}`)];
         let f = F;
         for (const p of ss) {
           const up = defs_1.car(p) === symbol_1.symbol(defs_1.CEILING) ? defs_1.Constants.one : defs_1.Constants.zero;
@@ -18231,6 +18269,9 @@
         const closed = assume_1.withSign(n, "integer", () => assume_1.withSign(N, "integer", () => {
           try {
             const G = integral_1.integral(eval_1.Eval(f), X, depth + 1);
+            if (find_1.Find(G, symbol_1.symbol(defs_1.TAN))) {
+              return void 0;
+            }
             const at = multiply_1.divide(add_1.subtract(n, lin[1]), lin[0]);
             const beside = (k) => eval_1.Eval(subst_1.subst(subst_1.subst(G, N, k), X, at));
             const jump = add_1.subtract(beside(n), beside(add_1.subtract(n, defs_1.Constants.one)));
@@ -18248,7 +18289,20 @@
         const short = simplify_1.simplify(I);
         return `${short}`.length < `${I}`.length ? short : I;
       }
-      exports.stepIntegral = stepIntegral;
+      function waveIntegral(F, X, depth) {
+        let f = F;
+        for (const v of fourier_1.argumentsOf([defs_1.ABS, defs_1.SGN], F, X)) {
+          if (defs_1.car(v) !== symbol_1.symbol(defs_1.SIN) && defs_1.car(v) !== symbol_1.symbol(defs_1.COS)) {
+            continue;
+          }
+          const turns = multiply_1.divide(defs_1.cadr(v), symbol_1.symbol(defs_1.PI));
+          const floor = list_1.makeList(symbol_1.symbol(defs_1.FLOOR), defs_1.car(v) === symbol_1.symbol(defs_1.SIN) ? turns : add_1.add(turns, bignum_1.rational(1, 2)));
+          const sign = power_1.power(defs_1.Constants.negOne, floor);
+          f = subst_1.subst(subst_1.subst(f, list_1.makeList(symbol_1.symbol(defs_1.SGN), v), sign), list_1.makeList(symbol_1.symbol(defs_1.ABS), v), multiply_1.multiply(sign, v));
+        }
+        return f === F ? void 0 : stepIntegral(eval_1.Eval(f), X, depth);
+      }
+      exports.waveIntegral = waveIntegral;
     }
   });
 
@@ -19727,6 +19781,10 @@
           }
           const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
           if (H === void 0) {
+            const I = integral_steps_1.waveIntegral(F, X, depth);
+            if (I) {
+              return I;
+            }
             return openOrStop(F, X, depth);
           }
           if (integral_heuristic_1.isFinalForm(H)) {

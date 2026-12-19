@@ -948,4 +948,24 @@ run_test([
   // another symbol: (x+y+abs(x-y))/2
   'integral(max(x,y),x)',
   '1/4*x^2+1/2*x*y+1/4*x*abs(x-y)-1/4*y*abs(x-y)',
+
+  // sgn(sin(x)) = (-1)^floor(x/pi): continuous antiderivatives
+  'integral(abs(sin(x)),x)',
+  '2*floor(x/pi)-(-1)^(floor(x/pi))*cos(x)',
+
+  'integral(sgn(cos(x)),x)',
+  '(-1)^(floor(x/pi+1/2))*(x-pi*floor(x/pi+1/2))',
+
+  // recursed without end: real() did not see that two floor(...) cancel
+  'integral(abs(sin(2*x+1)),x)',
+  'floor(2*x/pi+1/pi)-1/2*(-1)^(floor(2*x/pi+1/pi))*cos(2*x+1)',
+
+  // without a sum over the jumps
+  'integral(abs(sin(x))*cos(x),x)',
+  '1/2*abs(sin(x))*sin(x)',
+
+  // tan(x/2) in the antiderivative jumps itself
+  'integral(sgn(cos(x))/(2+cos(x)),x)',
+  'Stop: integral: sorry, could not find a solution',
+
 ]);

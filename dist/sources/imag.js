@@ -30,7 +30,7 @@ function imag(p) {
     if (!assume_1.allSymbolsReal(p)) {
         return list_1.makeList(symbol_1.symbol(defs_1.IMAG), p);
     }
-    const p1 = rect_1.rect(p);
+    const p1 = eval_1.Eval(rect_1.rect(p)); // as in real()
     const conj = conj_1.conjugate(p1);
     const arg1 = multiply_1.divide(add_1.subtract(p1, conj), bignum_1.integer(2));
     const result = multiply_1.divide(arg1, defs_1.Constants.imaginaryunit);

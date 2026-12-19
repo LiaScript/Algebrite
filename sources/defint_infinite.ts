@@ -3,6 +3,7 @@ import {
   COS,
   COSH,
   INF,
+  LAPLACE,
   LIMIT,
   LOG,
   PI,
@@ -29,8 +30,9 @@ import { isRemovable } from './defint';
 import { denominator } from './denominator';
 import { derivative } from './derivative';
 import { Eval } from './eval';
-import { fourier, kinks } from './fourier';
+import { fourier, hasTrig, kinks, steps } from './fourier';
 import { isposint, ispolyexpandedform, isZeroAtomOrTensor } from './is';
+import { laplace, linear } from './laplace';
 import { limit } from './limit';
 import { makeList } from './list';
 import { equal } from './misc';
@@ -136,6 +138,10 @@ export function powerOverBinomial(F: U, X: U, A: U, B: U): U | undefined {
 // From 0 half of it when F is even.
 export function defintAtInfinity(F: U, X: U, A: U, B: U): U | undefined {
   const range = rangeOf(A, B);
+  const damped = range === 1 ? dampedSteps(F, X) : undefined;
+  if (damped) {
+    return damped;
+  }
   if (
     !range ||
     !termsOf(F).some((t) => factorsOf(t).some((f) => isOscillating(f, X))) ||
@@ -165,6 +171,35 @@ export function defintAtInfinity(F: U, X: U, A: U, B: U): U | undefined {
     value = simplify(real(right));
   }
   return Find(value, i) ? undefined : divide(value, integer(3 - range));
+}
+
+// exp(-a*X) times abs(sin(X)) or floor(X) from 0 on, a > 0: the laplace
+// transform of the rest at a. Nothing in the rest may grow like exp(X).
+function dampedSteps(F: U, X: U): U | undefined {
+  const s = usr_symbol('integral_s');
+  let total: U = Constants.zero;
+  if (!steps(F, X).length && !kinks(F, X).some((u) => hasTrig(u, X))) {
+    return undefined;
+  }
+  for (const term of termsOf(F)) {
+    const isExp = (p: U) => ispower(p) && cadr(p) === symbol(E);
+    const exp = factorsOf(term).find(isExp);
+    const lin = exp && linear(caddr(exp), X);
+    const rest = multiply_all(factorsOf(term).filter((p) => p !== exp));
+    if (
+      !lin ||
+      isNegative(lin[0]) !== true ||
+      [E, SINH, COSH].some((name) => Find(rest, symbol(name)))
+    ) {
+      return undefined;
+    }
+    const L = laplace(rest, X, s);
+    if (Find(L, symbol(LAPLACE))) {
+      return undefined;
+    }
+    total = add(total, multiply(power(symbol(E), lin[1]), Eval(subst(L, s, negate(lin[0])))));
+  }
+  return simplify(total);
 }
 
 function isFiniteAt0(F: U, X: U): boolean {

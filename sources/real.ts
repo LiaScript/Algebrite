@@ -28,6 +28,7 @@ export function real(p: U): U {
   if (!allSymbolsReal(p)) {
     return makeList(symbol(REAL), p);
   }
-  const p1 = rect(p);
+  // conjugate() evaluates floor((1+2*x)/pi) again, both must do so to cancel
+  const p1 = Eval(rect(p));
   return divide(add(p1, conjugate(p1)), integer(2));
 }

@@ -610,6 +610,10 @@ function integral(F, X, depth = 0) {
         }
         const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
         if (H === undefined) {
+            const I = integral_steps_1.waveIntegral(F, X, depth);
+            if (I) {
+                return I;
+            }
             return openOrStop(F, X, depth);
         }
         if (integral_heuristic_1.isFinalForm(H)) {

@@ -420,4 +420,15 @@ run_test([
   // a jump on the bound
   'defint(round(x),x,-5/2,c)-defint(round(x),x,-5/2,-1)-defint(round(x),x,-1,c)',
   '0',
+
+  'defint(abs(sin(t)),t,0,x)',
+  '1+2*floor(x/pi)-(-1)^(floor(x/pi))*cos(x)',
+  'defint(abs(sin(x)),x,0,1000*pi)',
+  '2000',
+  // coth(pi/2)/2
+  'defint(exp(-x)*abs(sin(x)),x,0,inf)',
+  '(1+exp(pi))/(2*(-1+exp(pi)))',
+  // exp(1) times the laplace transform at 2, 1/(5*(1-exp(-2*pi)))
+  'float(defint(max(sin(x),0)*exp(-2*x+1),x,0,inf)-exp(1)/(5*(1-exp(-2*pi))))',
+  '0.0',
 ]);

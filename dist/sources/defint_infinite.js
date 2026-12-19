@@ -14,6 +14,7 @@ const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const fourier_1 = require("./fourier");
 const is_1 = require("./is");
+const laplace_1 = require("./laplace");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
@@ -118,6 +119,10 @@ exports.powerOverBinomial = powerOverBinomial;
 // From 0 half of it when F is even.
 function defintAtInfinity(F, X, A, B) {
     const range = rangeOf(A, B);
+    const damped = range === 1 ? dampedSteps(F, X) : undefined;
+    if (damped) {
+        return damped;
+    }
     if (!range ||
         !termsOf(F).some((t) => factorsOf(t).some((f) => isOscillating(f, X))) ||
         !termsOf(F).every((t) => isSmallAtInfinity(t, X)) ||
@@ -147,6 +152,32 @@ function defintAtInfinity(F, X, A, B) {
     return find_1.Find(value, i) ? undefined : multiply_1.divide(value, bignum_1.integer(3 - range));
 }
 exports.defintAtInfinity = defintAtInfinity;
+// exp(-a*X) times abs(sin(X)) or floor(X) from 0 on, a > 0: the laplace
+// transform of the rest at a. Nothing in the rest may grow like exp(X).
+function dampedSteps(F, X) {
+    const s = symbol_1.usr_symbol('integral_s');
+    let total = defs_1.Constants.zero;
+    if (!fourier_1.steps(F, X).length && !fourier_1.kinks(F, X).some((u) => fourier_1.hasTrig(u, X))) {
+        return undefined;
+    }
+    for (const term of termsOf(F)) {
+        const isExp = (p) => defs_1.ispower(p) && defs_1.cadr(p) === symbol_1.symbol(defs_1.E);
+        const exp = factorsOf(term).find(isExp);
+        const lin = exp && laplace_1.linear(defs_1.caddr(exp), X);
+        const rest = multiply_1.multiply_all(factorsOf(term).filter((p) => p !== exp));
+        if (!lin ||
+            assume_1.isNegative(lin[0]) !== true ||
+            [defs_1.E, defs_1.SINH, defs_1.COSH].some((name) => find_1.Find(rest, symbol_1.symbol(name)))) {
+            return undefined;
+        }
+        const L = laplace_1.laplace(rest, X, s);
+        if (find_1.Find(L, symbol_1.symbol(defs_1.LAPLACE))) {
+            return undefined;
+        }
+        total = add_1.add(total, multiply_1.multiply(power_1.power(symbol_1.symbol(defs_1.E), lin[1]), eval_1.Eval(subst_1.subst(L, s, multiply_1.negate(lin[0])))));
+    }
+    return simplify_1.simplify(total);
+}
 function isFiniteAt0(F, X) {
     const removable = defint_1.isRemovable(F, X, 0);
     // sin(a*x)/x has no number beside 0
