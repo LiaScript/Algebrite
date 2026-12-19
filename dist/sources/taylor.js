@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_taylor = void 0;
+exports.coefficients = exports.Eval_taylor = void 0;
 const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const find_1 = require("../runtime/find");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
+const assume_1 = require("./assume");
 const at_1 = require("./at");
 const bignum_1 = require("./bignum");
 const derivative_1 = require("./derivative");
@@ -22,7 +23,9 @@ const power_1 = require("./power");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
 const mod_1 = require("./mod");
+const root_series_1 = require("./root_series");
 const multiply_1 = require("./multiply");
+const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
 const misc_1 = require("./misc");
 // taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
@@ -54,6 +57,36 @@ function taylor(F, X, N, A) {
     if (isNaN(k)) {
         return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
     }
+    // roots and abs: the series of both sides must be the same
+    const bySides = (count) => {
+        const Gs = [1, -1].map((side) => root_series_1.rootsAsSeries(F, X, A, count, side));
+        const Ts = Gs.map((G) => seriesAt(G, X, k, A));
+        if (Ts.some(root_series_1.hasRootRest)) {
+            return undefined;
+        }
+        return is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(Ts[0], Ts[1])))
+            ? Ts[0]
+            : run_1.stop('taylor: the function has no Taylor series there');
+    };
+    if (root_series_1.hasRootRest(root_series_1.rootsAsSeries(F, X, A, 0, 1))) {
+        // a pole beside the root costs terms of its series
+        const T = bySides(k) || bySides(k + 6) || bySides(k + 12);
+        if (T) {
+            return T;
+        }
+    }
+    try {
+        return seriesAt(F, X, k, A);
+    }
+    catch (e) {
+        // cos(abs(x))
+        if (find_1.Find(F, symbol_1.symbol(defs_1.ABS)) && !misc_1.equal(root_series_1.rootsAsSeries(F, X, A, 0, 1), F)) {
+            return bySides(0) || run_1.stop('taylor: the function has no Taylor series there');
+        }
+        throw e;
+    }
+}
+function seriesAt(F, X, k, A) {
     // the branches of a piecewise must agree at A, derivative by derivative
     const hasCases = piecewise_1.hasPiecewise(F) || (piecewise_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A))));
     const byLimit = hasCases && defs_1.isdouble(float_1.zzfloat(A));
@@ -74,9 +107,19 @@ function taylor(F, X, N, A) {
             return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A), derivative_1.regularDerivative);
         }
         catch (_) {
+            if (hasSymbolicOrder(F, X)) {
+                run_1.stop('taylor: the order of a Bessel function must be a number');
+            }
             throw e;
         }
     }
+}
+// besselj(n,x) starts with x^n
+function hasSymbolicOrder(p, X) {
+    return (defs_1.iscons(p) &&
+        find_1.Find(p, X) &&
+        (([defs_1.BESSELJ, defs_1.BESSELY].some((f) => defs_1.car(p) === symbol_1.symbol(f)) && assume_1.hasSymbol(defs_1.cadr(p))) ||
+            p.tail().some((q) => hasSymbolicOrder(q, X))));
 }
 function finiteLimit(F, X, A) {
     const L = limit_1.limit(F, X, A, [1, -1]);
@@ -127,6 +170,7 @@ function coefficients(F, X, A) {
         return c;
     };
 }
+exports.coefficients = coefficients;
 // F = num/den with num = (X-A)^n0 * (n_0 + n_1 (X-A) + ...) and the same for
 // den with d0: the quotient series q_j = (n_j - sum_{i=1..j} d_i q_(j-i)) / d_0
 // times (X-A)^(n0-d0), up to the power k. undefined when F is no quotient or

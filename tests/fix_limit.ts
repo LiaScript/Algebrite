@@ -784,4 +784,13 @@ run_test([
   // mod(x,2) is x-2*floor(x/2)
   'limit(mod(x,2),x,2,left)',
   '2',
+
+  'limit(sqrt(1-cos(x))/x,x,0)',
+  'Stop: limit: left and right limits differ — limit does not exist',
+
+  'limit((x^2-a^2)^(1/2)/(x-a)^(1/2),x,a,right)',
+  '(2*a)^(1/2)',
+
+  'limit(bessely(0,x)-bessely(0,2*x),x,0,right)',
+  '-2*log(2)/pi',
 ]);

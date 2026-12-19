@@ -1,5 +1,5 @@
 import { run } from '../runtime/run';
-import { isClose, parseNumber, run_value_test, setup_test, test } from '../test-harness';
+import { isClose, parseNumber, randomNumbers, run_value_test, setup_test, test } from '../test-harness';
 
 // Sums, products and limits against values that do not come from Algebrite:
 // partial sums with convergence acceleration (about 6 digits), mpmath for the
@@ -430,4 +430,54 @@ run_value_test(
   ],
   /limit\(/,
   1e-4
+);
+
+// Roots of what vanishes at 0: f = c*x^m*(1+...), so that a product of powers
+// f^r over x^(sum of the m*r) has the limit of the c^r
+const vanishing: [string, number, number][] = [
+  ['1-cos(x)', 1 / 2, 2],
+  ['x-sin(x)', 1 / 6, 3],
+  ['tan(x)-sin(x)', 1 / 2, 3],
+  ['exp(x)-1', 1, 1],
+  ['x+x^2', 1, 1],
+  ['log(1+x)', 1, 1],
+  ['2*x^2+x^3', 2, 2],
+  ['1-cos(x^2)', 1 / 2, 4],
+  ['arcsin(x)', 1, 1],
+  ['besselj(1,x)', 1 / 2, 1],
+  ['1-sqrt(1-x^2)', 1 / 2, 2]
+];
+const random = randomNumbers(20261219);
+const pick = <T>(list: T[]): T => list[Math.floor(random() * list.length)];
+const limits: [string, number][] = [];
+for (let k = 0; k < 60; k++) {
+  let [value, order] = [1, 0];
+  const factors = Array.from({ length: 2 + (k % 2) }, () => {
+    const [f, c, m] = pick(vanishing);
+    // in sixths
+    const r = pick([3, -3, 2, 9, 6, -6]);
+    [value, order] = [value * c ** (r / 6), order + m * r];
+    return `(${f})^(${r}/6)`;
+  });
+  const F = `${factors.join('*')}*x^(${-order}/6)`;
+  limits.push(
+    k % 3 ? [`limit(${F},x,0,right)`, value] : [`limit(${F.replace(/x(?!p)/g, '(x-1)')},x,1,right)`, value]
+  );
+}
+run_value_test(
+  [
+    ...limits,
+    ['limit(sqrt(1-cos(x))/x,x,0,left)', -Math.SQRT1_2],
+    ['limit(sqrt(1-cos(x^2))/x^2,x,0)', Math.SQRT1_2],
+    ['limit(sqrt(1+cos(x))/(x-pi),x,pi,right)', Math.SQRT1_2],
+    ['limit((x+x^2)^(1/3)/x^(1/3),x,0)', 1],
+    ['limit(arccos(x)/sqrt(1-x),x,1,left)', Math.SQRT2],
+    ['limit(arccosh(x)/sqrt(x-1),x,1,right)', Math.SQRT2],
+    ['limit((exp(sqrt(1-cos(x)))-1)/x,x,0,right)', Math.SQRT1_2],
+    // mpmath
+    ['limit(bessely(0,x)-2/pi*log(x),x,0,right)', -0.0738042951086872],
+    ['limit(bessely(0,x)-bessely(0,2*x),x,0,right)', -0.441271200305303]
+  ],
+  /limit\(/,
+  1e-9
 );

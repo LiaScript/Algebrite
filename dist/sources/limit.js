@@ -34,6 +34,7 @@ const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
+const root_series_1 = require("./root_series");
 const simplify_1 = require("./simplify");
 const subst_1 = require("./subst");
 const MAX_LHOPITAL_ITERATIONS = 5;
@@ -219,11 +220,15 @@ function limitGuarded(F, X, A, sides) {
             return r;
         }
     }
-    if (['Ei', 'Ci'].some((f) => find_1.Find(F, symbol_1.usr_symbol(f)))) {
+    if ([symbol_1.usr_symbol('Ei'), symbol_1.usr_symbol('Ci'), symbol_1.symbol(defs_1.BESSELY)].some((f) => find_1.Find(F, f))) {
         const G = regularizePoles(F, X, A);
         if (G !== F) {
             return limit(G, X, A, sides); // the methods below know logarithms
         }
+    }
+    const viaSeries = hasRootInside(F, X) ? undefined : rootLimit(F, X, A, sides);
+    if (viaSeries !== undefined) {
+        return viaSeries;
     }
     const viaExp = powerLimit(F, X, A, sides);
     if (viaExp !== undefined) {
@@ -246,6 +251,7 @@ function limitGuarded(F, X, A, sides) {
             factorwise(F, X, A, sides) ||
             compose(F, X, A, sides) ||
             viaKernel(F, X, A, sides) ||
+            (hasRootInside(F, X) ? rootLimit(F, X, A, sides) : undefined) ||
             leadingTerm(F, X, A, sides) ||
             expProduct(F, X, A, sides) ||
             invert(F, X, A, sides) ||
@@ -336,6 +342,62 @@ function oscillating(F, X, A, sides) {
         }
     }
     return undefined;
+}
+// 0/0 with roots that vanish at A, sqrt(1-cos(x))/x: see rootsAsSeries
+function rootLimit(F, X, A, sides) {
+    if (isInfinite(A) || root_series_1.hasRootRest(F)) {
+        return undefined;
+    }
+    const value = tryEvalAt(F, X, A);
+    if (value !== INDETERMINATE && !hasPole(value)) {
+        return undefined;
+    }
+    const t = symbol_1.usr_symbol('distance from the point');
+    const { zero } = defs_1.Constants;
+    for (const count of [3, 8]) {
+        const Fs = sides.map((side) => root_series_1.rootsAsSeries(eval_1.Eval(subst_1.subst(F, X, add_1.add(A, multiply_1.multiply(bignum_1.integer(side), t)))), t, zero, count, 1, true));
+        if (!Fs.every(root_series_1.hasRootRest)) {
+            return undefined;
+        }
+        let Ls;
+        try {
+            // t^(1/2) and t^(1/3) as whole powers, with t^6 in place of t
+            Ls = assume_1.withSign(t, 'positive', () => Fs.map((G) => limit(eval_1.Eval(subst_1.subst(G, t, power_1.power(t, bignum_1.integer(rootDegree(G, t))))), t, zero, [1])));
+        }
+        catch (e) {
+            run_1.check_esc_flag();
+            return undefined;
+        }
+        if (Ls.some(root_series_1.hasRootRest)) {
+            continue;
+        }
+        if (!Ls.every((L) => misc_1.equal(L, Ls[0]) || is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(L, Ls[0]))))) {
+            run_1.stop('limit: left and right limits differ — limit does not exist');
+        }
+        return Ls[0];
+    }
+    return undefined;
+}
+// a root inside of another function: cos(sqrt(x+x^2)) is better solved for the
+// root as variable, see viaKernel
+function hasRootInside(p, X, inside = false) {
+    if (!defs_1.iscons(p) || !find_1.Find(p, X)) {
+        return false;
+    }
+    if (inside && defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) && !is_1.isinteger(defs_1.caddr(p))) {
+        return true;
+    }
+    const isArithmetic = defs_1.isadd(p) || defs_1.ismultiply(p) || (defs_1.ispower(p) && !find_1.Find(defs_1.caddr(p), X));
+    return p.tail().some((q) => hasRootInside(q, X, inside || !isArithmetic));
+}
+// the common denominator of the exponents of t
+function rootDegree(p, t) {
+    if (!defs_1.iscons(p) || !find_1.Find(p, t)) {
+        return 1;
+    }
+    const own = defs_1.ispower(p) && defs_1.isrational(defs_1.caddr(p)) ? [denominator_1.denominator(defs_1.caddr(p))] : [];
+    const inner = p.tail().map((q) => bignum_1.integer(rootDegree(q, t)));
+    return bignum_1.nativeInt([...own, ...inner].reduce(lcm_1.lcm, defs_1.Constants.one));
 }
 // f^g with X in base and exponent (1^inf, inf^0, 0^0): exp(limit(g*log(f)))
 function powerLimit(F, X, A, sides) {
@@ -605,12 +667,13 @@ function viaKernel(F, X, A, sides) {
     }
     return undefined;
 }
-// One round of L'Hopital at infinity with everything else behind it:
+// One round of L'Hopital with everything else behind it: the derivatives of
+// arccos(x)/sqrt(1-x) at 1 have roots that cancel, and at infinity
 // log(2^x+3^x)/x becomes (2^x*log(2)+3^x*log(3))/(2^x+3^x), which L'Hopital
 // only reproduces and leadingTerm resolves. Not nested.
 let lhopitalOnceRunning = false;
 function lhopitalOnce(F, X, A, sides) {
-    if (lhopitalOnceRunning || !isInfinite(A) || hasJump(F, X)) {
+    if (lhopitalOnceRunning || hasJump(F, X)) {
         return undefined;
     }
     const sign = A === symbol_1.symbol(defs_1.INF) ? defs_1.Constants.one : defs_1.Constants.negOne;
@@ -619,8 +682,10 @@ function lhopitalOnce(F, X, A, sides) {
     lhopitalOnceRunning = true;
     try {
         const both = (test) => [N, D].every((p) => {
-            const v = assume_1.withSign(X, is_1.isnegativenumber(sign) ? 'negative' : 'positive', () => atInfinity(p, X, sign));
-            return v !== undefined && test(v);
+            const v = !isInfinite(A)
+                ? tryEvalAt(p, X, A)
+                : assume_1.withSign(X, is_1.isnegativenumber(sign) ? 'negative' : 'positive', () => atInfinity(p, X, sign));
+            return v !== undefined && v !== INDETERMINATE && test(v);
         });
         if (!both(isInfinite) && !both(is_1.isZeroAtomOrTensor)) {
             return undefined;

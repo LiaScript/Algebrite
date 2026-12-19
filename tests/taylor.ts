@@ -154,4 +154,20 @@ run_test([
   'Stop: taylor: the function has no Taylor series there',
   'taylor(x*floor(x),x,2,5/2)',
   '2*x',
+
+  // roots of what vanishes there, see root_series.ts
+  'taylor(sqrt(1-cos(x^2)),x,2)',
+  '1/2*2^(1/2)*x^2',
+  'taylor(sqrt(a^2*x^4+x^6),x,4)',
+  'abs(a)*x^4/(2*a^2)+abs(a)*x^2',
+  'taylor(sqrt(1-cos(x)),x,2)',
+  'Stop: taylor: the function has no Taylor series there',
+
+  // mpmath
+  'taylor(cos(sqrt(x+x^2)),x,3)',
+  '59/720*x^3-11/24*x^2-1/2*x+1',
+
+  // x^n/(2^n*n!)+...: no degree without a number for n
+  'taylor(besselj(n,x),x,2)',
+  'Stop: taylor: the order of a Bessel function must be a number',
 ]);

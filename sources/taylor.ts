@@ -1,8 +1,9 @@
-import { ABS, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, isdouble, LIMIT, LOG, NIL, ROUND, SGN, TAYLOR, U } from '../runtime/defs';
+import { ABS, BESSELJ, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, iscons, isdouble, LIMIT, LOG, NIL, ROUND, SGN, TAYLOR, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from "../runtime/symbol";
 import { add, subtract } from './add';
+import { hasSymbol } from './assume';
 import { evalAtValue, evalRest } from './at';
 import { integer, nativeInt, rational } from './bignum';
 import { derivative, regularDerivative } from './derivative';
@@ -19,9 +20,11 @@ import { power } from './power';
 import { limit, regularizePoles } from './limit';
 import { makeList } from './list';
 import { modAsFloor } from './mod';
+import { hasRootRest, rootsAsSeries } from './root_series';
 import { divide, multiply } from './multiply';
+import { simplify } from './simplify';
 import { subst } from './subst';
-import { checkArgCount } from './misc';
+import { checkArgCount, equal } from './misc';
 
 // taylor(F, X, N, A): Taylor polynomial of F in X of degree N at A
 export function Eval_taylor(p1: U) {
@@ -57,6 +60,36 @@ function taylor(F: U, X: U, N: U, A: U): U {
   if (isNaN(k)) {
     return makeList(symbol(TAYLOR), F, X, N, A);
   }
+  // roots and abs: the series of both sides must be the same
+  const bySides = (count: number): U | undefined => {
+    const Gs = ([1, -1] as const).map((side) => rootsAsSeries(F, X, A, count, side));
+    const Ts = Gs.map((G) => seriesAt(G, X, k, A));
+    if (Ts.some(hasRootRest)) {
+      return undefined;
+    }
+    return isZeroAtomOrTensor(simplify(subtract(Ts[0], Ts[1])))
+      ? Ts[0]
+      : stop('taylor: the function has no Taylor series there');
+  };
+  if (hasRootRest(rootsAsSeries(F, X, A, 0, 1))) {
+    // a pole beside the root costs terms of its series
+    const T = bySides(k) || bySides(k + 6) || bySides(k + 12);
+    if (T) {
+      return T;
+    }
+  }
+  try {
+    return seriesAt(F, X, k, A);
+  } catch (e) {
+    // cos(abs(x))
+    if (Find(F, symbol(ABS)) && !equal(rootsAsSeries(F, X, A, 0, 1), F)) {
+      return bySides(0) || stop('taylor: the function has no Taylor series there');
+    }
+    throw e;
+  }
+}
+
+function seriesAt(F: U, X: U, k: number, A: U): U {
   // the branches of a piecewise must agree at A, derivative by derivative
   const hasCases = hasPiecewise(F) || (hasExtremum(F, X) && isdouble(zzfloat(subst(F, X, A))));
   const byLimit = hasCases && isdouble(zzfloat(A));
@@ -75,9 +108,22 @@ function taylor(F: U, X: U, N: U, A: U): U {
     try {
       return regularTaylor(F, X, k, A, (f) => finiteLimit(f, X, A), regularDerivative);
     } catch (_) {
+      if (hasSymbolicOrder(F, X)) {
+        stop('taylor: the order of a Bessel function must be a number');
+      }
       throw e;
     }
   }
+}
+
+// besselj(n,x) starts with x^n
+function hasSymbolicOrder(p: U, X: U): boolean {
+  return (
+    iscons(p) &&
+    Find(p, X) &&
+    (([BESSELJ, BESSELY].some((f) => car(p) === symbol(f)) && hasSymbol(cadr(p))) ||
+      p.tail().some((q) => hasSymbolicOrder(q, X)))
+  );
 }
 
 function finiteLimit(F: U, X: U, A: U): U {
@@ -127,7 +173,7 @@ function regularTaylor(F: U, X: U, k: number, A: U, valueAtA: (f: U) => U, deriv
 }
 
 // the Taylor coefficients of F at A, one per call
-function coefficients(F: U, X: U, A: U): () => U {
+export function coefficients(F: U, X: U, A: U): () => U {
   let i = 0;
   return () => {
     const c = divide(regularValue(Eval(subst(F, X, A))), factorial(integer(i)));

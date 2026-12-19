@@ -6,9 +6,7 @@ import { compileJs, randomNumbers, setup_test, test } from '../test-harness';
 // Both sides are computed outside of Algebrite.
 
 // the calls without a result; a line fails as soon as there is one
-const UNSOLVED = [
-  'taylor(sqrt(1-cos(x^2)),x,2,0)',
-];
+const UNSOLVED: string[] = [];
 
 function checkTaylor(f: string, n: number, a = '0') {
   const call = `taylor(${f},x,${n},${a})`;
@@ -100,18 +98,24 @@ setup_test(() => {
     ['lambertw(x)', 3], ['lambertw(x)', 6], ['lambertw(sin(x))', 3], ['lambertw(x)', 2, '1'], ['x/lambertw(x)', 3], ['(lambertw(x)-x)/x^2', 2], ['1/lambertw(x)', 2],
     ['besselj(0,x)', 5], ['besselj(1,x)', 5], ['besselj(3,2*x)', 5], ['besselj(0,sqrt(abs(x)))', 0], ['besselj(1,x)/x', 4], ['1/besselj(1,x)', 3], ['(1-besselj(0,x))/x^2', 3], ['besselj(0,x-1)', 3, '1'], ['besselj(1,x)', 3, '2'],
     ['max(x,x^2)', 3, '2'], ['max(x,x^2)', 3, '1/2'], ['exp(max(x,-1))*x', 3], ['min(x^3,x^4)', 2], ['x!', 1], ['x!', 1, '2'],
-    ['sqrt(1-cos(x^2))', 2], ['floor(x)', 2, '1/2'], ['x^2*round(x)*exp(x)', 3, '2/3'],
+    ['sqrt(1-cos(x^2))', 2], ['sqrt(1-cos(x^2))', 6], ['sqrt(x^4+x^6)', 6], ['(x^6+x^7)^(1/3)', 4], ['x/sqrt(1-cos(x^2))', 3], ['exp(sqrt(x^4+x^5))', 4], ['sqrt((1-sin(x))^2+(x-pi/2)^4)', 4, 'pi/2'], ['cos(sqrt(abs(x^2+x^3)))', 3], ['cosh(sqrt(1-cos(x)))', 4], ['cos(abs(x)*(1+x))', 3], ['sin(abs(x))/abs(x)', 4], ['x*sin(sqrt(x^2+x^3))*sqrt(1-cos(x))', 4], ['floor(x)', 2, '1/2'], ['x^2*round(x)*exp(x)', 3, '2/3'],
   ];
   list.forEach(([f, n, a]) => checkTaylor(f, n, a));
   const none: [string, number, string?][] = [
     ['abs(x)', 1], ['abs(x)', 3], ['x*abs(x)', 2], ['abs(x)^3', 3], ['sqrt(x^2)', 2], ['sgn(x-1)', 1, '1'], ['abs(sin(x))', 1, 'pi'], ['sqrt(x)', 3], ['x^(3/2)', 2], ['log(x)', 3], ['x*log(x)', 1], ['exp(1/x)', 3], ['sin(1/x)', 1], ['x^2*sin(1/x)', 2], ['arcsin(x)', 1, '1'],
     ['max(x,x^2)', 1], ['max(x,x^2)', 2, '1'], ['min(x,1)^2', 1, '1'], ['min(x^3,x^4)', 3],
-    ['piecewise(x^2,x<0,x^3)', 2], ['piecewise(0,x<1,1)', 1, '1'], ['abs(x)/x', 1], ['(1+abs(x)^3)/x', 2], ['log(x)/x', 1], ['log(x)', 0], ['sqrt(1-cos(x))', 1],
+    ['piecewise(x^2,x<0,x^3)', 2], ['piecewise(0,x<1,1)', 1, '1'], ['abs(x)/x', 1], ['(1+abs(x)^3)/x', 2], ['log(x)/x', 1], ['log(x)', 0], ['sqrt(1-cos(x))', 1], ['exp(sqrt(x^2+x^3))', 1], ['abs(x)*sin(x)', 2], ['sqrt(x^2+x^3)/x', 1],
   ];
   none.forEach(([f, n, a]) => checkNoSeries(f, n, a));
   [0, 1].forEach((depth) => {
     for (let k = 0; k < 40; k++) {
       checkTaylor(regular(depth), int(1, depth ? 3 : 5));
+    }
+    // roots of something that starts with x^4
+    for (let k = 0; k < 15; k++) {
+      const u = pick(['x', '2*x', 'x+x^2', 'sin(x)', 'exp(x)-1', 'log(1+x)']);
+      const g = pick([`1-cos((${u})^2)`, `(${u})^2*(1-cos(x))`, `exp((${u})^4)-1`, `(${u})^4+x^5`, `x^2-sin(x)^2`]);
+      checkTaylor(`(${regular(0)})*(${g})^(${pick(['1/2', '1/2', '3/2', '-1/2'])})`, int(1, 4));
     }
     for (let k = 0; k < 15; k++) {
       checkTaylor(`(${regular(0)})/(${zeroAt0(0)})`, int(1, 2));
