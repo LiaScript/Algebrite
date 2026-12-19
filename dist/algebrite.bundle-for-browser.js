@@ -19847,6 +19847,7 @@
       var eval_1 = require_eval();
       var expand_1 = require_expand();
       var factorial_1 = require_factorial();
+      var fourier_1 = require_fourier();
       var gamma_1 = require_gamma();
       var integral_1 = require_integral();
       var integral_heuristic_1 = require_integral_heuristic();
@@ -19859,6 +19860,7 @@
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
+      var piecewise_1 = require_piecewise();
       var power_1 = require_power();
       var subst_1 = require_subst();
       var test_1 = require_test();
@@ -19891,6 +19893,10 @@
         if (!find_1.Find(f, t)) {
           return multiply_1.divide(f, s);
         }
+        if (piecewise_1.hasExtremum(f, t)) {
+          const F = laplace(piecewise_1.extremaAsAbs(f, t), t, s);
+          return failed(F) ? unevaluated : F;
+        }
         if (defs_1.isadd(f)) {
           const results = f.tail().map((g) => laplace(g, t, s));
           const open = f.tail().filter((_, k) => failed(results[k]));
@@ -19900,7 +19906,7 @@
         const constant = factors(f).filter((g) => !find_1.Find(g, t));
         const dep = factors(f).filter((g) => find_1.Find(g, t));
         const c = product(constant);
-        const result = dep.length === 1 && single(dep[0], t, s) || productRule(dep, t, s) || rewritten(product(dep), t, s);
+        const result = dep.length === 1 && single(dep[0], t, s) || productRule(dep, t, s) || rewritten(product(dep), t, s) || overPieces(product(dep), t, s);
         return result === null ? is_1.isplusone(c) ? unevaluated : multiply_1.multiply(c, list_1.makeList(symbol_1.symbol(defs_1.LAPLACE), product(dep), t, s)) : multiply_1.multiply(c, result);
       }
       exports.laplace = laplace;
@@ -19975,6 +19981,17 @@
         const later = laplace(eval_1.Eval(subst_1.subst(h, t, add_1.add(t, t0))), t, s);
         const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
         return multiply_1.multiply(bignum_1.integer(sign), add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), shift), later), H));
+      }
+      function overPieces(f, t, s) {
+        const ps = fourier_1.kinks(f, t).length ? fourier_1.pieces(f, t, defs_1.Constants.zero, symbol_1.symbol(defs_1.INF)) : null;
+        if (!ps) {
+          return null;
+        }
+        const last = ps[ps.length - 1];
+        const parts = ps.slice(0, -1).map((p) => call(defs_1.DEFINT, multiply_1.multiply(p.f, misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, t)))), t, p.lo, p.hi));
+        const rest = laplace(eval_1.Eval(subst_1.subst(last.f, t, add_1.add(t, last.lo))), t, s);
+        const F = add_1.add(sum(parts), multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(last.lo, s))), rest));
+        return failed(F) || find_1.Find(F, symbol_1.symbol(defs_1.DEFINT)) ? null : F;
       }
       function rewritten(f, t, s) {
         if (overPower(f, t)) {
@@ -20250,7 +20267,7 @@
     "bazel-out/k8-fastbuild/bin/sources/fourier.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.steps = exports.kinks = void 0;
+      exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -20274,6 +20291,7 @@
       var list_1 = require_list();
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
+      var piecewise_1 = require_piecewise();
       var power_1 = require_power();
       var numerator_1 = require_numerator();
       var rationalize_1 = require_rationalize();
@@ -20320,6 +20338,7 @@
         }
         return found;
       }
+      exports.argumentsOf = argumentsOf;
       function steps(p, x, found = []) {
         if (defs_1.iscons(p)) {
           if ([defs_1.FLOOR, defs_1.CEILING, defs_1.ROUND].some((f) => isfn(p, f)) && find_1.Find(defs_1.cadr(p), x) && !found.some((u) => misc_1.equal(u, p))) {
@@ -20409,6 +20428,7 @@
         }
         return result;
       }
+      exports.zeros = zeros;
       function realZeros(u, x) {
         let sols;
         try {
@@ -20728,6 +20748,10 @@
       }
       var failed = (F) => find_1.Find(F, symbol_1.usr_symbol(FOURIER));
       function fourier(f, x, w) {
+        if (piecewise_1.hasExtremum(f, x)) {
+          const F = fourier(piecewise_1.extremaAsAbs(f, x), x, w);
+          return failed(F) ? list_1.makeList(symbol_1.usr_symbol(FOURIER), f, x, w) : F;
+        }
         f = sum(terms(f).map((t) => singleTrig(t, x)));
         const whole = kinks(f, x).length ? termsByKinks(f, x, w) || piecewise(f, x, w) : null;
         if (whole) {
@@ -28428,11 +28452,11 @@ FACTOR=${p8}`);
         const x = xArg === symbol_1.symbol(defs_1.NIL) ? guess_1.guess(f) : xArg;
         const start = eval_1.Eval(defs_1.cadddr(p1));
         const fn = (v) => toNumber(subst_1.subst(f, x, bignum_1.double(v)));
-        const checked = (root) => {
-          if (assume_1.approxViolatesAssumptions(root, 0, x)) {
+        const checked = (root2) => {
+          if (assume_1.approxViolatesAssumptions(root2, 0, x)) {
             run_1.stop(`nsolve: the root found contradicts the assumptions about ${x}, try another start value`);
           }
-          return bignum_1.double(root);
+          return bignum_1.double(root2);
         };
         if (defs_1.istensor(start)) {
           if (start.nelem !== 2) {
@@ -28449,7 +28473,48 @@ FACTOR=${p8}`);
         }
         const df = derivative_1.derivative(f, x);
         const x0 = start === symbol_1.symbol(defs_1.NIL) ? 0 : toNumber(start);
-        return checked(newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0));
+        let root;
+        try {
+          root = newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0);
+        } catch (e) {
+          run_1.check_esc_flag();
+          root = nearSignChange(fn, x0);
+          if (Number.isNaN(root)) {
+            throw e;
+          }
+        }
+        return checked(root);
+      }
+      function nearSignChange(f, x0) {
+        const value = (v) => {
+          try {
+            return f(v);
+          } catch (e) {
+            run_1.check_esc_flag();
+            return NaN;
+          }
+        };
+        const ends = [1, -1].map((side) => ({ side, x: x0, y: value(x0) }));
+        for (let d = 0.1; d < 1e4; d = d * 1.1 + 0.1) {
+          for (const end of ends) {
+            const [x, y] = [x0 + end.side * d, value(x0 + end.side * d)];
+            if (y === 0) {
+              continue;
+            }
+            if (Math.sign(y) * Math.sign(end.y) < 0) {
+              try {
+                const root = bisection(f, end.x, x, end.y, y);
+                if (Math.abs(f(root)) <= Math.min(Math.abs(end.y), Math.abs(y))) {
+                  return root;
+                }
+              } catch (e) {
+                run_1.check_esc_flag();
+              }
+            }
+            [end.x, end.y] = [x, y];
+          }
+        }
+        return NaN;
       }
       function toNumber(p) {
         const r = float_1.zzfloat(p);
@@ -28839,6 +28904,7 @@ FACTOR=${p8}`);
       var dsolve_ansatz_1 = require_dsolve_ansatz();
       var float_1 = require_float();
       var imag_1 = require_imag();
+      var fourier_1 = require_fourier();
       var integral_1 = require_integral();
       var assume_1 = require_assume();
       var is_1 = require_is();
@@ -28847,6 +28913,7 @@ FACTOR=${p8}`);
       var misc_1 = require_misc();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
+      var piecewise_1 = require_piecewise();
       var power_1 = require_power();
       var rationalize_1 = require_rationalize();
       var real_1 = require_real();
@@ -29470,7 +29537,7 @@ FACTOR=${p8}`);
           return isZero(total);
         };
         const particularFor = (g) => {
-          const x0 = startOf(g, x);
+          const x0 = startOf([g], x);
           const G = x0 && laplace_1.laplace(shifted(g, x, x0), x, s);
           const y = G && laplace_1.invlaplace(multiply_1.divide(G, eval_1.Eval(subst_1.subst(P, r, s))), s, x);
           return !y || find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE)) ? dsolve_ansatz_1.undeterminedCoefficients(P, r, g, x) || variationOfParameters(basis, multiply_1.divide(g, coeff_1.coeff(P, r)[n]), x) : is_1.isZeroAtomOrTensor(x0) ? y : terms(shifted(y, x, multiply_1.negate(x0))).filter((t) => !isHomogeneous(t)).reduce(add_1.add, defs_1.Constants.zero);
@@ -29495,8 +29562,12 @@ FACTOR=${p8}`);
         const lin = isJump ? laplace_1.linear(defs_1.cadr(p), x) : null;
         return lin && !is_1.isZeroAtomOrTensor(lin[0]) ? [defs_1.cadr(p)] : [...p].reduce((acc, q) => [...acc, ...jumpArguments(q, x)], []);
       }
-      function startOf(q, x) {
-        const early = jumpArguments(q, x).map((u) => add_1.subtract(x, multiply_1.divide(u, derivative_1.derivative(u, x)))).filter((x0) => is_1.isZeroAtomOrTensor(x0) || assume_1.isNegative(x0) === true).map(float_1.zzfloat);
+      function startOf(qs, x) {
+        const jumps = qs.reduce((acc, q) => [...acc, ...fourier_1.argumentsOf([defs_1.SGN, defs_1.ABS, defs_1.DIRAC], piecewise_1.extremaAsAbs(q, x), x)], []).map((u) => fourier_1.zeros(u, x, multiply_1.negate(symbol_1.symbol(defs_1.INF)), defs_1.Constants.zero));
+        if (jumps.includes(null)) {
+          return null;
+        }
+        const early = jumps.reduce((acc, z) => [...acc, ...z], []).filter((x0) => is_1.isZeroAtomOrTensor(x0) || assume_1.isNegative(x0) === true).map(float_1.zzfloat);
         if (!early.every(defs_1.isdouble)) {
           return null;
         }
@@ -29542,7 +29613,7 @@ FACTOR=${p8}`);
           }
           return lin;
         });
-        const x0 = startOf(list_1.makeList(...lins.map((lin) => lin.q)), t);
+        const x0 = startOf(lins.map((lin) => lin.q), t);
         if (x0 === null) {
           run_1.stop("dsolve: the position of a jump before " + t + " = 0 must be a number");
         }

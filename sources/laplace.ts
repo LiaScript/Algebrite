@@ -8,6 +8,7 @@ import {
   Constants,
   COS,
   COSH,
+  DEFINT,
   DERIVATIVE,
   DIRAC,
   E,
@@ -43,6 +44,7 @@ import { withFractions } from './decimals';
 import { Eval } from './eval';
 import { apart } from './expand';
 import { factorial } from './factorial';
+import { kinks, pieces } from './fourier';
 import { gamma } from './gamma';
 import { integral } from './integral';
 import { trigProductToSum } from './integral_heuristic';
@@ -55,6 +57,7 @@ import { logarithm } from './log';
 import { checkArgCount, equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
+import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
 import { subst } from './subst';
 import { cmp_values } from './test';
@@ -97,6 +100,10 @@ export function laplace(f: U, t: U, s: U): U {
   if (!Find(f, t)) {
     return divide(f, s);
   }
+  if (hasExtremum(f, t)) {
+    const F = laplace(extremaAsAbs(f, t), t, s);
+    return failed(F) ? unevaluated : F;
+  }
   if (isadd(f)) {
     const results = f.tail().map((g: U) => laplace(g, t, s));
     // 1/t and exp(-t)/t have no transform, their difference has one
@@ -109,7 +116,10 @@ export function laplace(f: U, t: U, s: U): U {
   const dep = factors(f).filter((g) => Find(g, t));
   const c = product(constant);
   const result =
-    (dep.length === 1 && single(dep[0], t, s)) || productRule(dep, t, s) || rewritten(product(dep), t, s);
+    (dep.length === 1 && single(dep[0], t, s)) ||
+    productRule(dep, t, s) ||
+    rewritten(product(dep), t, s) ||
+    overPieces(product(dep), t, s);
   return result === null
     ? isplusone(c)
       ? unevaluated
@@ -204,6 +214,22 @@ function jump(f: U, g: U, t: U, s: U): U | null {
   const later = laplace(Eval(subst(h, t, add(t, t0))), t, s);
   const shift = exponential(negate(multiply(t0, s)));
   return multiply(integer(sign), subtract(multiply(multiply(integer(2), shift), later), H));
+}
+
+// abs and sgn of anything with finitely many zeros for t > 0, abs(t^2-1) or
+// one inside the other: the integral over each piece, the last one shifted to 0
+function overPieces(f: U, t: U, s: U): U | null {
+  const ps = kinks(f, t).length ? pieces(f, t, Constants.zero, symbol(INF)) : null;
+  if (!ps) {
+    return null;
+  }
+  const last = ps[ps.length - 1];
+  const parts = ps
+    .slice(0, -1)
+    .map((p) => call(DEFINT, multiply(p.f, exponential(negate(multiply(s, t)))), t, p.lo, p.hi));
+  const rest = laplace(Eval(subst(last.f, t, add(t, last.lo))), t, s);
+  const F = add(sum(parts), multiply(exponential(negate(multiply(last.lo, s))), rest));
+  return failed(F) || Find(F, symbol(DEFINT)) ? null : F;
 }
 
 // f in another form that has a transform, else null

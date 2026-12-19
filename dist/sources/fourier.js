@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.steps = exports.kinks = void 0;
+exports.fourier = exports.Eval_invfourier = exports.Eval_fourier = exports.Eval_fourierseries = exports.Eval_fouriercoeff = exports.pieces = exports.hasTrig = exports.realZeros = exports.zeros = exports.steps = exports.argumentsOf = exports.kinks = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -24,6 +24,7 @@ const laplace_1 = require("./laplace");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
@@ -87,6 +88,7 @@ function argumentsOf(names, p, x, found = []) {
     }
     return found;
 }
+exports.argumentsOf = argumentsOf;
 // the calls floor(u), ceiling(u), round(u) that depend on x
 function steps(p, x, found = []) {
     if (defs_1.iscons(p)) {
@@ -188,6 +190,7 @@ function zeros(u, x, a, b) {
     }
     return result;
 }
+exports.zeros = zeros;
 // the real solutions of u = 0 as exact values; null when solve fails or a
 // solution is neither a real number nor a complex one (other symbols)
 function realZeros(u, x) {
@@ -559,6 +562,10 @@ function toTrig(p, x, realOnly) {
 }
 const failed = (F) => find_1.Find(F, symbol_1.usr_symbol(FOURIER));
 function fourier(f, x, w) {
+    if (piecewise_1.hasExtremum(f, x)) {
+        const F = fourier(piecewise_1.extremaAsAbs(f, x), x, w);
+        return failed(F) ? list_1.makeList(symbol_1.usr_symbol(FOURIER), f, x, w) : F;
+    }
     f = sum(terms(f).map((t) => singleTrig(t, x)));
     // abs, sgn and heaviside: piece by piece, the terms of
     // heaviside(x)*exp(-x) = exp(-x)/2 + sgn(x)*exp(-x)/2 have no transform

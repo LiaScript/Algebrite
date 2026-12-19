@@ -67,9 +67,37 @@ run_test([
   'nsolve(x^2-2,x,[-2,0])',
   '-1.414214...',
 
-  // Newton cycles between 0 and 1
+  // Newton cycles between 0 and 1: the sign change closest to the start
   'nsolve(x^3-2*x+2,x,0)',
+  '-1.769292...',
+
+  // slope 0 at the start
+  'nsolve(max(x,1)=2,x)',
+  '2.000000...',
+
+  'nsolve(min(x,3)=2,x,10)',
+  '2.000000...',
+
+  'nsolve(x^2-2,x)',
+  '1.414214...',
+
+  'nsolve(max(x,1)=1/2,x)',
   'Stop: nsolve: no convergence, try another start value',
+
+  // log(1000), too far for 100 Newton steps that start with 999
+  'nsolve(exp(x)=1000,x)',
+  '6.907755...',
+
+  // exp(2), the start is outside of the domain
+  'nsolve(log(x)=2,x,-1)',
+  '7.389056...',
+
+  // a pole has a sign change, too
+  'nsolve(1/x,x,1)',
+  'Stop: nsolve: no convergence, try another start value',
+
+  'nsolve(tan(x)=0,x,pi/2)',
+  '3.141593...',
 
   'nsolve(x^3-2*x+2,x,[-2,-1])',
   '-1.769292...',

@@ -1109,4 +1109,14 @@ run_test([
 
   '(-1)^(-3)',
   '-1',
+
+  // the triangle
+  'fourier(max(1-abs(x),0),x,w)',
+  '2/(w^2)-2*cos(w)/(w^2)',
+
+  'fourier(max(cos(x),0),x,w)',
+  'fourier(max(cos(x),0),x,w)',
+
+  'fourierseries(max(sin(x),0),x,2)',
+  '1/pi+1/2*sin(x)-2*cos(2*x)/(3*pi)',
 ]);

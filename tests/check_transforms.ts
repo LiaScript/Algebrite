@@ -26,7 +26,7 @@ const valuesFor = (input: string, positive: boolean) =>
 // The calls that still come back unevaluated. A line here fails as soon as
 // the call has a result: take it out then, the result is checked from there on.
 const UNSOLVED = [
-  'laplace(abs(sin(t)),t,s)',
+  'laplace(abs(sin(t)),t,s)', 'laplace(max(sin(t),0),t,s)', 'fourier(max(cos(x),0),x,w)',
   'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
   'fourier(exp(-x^2)*heaviside(x),x,w)',
   'fouriercoeff(cosh(x),x,k)',
@@ -229,6 +229,7 @@ setup_test(() => {
     'erf(2*t)', 'erfc(t)', 'exp(t)*erf(t)', 'besselj(0,2*t)', 'besselj(2,3*t)', 't*besselj(1,t)', 'exp(-2*t^2+t)', 't*exp(-t^2)', 'exp(-t^2-t+1)',
     'abs(t-1)*sin(t)', 't*abs(1-t)*exp(-t)', 'abs(1-t)^3', 'sgn(t-1)*sgn(2-t)*t', 'abs(t-1)*abs(t-2)', 'abs(t-1)-abs(t-2)', 'sin(t)*(heaviside(t)-heaviside(t-pi))',
     'cos(t)*dirac(t-2)*exp(t)', 'cos(t)*dirac(t)', 'dirac(t+1)', 'sin(t)*dirac(t+1)', 't*heaviside(t+1)', 'heaviside(1-t)*exp(t)',
+    'max(1-t,0)', 'min(t,1)', 'max(t,1)', 'max(min(t,2-t),0)', 'max(t^2,1)', 'abs(t^2-1)', 'min(t,1)*exp(-t)', 'max(t-1,0)^2', 'max(exp(-t),1/2)', 'abs(abs(t-2)-1)', 'min(t^2,min(4,6-t))', 'max(1-t,0)*sin(t)', 't*max(t^2,1)', '5*min(t,1)+t', 'max(sin(t),0)',
   ].forEach((f) => laplace(f));
   ['exp(-a*t)*t', 'heaviside(t-a)', 'dirac(t-a)', 'heaviside(a*t-b)', 'dirac(a*t-b)', 't*heaviside(t-a)', 'sin(b*t)*heaviside(t-a)', 'abs(t-a)', 'a^t', 't^a', 't^(b-1/2)', 'abs(a-t)*t', 'heaviside(t+a)', 'erf(a*t)', 'exp(-a*t^2)', 'besselj(0,a*t)', 'sin(a*t)/t', '(exp(-a*t)-exp(-b*t))/t', 'cos(b*t)*dirac(t-a)'].forEach((f) => laplace(f, true));
 
@@ -267,13 +268,14 @@ setup_test(() => {
     'sin(x)^2*cos(3*x)', 'exp(-abs(x)/2)*sin(2*x)^2*cos(a*x)', 'heaviside(x-1)*exp(-x)*sin(x)^3*cos(a*x)', 'exp(-abs(x-1))*cos(x+1)+heaviside(1-abs(x))', '(1-abs(x))*heaviside(1-abs(x))*x^2-2*heaviside(-x)*exp(2*x)', 'cos(x)^4', 'x*sin(x)^2', 'exp(-abs(x))*sin(2*x)^3', 'sin(x)^2*heaviside(x)*exp(-x)', 'cos(x)^2/(x^2+1)', 'sin(x)^3/x',
     '1/cosh(2*x-1)', 'x/cosh(x)', 'x/sinh(x)', '1/sinh(x)', '1/cosh(1-x)^2', 'tanh(2*x+1)', 'arctan(x/2-1)', 'erf(x)', 'erf(1-2*x)', 'abs(x)^(-1/3)', 'cos(x)/cosh(x)',
     '1/(x^2+2*x+5)^2', '1/(2*x^2+1)^3', 'x^3/(x^2+1)^3', 'cos(x)/(x^2+1)^2', '1/((x^2+1)^2*(x^2+4))', 'x/(x^4+1)', 'x^2/(x^4+1)', '1/(3*x^4+2*x^2+5)', '1/(x^4+3*x^2+1)', 'cos(x)*arctan(x)', 'cos(2*x)*tanh(x)', 'x^5/(x^2+1)^6', '1/(x^6+1)', '1/(x^3+1)', '1/(x^4+x^2+1)', '1/(x^4-1)', '(x+1)/(x^4+1)',
+    'max(1-abs(x),0)', 'max(1-x^2,0)', 'max(min(x,2-x),0)', 'max(x,0)*exp(-x)', 'exp(-max(x,-2*x))', 'max(1-abs(x),0)*x', 'max(1-x^2,0)^2', 'max(1-abs(x),0)*cos(x)', 'max(cos(x),0)',
     '1/((x+i)*(x-2*i))', '1/((1+i*x)*(x^2+1))', '1/((x+i)^2*(x-i))', '1/((x-1)*(x+i))', 'x/((x+i)*(x+2*i))',
     'heaviside(2-abs(x))*x^2', '(2-abs(x))*heaviside(2-abs(x))', 'heaviside(1-abs(x-1))', 'heaviside(abs(x)-1)*exp(-abs(x))',
     // had coefficients up to 10^55, or took longer than the time limit
     'exp(-abs(x-2))*x^2*sin(3*x-1)', 'exp(-3/2*abs(x))*cos(a*x)*x-exp(-abs(x-1))', 'exp(-x^2)+exp(-abs(x))+sgn(x)',
     'heaviside(x-1)*exp(-x)*(1+x)*x+2*(heaviside(x)-heaviside(x-2))',
   ].forEach((f) => fourier(f));
-  ['x*sgn(x)', 'abs(x)', 'abs(x-1)', 'x*heaviside(x)', 'x^2*heaviside(x)', 'abs(x)+x', 'abs(2*x+3)', 'abs(x)-abs(x-1)', 'abs(x+1)-2*abs(x)+abs(x-1)', 'heaviside(abs(x)-1)', 'sgn(x)*sgn(x-1)', 'abs(x)*sgn(x-1)', 'x*heaviside(x-1)+heaviside(x)'].forEach((f) => fourier(f, false, 3));
+  ['x*sgn(x)', 'abs(x)', 'abs(x-1)', 'x*heaviside(x)', 'x^2*heaviside(x)', 'abs(x)+x', 'abs(2*x+3)', 'abs(x)-abs(x-1)', 'abs(x+1)-2*abs(x)+abs(x-1)', 'heaviside(abs(x)-1)', 'sgn(x)*sgn(x-1)', 'abs(x)*sgn(x-1)', 'x*heaviside(x-1)+heaviside(x)', 'max(x,0)', 'max(x,1)', 'min(abs(x),1)'].forEach((f) => fourier(f, false, 3));
   ['exp(-a*x^2)', 'exp(-a*x^2+b*x)', 'x*exp(-a*x^2)', 'exp(-a*abs(x))', 'exp(-a*abs(x-b))', '1/(x^2+a^2)', 'x/(x^2+a^2)', '1/(x^2+a^2)^2', '1/(a*x^2+b)', 'heaviside(x)*exp(-a*x)', 'heaviside(x)*exp(-a*x)*cos(b*x)', 'heaviside(a-abs(x))', 'heaviside(x+a)-heaviside(x-a)', 'sgn(a*x-b)', 'dirac(a*x-b)', 'cos(a*x)*exp(-b*x^2)', 'cos(a*x)/(x^2+b^2)', 'sin(a*x)/x', 'sin(a*x)^2', '1/cosh(a*x)', 'tanh(a*x-b)', '1/(x^4+a^4)', '1/(a*x^2+b)^2', 'heaviside(b-abs(x-a))', 'heaviside(x+a)-2*heaviside(x)+heaviside(x-b)', '(a-abs(x))*(heaviside(x+a)-heaviside(x-a))', '1/(x-a)'].forEach((f) => fourier(f, true));
 
   [
@@ -283,7 +285,7 @@ setup_test(() => {
   ].forEach((F) => invfourier(F));
   ['1/(a+i*w)', 'exp(-a*w^2)', '1/(w^2+a^2)', 'exp(-a*abs(w))', '1/((a+i*w)*(b+i*w))', 'sin(a*w)/w', 'exp(-a*i*w)', 'b/((a+i*w)^2+b^2)'].forEach((F) => invfourier(F, true));
 
-  ['x', 'x^2', 'x^3-x', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(-2*x)', 'cos(x/2)', 'sin(x)^2', 'x*cos(x)', 'x*sin(2*x)', 'abs(x-1)', 'x*abs(x)', 'abs(sin(x))', 'abs(cos(x))', 'heaviside(x-1)', 'x*heaviside(x)', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'cosh(x)', 'exp(abs(x))', 'cos(x)^3', 'x*exp(x)', 'sin(3*x/2)', 'abs(abs(x)-1)', 'sgn(sin(x)-1/2)', 'cos(x)*abs(x)', 'sinh(2*x)', 'x^4', 'heaviside(1-abs(x))',
+  ['x', 'x^2', 'x^3-x', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(-2*x)', 'cos(x/2)', 'sin(x)^2', 'x*cos(x)', 'x*sin(2*x)', 'abs(x-1)', 'x*abs(x)', 'abs(sin(x))', 'abs(cos(x))', 'heaviside(x-1)', 'x*heaviside(x)', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'cosh(x)', 'exp(abs(x))', 'cos(x)^3', 'x*exp(x)', 'sin(3*x/2)', 'abs(abs(x)-1)', 'sgn(sin(x)-1/2)', 'max(x,0)', 'max(sin(x),0)', 'max(cos(x),1/2)', 'min(x^2,1)', 'max(sin(x),cos(x))', 'cos(x)*abs(x)', 'sinh(2*x)', 'x^4', 'heaviside(1-abs(x))',
   ].forEach((f) => series(f));
   [['x', -1, 1, ',1'], ['x^2', 0, 1, ',[0,1]'], ['exp(x)', 0, 2 * Math.PI, ',[0,2*pi]'], ['x', 1, 4, ',[1,4]'], ['abs(x)', -2, 2, ',2'], ['sin(x)', 0, Math.PI, ',[0,pi]'], ['heaviside(x-1)', 0, 3, ',[0,3]'], ['x*(2-x)', 0, 2, ',[0,2]'], ['cos(pi*x)', -1 / 2, 1 / 2, ',1/2'], ['abs(x-1)', 0, 2, ',[0,2]']].forEach(([f, from, to, p]) => series(f as string, from as number, to as number, p as string));
   ['x', 'x^2', 'x^3', 'abs(x)', 'sgn(x)', 'heaviside(x)', 'exp(x)', 'exp(abs(x))', 'cos(x/2)', 'sin(x/2)', 'x*cos(x)', 'x*sin(x)', 'x*sin(2*x)', 'sin(x)^2', 'cos(3*x)', 'abs(sin(x))', 'abs(cos(x))', 'sin(x)*heaviside(x)', 'x^2*sgn(x)', 'x*heaviside(x)', 'cosh(x)', 'heaviside(x-1)', 'abs(x-1)', 'x^4', 'x*exp(x)',

@@ -16,6 +16,7 @@ const eval_1 = require("./eval");
 const dsolve_ansatz_1 = require("./dsolve_ansatz");
 const float_1 = require("./float");
 const imag_1 = require("./imag");
+const fourier_1 = require("./fourier");
 const integral_1 = require("./integral");
 const assume_1 = require("./assume");
 const is_1 = require("./is");
@@ -24,6 +25,7 @@ const list_1 = require("./list");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const rationalize_1 = require("./rationalize");
 const real_1 = require("./real");
@@ -753,7 +755,7 @@ function characteristic(P, r, n, q, x, rightSide = q) {
         return isZero(total);
     };
     const particularFor = (g) => {
-        const x0 = startOf(g, x);
+        const x0 = startOf([g], x);
         const G = x0 && laplace_1.laplace(shifted(g, x, x0), x, s);
         const y = G && laplace_1.invlaplace(multiply_1.divide(G, eval_1.Eval(subst_1.subst(P, r, s))), s, x);
         return !y || find_1.Find(y, symbol_1.symbol(defs_1.LAPLACE)) || find_1.Find(y, symbol_1.symbol(defs_1.INVLAPLACE))
@@ -787,10 +789,16 @@ function jumpArguments(p, x) {
     return lin && !is_1.isZeroAtomOrTensor(lin[0]) ? [defs_1.cadr(p)] : [...p].reduce((acc, q) => [...acc, ...jumpArguments(q, x)], []);
 }
 // laplace only sees x >= 0: the point to start from instead, before the first
-// jump of q when one is at 0 or earlier. null: before 0, but not a number.
-function startOf(q, x) {
-    const early = jumpArguments(q, x)
-        .map((u) => add_1.subtract(x, multiply_1.divide(u, derivative_1.derivative(u, x))))
+// jump of the qs when one is at 0 or earlier. null: before 0, but not a number.
+function startOf(qs, x) {
+    const jumps = qs
+        .reduce((acc, q) => [...acc, ...fourier_1.argumentsOf([defs_1.SGN, defs_1.ABS, defs_1.DIRAC], piecewise_1.extremaAsAbs(q, x), x)], [])
+        .map((u) => fourier_1.zeros(u, x, multiply_1.negate(symbol_1.symbol(defs_1.INF)), defs_1.Constants.zero));
+    if (jumps.includes(null)) {
+        return null;
+    }
+    const early = jumps
+        .reduce((acc, z) => [...acc, ...z], [])
         .filter((x0) => is_1.isZeroAtomOrTensor(x0) || assume_1.isNegative(x0) === true)
         .map(float_1.zzfloat);
     if (!early.every(defs_1.isdouble)) {
@@ -847,7 +855,7 @@ function system(odes, Ys, conds) {
         }
         return lin;
     });
-    const x0 = startOf(list_1.makeList(...lins.map((lin) => lin.q)), t);
+    const x0 = startOf(lins.map((lin) => lin.q), t);
     if (x0 === null) {
         run_1.stop('dsolve: the position of a jump before ' + t + ' = 0 must be a number');
     }

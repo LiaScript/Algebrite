@@ -527,4 +527,19 @@ run_test([
   'erfc(a/(2*t^(1/2)))',
   'subst(1,a,invlaplace(1/(s^5+a^5)))-invlaplace(1/(s^5+1))',
   '0',
+
+  // max and min as abs, cut where the abs has its zeros for t > 0
+  'clearall',
+  '',
+  'laplace(max(1-t,0),t,s)',
+  '-1/(s^2)+1/s+exp(-s)/(s^2)',
+  'laplace(max(t^2,1),t,s)',
+  '1/s+2*exp(-s)/(s^3)+2*exp(-s)/(s^2)',
+  'laplace(max(t^2,1),t,3)',
+  '1/3+8/27*exp(-3)',
+  // without a transform the call keeps its max
+  'laplace(max(sin(t),0),t,s)',
+  'laplace(max(sin(t),0),t,s)',
+  'laplace(max(f(t),0),t,s)',
+  'laplace(max(f(t),0),t,s)',
 ]);

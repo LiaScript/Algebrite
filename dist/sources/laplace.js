@@ -15,6 +15,7 @@ const decimals_1 = require("./decimals");
 const eval_1 = require("./eval");
 const expand_1 = require("./expand");
 const factorial_1 = require("./factorial");
+const fourier_1 = require("./fourier");
 const gamma_1 = require("./gamma");
 const integral_1 = require("./integral");
 const integral_heuristic_1 = require("./integral_heuristic");
@@ -27,6 +28,7 @@ const log_1 = require("./log");
 const misc_1 = require("./misc");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
+const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const subst_1 = require("./subst");
 const test_1 = require("./test");
@@ -63,6 +65,10 @@ function laplace(f, t, s) {
     if (!find_1.Find(f, t)) {
         return multiply_1.divide(f, s);
     }
+    if (piecewise_1.hasExtremum(f, t)) {
+        const F = laplace(piecewise_1.extremaAsAbs(f, t), t, s);
+        return failed(F) ? unevaluated : F;
+    }
     if (defs_1.isadd(f)) {
         const results = f.tail().map((g) => laplace(g, t, s));
         // 1/t and exp(-t)/t have no transform, their difference has one
@@ -73,7 +79,10 @@ function laplace(f, t, s) {
     const constant = factors(f).filter((g) => !find_1.Find(g, t));
     const dep = factors(f).filter((g) => find_1.Find(g, t));
     const c = product(constant);
-    const result = (dep.length === 1 && single(dep[0], t, s)) || productRule(dep, t, s) || rewritten(product(dep), t, s);
+    const result = (dep.length === 1 && single(dep[0], t, s)) ||
+        productRule(dep, t, s) ||
+        rewritten(product(dep), t, s) ||
+        overPieces(product(dep), t, s);
     return result === null
         ? is_1.isplusone(c)
             ? unevaluated
@@ -163,6 +172,21 @@ function jump(f, g, t, s) {
     const later = laplace(eval_1.Eval(subst_1.subst(h, t, add_1.add(t, t0))), t, s);
     const shift = misc_1.exponential(multiply_1.negate(multiply_1.multiply(t0, s)));
     return multiply_1.multiply(bignum_1.integer(sign), add_1.subtract(multiply_1.multiply(multiply_1.multiply(bignum_1.integer(2), shift), later), H));
+}
+// abs and sgn of anything with finitely many zeros for t > 0, abs(t^2-1) or
+// one inside the other: the integral over each piece, the last one shifted to 0
+function overPieces(f, t, s) {
+    const ps = fourier_1.kinks(f, t).length ? fourier_1.pieces(f, t, defs_1.Constants.zero, symbol_1.symbol(defs_1.INF)) : null;
+    if (!ps) {
+        return null;
+    }
+    const last = ps[ps.length - 1];
+    const parts = ps
+        .slice(0, -1)
+        .map((p) => call(defs_1.DEFINT, multiply_1.multiply(p.f, misc_1.exponential(multiply_1.negate(multiply_1.multiply(s, t)))), t, p.lo, p.hi));
+    const rest = laplace(eval_1.Eval(subst_1.subst(last.f, t, add_1.add(t, last.lo))), t, s);
+    const F = add_1.add(sum(parts), multiply_1.multiply(misc_1.exponential(multiply_1.negate(multiply_1.multiply(last.lo, s))), rest));
+    return failed(F) || find_1.Find(F, symbol_1.symbol(defs_1.DEFINT)) ? null : F;
 }
 // f in another form that has a transform, else null
 function rewritten(f, t, s) {

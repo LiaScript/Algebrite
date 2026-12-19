@@ -14,7 +14,8 @@ const guess_1 = require("./guess");
 const roots_1 = require("./roots");
 const subst_1 = require("./subst");
 const MAX_ITER = 100;
-// nsolve(f, x, x0):     Newton's method from x0 (default 0)
+// nsolve(f, x, x0):     Newton's method from x0 (default 0), else the closest
+//                       sign change
 // nsolve(f, x, [a,b]):  bisection if f(a), f(b) differ in sign, else secant
 // f may be an equation (lhs = rhs). Real roots only; see nroots for
 // all (complex) roots of a polynomial.
@@ -51,7 +52,55 @@ function nsolve(p1) {
     }
     const df = derivative_1.derivative(f, x);
     const x0 = start === symbol_1.symbol(defs_1.NIL) ? 0 : toNumber(start);
-    return checked(newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0));
+    let root;
+    try {
+        root = newton(fn, (v) => toNumber(subst_1.subst(df, x, bignum_1.double(v))), x0);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        root = nearSignChange(fn, x0);
+        if (Number.isNaN(root)) {
+            throw e;
+        }
+    }
+    return checked(root);
+}
+// For a start where the slope is 0 or leads away, as that of max(x,1) does
+// at 0: the root at the sign change closest to x0, NaN when there is none.
+// shortcut: steps of 0.1 that grow by 10% up to 10^4, two roots in one step
+// are missed
+function nearSignChange(f, x0) {
+    const value = (v) => {
+        try {
+            return f(v);
+        }
+        catch (e) {
+            run_1.check_esc_flag();
+            return NaN; // log(-1)
+        }
+    };
+    const ends = [1, -1].map((side) => ({ side, x: x0, y: value(x0) }));
+    for (let d = 0.1; d < 1e4; d = d * 1.1 + 0.1) {
+        for (const end of ends) {
+            const [x, y] = [x0 + end.side * d, value(x0 + end.side * d)];
+            if (y === 0) {
+                continue; // a root has a sign change beyond it, exp(-800) has none
+            }
+            if (Math.sign(y) * Math.sign(end.y) < 0) {
+                try {
+                    const root = bisection(f, end.x, x, end.y, y);
+                    if (Math.abs(f(root)) <= Math.min(Math.abs(end.y), Math.abs(y))) {
+                        return root; // and no pole at x0 itself
+                    }
+                }
+                catch (e) {
+                    run_1.check_esc_flag(); // a pole
+                }
+            }
+            [end.x, end.y] = [x, y];
+        }
+    }
+    return NaN;
 }
 function toNumber(p) {
     const r = float_1.zzfloat(p);

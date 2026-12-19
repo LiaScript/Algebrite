@@ -16,6 +16,7 @@ import {
   DIRAC,
   Double,
   EVAL,
+  INF,
   INVLAPLACE,
   isadd,
   iscons,
@@ -60,6 +61,7 @@ import {
 } from './dsolve_ansatz';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
+import { argumentsOf, zeros } from './fourier';
 import { integral } from './integral';
 import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
@@ -68,6 +70,7 @@ import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
+import { extremaAsAbs } from './piecewise';
 import { power } from './power';
 import { rationalize } from './rationalize';
 import { real } from './real';
@@ -913,7 +916,7 @@ function characteristic(P: U, r: U, n: number, q: U, x: U, rightSide = q): U {
     return isZero(total);
   };
   const particularFor = (g: U): U | null => {
-    const x0 = startOf(g, x);
+    const x0 = startOf([g], x);
     const G = x0 && laplace(shifted(g, x, x0), x, s);
     const y = G && invlaplace(divide(G, Eval(subst(P, r, s))), s, x);
     return !y || Find(y, symbol(LAPLACE)) || Find(y, symbol(INVLAPLACE))
@@ -950,10 +953,16 @@ function jumpArguments(p: U, x: U): U[] {
 }
 
 // laplace only sees x >= 0: the point to start from instead, before the first
-// jump of q when one is at 0 or earlier. null: before 0, but not a number.
-function startOf(q: U, x: U): U | null {
-  const early = jumpArguments(q, x)
-    .map((u) => subtract(x, divide(u, derivative(u, x))))
+// jump of the qs when one is at 0 or earlier. null: before 0, but not a number.
+function startOf(qs: U[], x: U): U | null {
+  const jumps = qs
+    .reduce((acc: U[], q) => [...acc, ...argumentsOf([SGN, ABS, DIRAC], extremaAsAbs(q, x), x)], [])
+    .map((u) => zeros(u, x, negate(symbol(INF)), Constants.zero));
+  if (jumps.includes(null)) {
+    return null;
+  }
+  const early = jumps
+    .reduce((acc, z) => [...acc, ...z], [])
     .filter((x0) => isZeroAtomOrTensor(x0) || isNegative(x0) === true)
     .map(zzfloat);
   if (!early.every(isdouble)) {
@@ -1017,7 +1026,7 @@ function system(odes: U[], Ys: U[], conds: Condition[]): U[] {
     }
     return lin;
   });
-  const x0 = startOf(makeList(...lins.map((lin) => lin.q)), t);
+  const x0 = startOf(lins.map((lin) => lin.q), t);
   if (x0 === null) {
     stop('dsolve: the position of a jump before ' + t + ' = 0 must be a number');
   }

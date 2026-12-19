@@ -62,6 +62,7 @@ import { laplace, linear } from './laplace';
 import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
+import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
@@ -120,7 +121,7 @@ export function kinks(p: U, x: U): U[] {
   return argumentsOf([ABS, SGN], p, x);
 }
 
-function argumentsOf(names: string[], p: U, x: U, found: U[] = []): U[] {
+export function argumentsOf(names: string[], p: U, x: U, found: U[] = []): U[] {
   if (iscons(p)) {
     if (names.some((name) => isfn(p, name)) && Find(cadr(p), x) && !found.some((u) => equal(u, cadr(p)))) {
       found.push(cadr(p));
@@ -202,7 +203,7 @@ function valueOnPiece(step: U, x: U, lo: U, hi: U): U | null {
 // The zeros of u between a and b: of a linear u, of sin/cos of a linear
 // argument when everything is numeric, else the real solutions of u = 0, with
 // trig functions only between numeric bounds. null: unknown.
-function zeros(u: U, x: U, a: U, b: U): U[] | null {
+export function zeros(u: U, x: U, a: U, b: U): U[] | null {
   const lin = linear(u, x);
   if (lin) {
     return [negate(divide(lin[1], lin[0]))];
@@ -643,6 +644,10 @@ function toTrig(p: U, x: U, realOnly: boolean): U {
 const failed = (F: U) => Find(F, usr_symbol(FOURIER));
 
 export function fourier(f: U, x: U, w: U): U {
+  if (hasExtremum(f, x)) {
+    const F = fourier(extremaAsAbs(f, x), x, w);
+    return failed(F) ? makeList(usr_symbol(FOURIER), f, x, w) : F;
+  }
   f = sum(terms(f).map((t) => singleTrig(t, x)));
   // abs, sgn and heaviside: piece by piece, the terms of
   // heaviside(x)*exp(-x) = exp(-x)/2 + sgn(x)*exp(-x)/2 have no transform
