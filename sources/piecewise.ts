@@ -323,43 +323,44 @@ function pieceAt(F: U, X: U, at: number): U | undefined {
 // p, with the form of p on every open piece: none where no branch holds,
 // several when a condition depends on a parameter. undefined without a case
 // in p and when a break point cannot be found.
-export type Line = { cuts: U[]; pieces: { lo: number; hi: number; forms: U[] }[] };
+export type Line = {
+  cuts: U[];
+  pieces: { lo: number; hi: number; forms: U[]; isComplex?: boolean }[];
+};
 export function piecesOfLine(p: U, X: U): Line | undefined {
   // p itself: abs(x-a) has no place on the line, but may stay in the forms
-  for (const q of [asPiecewise(p), p]) {
-    const cuts = hasPiecewise(q) ? breakPoints(q, X) : undefined;
-    if (cuts === undefined) {
-      continue;
-    }
-    // the ends of the real domain: log(x) has no value at 0
-    for (const g of hasTrig(p, X) ? [] : domainArgs(p, X)) {
-      for (const u of realZeros(g, X) || []) {
-        const { d } = zzfloat(u) as Double;
-        if (!cuts.some((c) => c.d === d)) {
-          cuts.push({ u, d });
-        }
+  return cutLine(asPiecewise(p), X) || cutLine(p, X);
+}
+
+function cutLine(p: U, X: U): Line | undefined {
+  const cuts = hasPiecewise(p) ? breakPoints(p, X) : undefined;
+  if (cuts === undefined) {
+    return undefined;
+  }
+  // the ends of the real domain: log(x) has no value at 0
+  for (const g of hasTrig(p, X) ? [] : domainArgs(p, X)) {
+    for (const u of realZeros(g, X) || []) {
+      const { d } = zzfloat(u) as Double;
+      if (!cuts.some((c) => c.d === d)) {
+        cuts.push({ u, d });
       }
     }
-    cuts.sort((a, b) => a.d - b.d);
-    const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-    const pieces = bounds.slice(1).map((hi, i) => {
-      const at = double(inside(bounds[i], hi));
-      let isComplex = false; // log(-1) > 0 is neither true nor false
-      const forms = resolvePiecewiseAll(q, (c) => {
-        const truth = truthAt(c, X, at);
-        isComplex = isComplex || (truth === undefined && !hasSymbol(Eval(subst(c, X, at))));
-        return truth;
-      });
-      return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
-    });
-    if (pieces.every(({ forms }) => forms !== undefined)) {
-      return {
-        cuts: cuts.map((c) => c.u),
-        pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms!.map(Eval) }))
-      };
-    }
   }
-  return undefined;
+  cuts.sort((a, b) => a.d - b.d);
+  const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+  const pieces = bounds.slice(1).map((hi, i) => {
+    const at = double(inside(bounds[i], hi));
+    let isComplex = false; // log(-1) > 0 is neither true nor false
+    const forms = resolvePiecewiseAll(p, (c) => {
+      const truth = truthAt(c, X, at);
+      isComplex = isComplex || (truth === undefined && !hasSymbol(Eval(subst(c, X, at))));
+      return truth;
+    });
+    return { lo: bounds[i], hi, forms: isComplex ? [] : forms && forms.map(Eval), isComplex };
+  });
+  return pieces.every(({ forms }) => forms !== undefined)
+    ? { cuts: cuts.map((c) => c.u), pieces: pieces as Line['pieces'] }
+    : undefined;
 }
 
 // The integral of F from A to B (a and b as numbers, infinite allowed): the
@@ -402,15 +403,19 @@ export function piecewiseDefint(
 // break points or a branch cannot be found, or a piece has no finite limit
 // at its break point (log(x) at 0).
 export function piecewiseIntegral(F: U, X: U): U | undefined {
-  const cuts = breakPoints(F, X);
-  if (cuts === undefined || cuts.length === 0) {
+  const line = cutLine(F, X);
+  if (line === undefined) {
     return undefined;
   }
-  const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-  const pieces = cuts.map((_, i) => i).concat(cuts.length).map((i) => pieceAt(F, X, inside(bounds[i], bounds[i + 1])));
-  if (pieces.some((p) => p === undefined)) {
+  // log(x) < 0 beyond the real domain: nothing to integrate there
+  const from = line.pieces.findIndex((p) => !p.isComplex);
+  const to = line.pieces.length - [...line.pieces].reverse().findIndex((p) => !p.isComplex);
+  const cuts = line.cuts.slice(from, to - 1);
+  const used = line.pieces.slice(from, to);
+  if (cuts.length === 0 || used.some(({ forms }) => forms.length !== 1)) {
     return undefined;
   }
+  const pieces = used.map(({ forms }) => forms[0]);
   let current = integral(pieces[0], X);
   const pairs: Branch[] = [];
   try {
@@ -418,9 +423,9 @@ export function piecewiseIntegral(F: U, X: U): U | undefined {
       if (equal(pieces[i], pieces[i + 1])) {
         return; // a single point (x==0) or the break point of another piece
       }
-      pairs.push([current, makeList(symbol(TESTLT), X, c.u)]);
+      pairs.push([current, makeList(symbol(TESTLT), X, c)]);
       const next = integral(pieces[i + 1], X);
-      const K = subtract(limit(current, X, c.u, [-1]), limit(next, X, c.u, [1]));
+      const K = subtract(limit(current, X, c, [-1]), limit(next, X, c, [1]));
       if (Find(K, symbol(INF))) {
         throw new Error('no continuous antiderivative');
       }
@@ -432,25 +437,32 @@ export function piecewiseIntegral(F: U, X: U): U | undefined {
   return build(pairs, current);
 }
 
+// abs and sgn in F as cases, undefined without any. Only where F is real, so
+// abs(log(x)) has the cases log(x) < 0 and log(x) > 0.
+export function casesIntegral(F: U, X: U): U | undefined {
+  const P = asPiecewise(F, (a) => isReal(a) !== false);
+  return hasPiecewise(P) ? piecewiseIntegral(P, X) : undefined;
+}
+
 // aspiecewise(expr): abs, sgn of real arguments and min, max written as cases
 export function Eval_aspiecewise(p1: U): U {
   checkArgCount(p1, 1);
   return Eval(asPiecewise(Eval(cadr(p1))));
 }
 
-function asPiecewise(p: U): U {
+function asPiecewise(p: U, real = (a: U) => isReal(a) === true): U {
   if (!iscons(p)) {
     return p;
   }
   if (isPiecewise(p)) {
-    return mapPiecewiseValues(p, asPiecewise);
+    return mapPiecewiseValues(p, (v) => asPiecewise(v, real));
   }
-  const args = p.tail().map(asPiecewise);
+  const args = p.tail().map((q) => asPiecewise(q, real));
   const [a] = args;
   const cases = (...list: U[]) => makeList(usr_symbol(NAME), ...list);
   const rel = (name: string, l: U, r: U) => makeList(symbol(name), l, r);
   const { zero, one, negOne } = Constants;
-  if (args.length === 1 && isReal(a) === true) {
+  if (args.length === 1 && real(a)) {
     if (car(p) === symbol(ABS)) {
       return cases(negate(a), rel(TESTLT, a, zero), a);
     }

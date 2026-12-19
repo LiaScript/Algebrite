@@ -969,3 +969,41 @@ run_test([
   'Stop: integral: sorry, could not find a solution',
 
 ]);
+
+// ---- abs and sgn of anything: continuous antiderivatives
+run_test([
+  // H(u) = (u-2)*abs(u-2)/2 for u = abs(x)
+  'integral(abs(abs(x)-2),x)',
+  '2*sgn(x)+1/2*x*abs(2-abs(x))-abs(2-abs(x))*sgn(x)',
+
+  'integral(abs(abs(x)-a),x)',
+  '1/2*a*abs(a)*sgn(x)-1/2*a*abs(a-abs(x))*sgn(x)+1/2*x*abs(a-abs(x))',
+
+  'integral(exp(-abs(x)),x)',
+  'sgn(x)-exp(-abs(x))*sgn(x)',
+
+  'integral(1/(1+abs(x)),x)',
+  'log(1+abs(x))*sgn(x)',
+
+  // a pole at 0: no constant joins both sides
+  'integral(1/abs(x),x)',
+  'log(abs(x))*sgn(x)',
+
+  // the pieces meet at -2 and 2
+  'integral(abs(x^2-4),x)',
+  'piecewise(1/3*x^3-4*x,x<-2,-1/3*x^3+4*x+32/3,x<2,1/3*x^3-4*x+64/3)',
+
+  'integral(sgn(x^2-1),x)',
+  'piecewise(x,x<-1,-x-2,x<1,x-4)',
+
+  // real for x > 0 only
+  'integral(abs(log(x)),x)',
+  'piecewise(x-x*log(x),x<1,2-x+x*log(x))',
+
+  // not known where x^2-a changes its sign
+  'integral(abs(x^2-a),x)',
+  'Stop: integral: sorry, could not find a solution',
+
+  'integral(piecewise(x,x<1),x)',
+  'integral(piecewise(x,x<1),x)',
+]);

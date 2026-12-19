@@ -1,4 +1,5 @@
 import {
+  ABS,
   ADD,
   caddr,
   cadr,
@@ -21,13 +22,14 @@ import {
   MULTIPLY,
   NIL,
   POWER,
+  SGN,
   SQRT,
   Sym,
   SYMBOL_D,
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
-import { stop } from '../runtime/run';
+import { check_esc_flag, stop } from '../runtime/run';
 import { get_binding, is_usr_symbol, symbol } from '../runtime/symbol';
 import { checkArgCount, equal } from '../sources/misc';
 import { abs } from './abs';
@@ -55,7 +57,7 @@ import {
   ispolyfactoredorexpandedform,
 } from './is';
 import { makeList } from './list';
-import { extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseIntegral } from './piecewise';
+import { casesIntegral, extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseIntegral } from './piecewise';
 import { multiply } from './multiply';
 import { numerator } from './numerator';
 import { partition } from './partition';
@@ -69,6 +71,7 @@ import {
   cubicDenominator,
   finished,
   heuristicIntegral,
+  ofAbsLinear,
   isFinalForm,
   realRootLogs,
   realTrigReciprocal,
@@ -613,7 +616,7 @@ export function integral(F: U, X: U, depth = 0): U {
   if (steps(F, X).length) {
     const I = stepIntegral(F, X, depth);
     if (I || !isadd(F)) {
-      return I || openOrStop(F, X, depth);
+      return I || kinkIntegral(F, X, depth) || openOrStop(F, X, depth);
     }
   }
 
@@ -669,7 +672,7 @@ export function integral(F: U, X: U, depth = 0): U {
     }
     const H = heuristicIntegral(F, X, depth);
     if (H === undefined) {
-      const I = waveIntegral(F, X, depth);
+      const I = waveIntegral(F, X, depth) || kinkIntegral(F, X, depth);
       if (I) {
         return I;
       }
@@ -682,6 +685,20 @@ export function integral(F: U, X: U, depth = 0): U {
   }
   // polish then normalize
   return Eval(simplify(integ));
+}
+
+// abs and sgn that nothing else can handle, at the top only: the function of
+// abs(g) with one formula, or the cases between the kinks
+function kinkIntegral(F: U, X: U, depth: number): U | undefined {
+  if (depth > 0 || (!Find(F, symbol(ABS)) && !Find(F, symbol(SGN)))) {
+    return undefined;
+  }
+  try {
+    return ofAbsLinear(F, X, depth) || casesIntegral(F, X);
+  } catch (e) {
+    check_esc_flag();
+    return undefined;
+  }
 }
 
 // no antiderivative found

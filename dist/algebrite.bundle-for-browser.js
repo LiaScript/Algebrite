@@ -10429,9 +10429,10 @@
     "bazel-out/k8-fastbuild/bin/sources/integral_heuristic.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.evalAt = exports.invMod = exports.mulMod = exports.reduceMod = exports.realCubicRoots = exports.overCubic = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
+      exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.evalAt = exports.invMod = exports.mulMod = exports.reduceMod = exports.realCubicRoots = exports.overCubic = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.ofAbsLinear = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
+      var run_1 = require_run();
       var abs_1 = require_abs();
       var symbol_1 = require_symbol();
       var add_1 = require_add();
@@ -10441,6 +10442,7 @@
       var derivative_1 = require_derivative();
       var eval_1 = require_eval();
       var float_1 = require_float();
+      var fourier_1 = require_fourier();
       var gcd_1 = require_gcd();
       var integral_1 = require_integral();
       var integral_algebraic_1 = require_integral_algebraic();
@@ -10667,6 +10669,36 @@
         return void 0;
       }
       var hasValue = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && !find_1.Find(p, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero));
+      function ofAbsLinear(F, X, depth) {
+        const u = symbol_1.usr_symbol(`$a${depth}`);
+        for (const g of fourier_1.argumentsOf([defs_1.ABS], F, X)) {
+          const a = slope(g, X);
+          const size = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ABS), g));
+          const f = a && eval_1.Eval(subst_1.subst(F, size, u));
+          if (!f || find_1.Find(f, X)) {
+            continue;
+          }
+          const H = assume_1.withSign(u, "positive", () => tryIntegral(f, u, depth));
+          if (!H) {
+            continue;
+          }
+          let H0 = defs_1.Constants.zero;
+          try {
+            H0 = eval_1.Eval(subst_1.subst(H, u, defs_1.Constants.zero));
+          } catch (e) {
+            run_1.check_esc_flag();
+          }
+          const G = hasValue(H0) ? add_1.subtract(H, H0) : H;
+          const sgn = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.SGN), g));
+          const terms = (defs_1.isadd(G) ? G.tail() : [G]).map((t) => {
+            const hasSize = factorsOf(t).some((f2) => misc_1.equal(f2, u) || defs_1.ispower(f2) && misc_1.equal(defs_1.cadr(f2), u) && is_1.isposint(defs_1.caddr(f2)));
+            return hasSize ? multiply_1.multiply(g, multiply_1.divide(t, u)) : multiply_1.multiply(sgn, t);
+          });
+          return eval_1.Eval(multiply_1.divide(subst_1.subst(terms.reduce(add_1.add), u, size), a));
+        }
+        return void 0;
+      }
+      exports.ofAbsLinear = ofAbsLinear;
       function absLinear(F, X) {
         if (!isFn(F, defs_1.ABS)) {
           return void 0;
@@ -19857,7 +19889,7 @@
         if (fourier_1.steps(F, X).length) {
           const I = integral_steps_1.stepIntegral(F, X, depth);
           if (I || !defs_1.isadd(F)) {
-            return I || openOrStop(F, X, depth);
+            return I || kinkIntegral(F, X, depth) || openOrStop(F, X, depth);
           }
         }
         const real = integral_heuristic_1.realTrigReciprocal(F, X, depth);
@@ -19904,7 +19936,7 @@
           }
           const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
           if (H === void 0) {
-            const I = integral_steps_1.waveIntegral(F, X, depth);
+            const I = integral_steps_1.waveIntegral(F, X, depth) || kinkIntegral(F, X, depth);
             if (I) {
               return I;
             }
@@ -19918,6 +19950,17 @@
         return eval_1.Eval(simplify_1.simplify(integ));
       }
       exports.integral = integral;
+      function kinkIntegral(F, X, depth) {
+        if (depth > 0 || !find_1.Find(F, symbol_1.symbol(defs_1.ABS)) && !find_1.Find(F, symbol_1.symbol(defs_1.SGN))) {
+          return void 0;
+        }
+        try {
+          return integral_heuristic_1.ofAbsLinear(F, X, depth) || piecewise_1.casesIntegral(F, X);
+        } catch (e) {
+          run_1.check_esc_flag();
+          return void 0;
+        }
+      }
       function openOrStop(F, X, depth) {
         if (depth === 0 && hasUnknownFunction(F, X)) {
           const [c, G] = defs_1.ismultiply(F) ? partition_1.partition(F, X) : [defs_1.Constants.one, F];
@@ -21708,7 +21751,7 @@
     "bazel-out/k8-fastbuild/bin/sources/piecewise.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+      exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.casesIntegral = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -21941,41 +21984,36 @@
         return G === void 0 ? void 0 : eval_1.Eval(G);
       }
       function piecesOfLine(p, X) {
-        for (const q of [asPiecewise(p), p]) {
-          const cuts = hasPiecewise(q) ? breakPoints(q, X) : void 0;
-          if (cuts === void 0) {
-            continue;
-          }
-          for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
-            for (const u of fourier_1.realZeros(g, X) || []) {
-              const { d } = float_1.zzfloat(u);
-              if (!cuts.some((c) => c.d === d)) {
-                cuts.push({ u, d });
-              }
-            }
-          }
-          cuts.sort((a, b) => a.d - b.d);
-          const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-          const pieces = bounds.slice(1).map((hi, i) => {
-            const at = bignum_1.double(inside(bounds[i], hi));
-            let isComplex = false;
-            const forms = resolvePiecewiseAll(q, (c) => {
-              const truth = truthAt(c, X, at);
-              isComplex = isComplex || truth === void 0 && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at)));
-              return truth;
-            });
-            return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
-          });
-          if (pieces.every(({ forms }) => forms !== void 0)) {
-            return {
-              cuts: cuts.map((c) => c.u),
-              pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms.map(eval_1.Eval) }))
-            };
-          }
-        }
-        return void 0;
+        return cutLine(asPiecewise(p), X) || cutLine(p, X);
       }
       exports.piecesOfLine = piecesOfLine;
+      function cutLine(p, X) {
+        const cuts = hasPiecewise(p) ? breakPoints(p, X) : void 0;
+        if (cuts === void 0) {
+          return void 0;
+        }
+        for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
+          for (const u of fourier_1.realZeros(g, X) || []) {
+            const { d } = float_1.zzfloat(u);
+            if (!cuts.some((c) => c.d === d)) {
+              cuts.push({ u, d });
+            }
+          }
+        }
+        cuts.sort((a, b) => a.d - b.d);
+        const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+        const pieces = bounds.slice(1).map((hi, i) => {
+          const at = bignum_1.double(inside(bounds[i], hi));
+          let isComplex = false;
+          const forms = resolvePiecewiseAll(p, (c) => {
+            const truth = truthAt(c, X, at);
+            isComplex = isComplex || truth === void 0 && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at)));
+            return truth;
+          });
+          return { lo: bounds[i], hi, forms: isComplex ? [] : forms && forms.map(eval_1.Eval), isComplex };
+        });
+        return pieces.every(({ forms }) => forms !== void 0) ? { cuts: cuts.map((c) => c.u), pieces } : void 0;
+      }
       function piecewiseDefint(F, X, [A, a], [B, b], definite) {
         if (a > b) {
           const reversed = piecewiseDefint(F, X, [B, b], [A, a], definite);
@@ -22001,15 +22039,18 @@
       }
       exports.piecewiseDefint = piecewiseDefint;
       function piecewiseIntegral(F, X) {
-        const cuts = breakPoints(F, X);
-        if (cuts === void 0 || cuts.length === 0) {
+        const line = cutLine(F, X);
+        if (line === void 0) {
           return void 0;
         }
-        const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-        const pieces = cuts.map((_, i) => i).concat(cuts.length).map((i) => pieceAt(F, X, inside(bounds[i], bounds[i + 1])));
-        if (pieces.some((p) => p === void 0)) {
+        const from = line.pieces.findIndex((p) => !p.isComplex);
+        const to = line.pieces.length - [...line.pieces].reverse().findIndex((p) => !p.isComplex);
+        const cuts = line.cuts.slice(from, to - 1);
+        const used = line.pieces.slice(from, to);
+        if (cuts.length === 0 || used.some(({ forms }) => forms.length !== 1)) {
           return void 0;
         }
+        const pieces = used.map(({ forms }) => forms[0]);
         let current = integral_1.integral(pieces[0], X);
         const pairs = [];
         try {
@@ -22017,9 +22058,9 @@
             if (misc_1.equal(pieces[i], pieces[i + 1])) {
               return;
             }
-            pairs.push([current, list_1.makeList(symbol_1.symbol(defs_1.TESTLT), X, c.u)]);
+            pairs.push([current, list_1.makeList(symbol_1.symbol(defs_1.TESTLT), X, c)]);
             const next = integral_1.integral(pieces[i + 1], X);
-            const K = add_1.subtract(limit_1.limit(current, X, c.u, [-1]), limit_1.limit(next, X, c.u, [1]));
+            const K = add_1.subtract(limit_1.limit(current, X, c, [-1]), limit_1.limit(next, X, c, [1]));
             if (find_1.Find(K, symbol_1.symbol(defs_1.INF))) {
               throw new Error("no continuous antiderivative");
             }
@@ -22031,24 +22072,29 @@
         return build(pairs, current);
       }
       exports.piecewiseIntegral = piecewiseIntegral;
+      function casesIntegral(F, X) {
+        const P = asPiecewise(F, (a) => assume_1.isReal(a) !== false);
+        return hasPiecewise(P) ? piecewiseIntegral(P, X) : void 0;
+      }
+      exports.casesIntegral = casesIntegral;
       function Eval_aspiecewise(p1) {
         misc_1.checkArgCount(p1, 1);
         return eval_1.Eval(asPiecewise(eval_1.Eval(defs_1.cadr(p1))));
       }
       exports.Eval_aspiecewise = Eval_aspiecewise;
-      function asPiecewise(p) {
+      function asPiecewise(p, real = (a) => assume_1.isReal(a) === true) {
         if (!defs_1.iscons(p)) {
           return p;
         }
         if (isPiecewise(p)) {
-          return mapPiecewiseValues(p, asPiecewise);
+          return mapPiecewiseValues(p, (v) => asPiecewise(v, real));
         }
-        const args = p.tail().map(asPiecewise);
+        const args = p.tail().map((q2) => asPiecewise(q2, real));
         const [a] = args;
         const cases = (...list) => list_1.makeList(symbol_1.usr_symbol(NAME), ...list);
         const rel = (name, l, r) => list_1.makeList(symbol_1.symbol(name), l, r);
         const { zero, one, negOne } = defs_1.Constants;
-        if (args.length === 1 && assume_1.isReal(a) === true) {
+        if (args.length === 1 && real(a)) {
           if (defs_1.car(p) === symbol_1.symbol(defs_1.ABS)) {
             return cases(multiply_1.negate(a), rel(defs_1.TESTLT, a, zero), a);
           }

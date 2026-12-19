@@ -41,6 +41,7 @@ import {
   U
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
+import { check_esc_flag } from '../runtime/run';
 import { abs } from './abs';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
@@ -50,6 +51,7 @@ import { denominator } from './denominator';
 import { derivative } from './derivative';
 import { Eval } from './eval';
 import { zzfloat } from './float';
+import { argumentsOf } from './fourier';
 import { gcd } from './gcd';
 import { integral } from './integral';
 import {
@@ -63,7 +65,7 @@ import {
   twoLinearRoots
 } from './integral_algebraic';
 import { equal } from './misc';
-import { constantSign, isNegative, isPositive, isReal } from './assume';
+import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { factor } from './factor';
 import { rootsList } from './roots';
 import {
@@ -406,6 +408,40 @@ function jumpProduct(F: U, X: U, depth: number): U | undefined {
 
 const hasValue = (p: U) =>
   !Find(p, symbol(INF)) && !Find(p, makeList(symbol(LOG), Constants.zero));
+
+// F = f(abs(g)), g = a*X+b, as exp(-abs(x)) or abs(abs(x)-c): with H' = f
+// sgn(g)*(H(abs(g))-H(0))/a is continuous at the zero of g. Where f has a
+// pole at 0 it takes any constant.
+export function ofAbsLinear(F: U, X: U, depth: number): U | undefined {
+  const u = usr_symbol(`$a${depth}`);
+  for (const g of argumentsOf([ABS], F, X)) {
+    const a = slope(g, X);
+    const size = Eval(makeList(symbol(ABS), g));
+    const f = a && Eval(subst(F, size, u));
+    if (!f || Find(f, X)) {
+      continue;
+    }
+    const H = withSign(u, 'positive', () => tryIntegral(f, u, depth));
+    if (!H) {
+      continue;
+    }
+    let H0: U = Constants.zero;
+    try {
+      H0 = Eval(subst(H, u, Constants.zero));
+    } catch (e) {
+      check_esc_flag(); // a pole
+    }
+    const G = hasValue(H0) ? subtract(H, H0) : H;
+    const sgn = Eval(makeList(symbol(SGN), g));
+    const terms = (isadd(G) ? G.tail() : [G]).map((t) => {
+      // sgn(g)*abs(g) = g
+      const hasSize = factorsOf(t).some((f) => equal(f, u) || (ispower(f) && equal(cadr(f), u) && isposint(caddr(f))));
+      return hasSize ? multiply(g, divide(t, u)) : multiply(sgn, t);
+    });
+    return Eval(divide(subst(terms.reduce(add), u, size), a));
+  }
+  return undefined;
+}
 
 function absLinear(F: U, X: U): U | undefined {
   if (!isFn(F, ABS)) {

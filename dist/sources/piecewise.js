@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.extremumCases = exports.extremaBranches = exports.extremaAsAbs = exports.extremaAsCases = exports.hasExtremum = exports.isExtremum = exports.Eval_aspiecewise = exports.casesIntegral = exports.piecewiseIntegral = exports.piecewiseDefint = exports.piecesOfLine = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.openCondition = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -274,42 +274,39 @@ function pieceAt(F, X, at) {
 }
 function piecesOfLine(p, X) {
     // p itself: abs(x-a) has no place on the line, but may stay in the forms
-    for (const q of [asPiecewise(p), p]) {
-        const cuts = hasPiecewise(q) ? breakPoints(q, X) : undefined;
-        if (cuts === undefined) {
-            continue;
-        }
-        // the ends of the real domain: log(x) has no value at 0
-        for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
-            for (const u of fourier_1.realZeros(g, X) || []) {
-                const { d } = float_1.zzfloat(u);
-                if (!cuts.some((c) => c.d === d)) {
-                    cuts.push({ u, d });
-                }
-            }
-        }
-        cuts.sort((a, b) => a.d - b.d);
-        const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-        const pieces = bounds.slice(1).map((hi, i) => {
-            const at = bignum_1.double(inside(bounds[i], hi));
-            let isComplex = false; // log(-1) > 0 is neither true nor false
-            const forms = resolvePiecewiseAll(q, (c) => {
-                const truth = truthAt(c, X, at);
-                isComplex = isComplex || (truth === undefined && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at))));
-                return truth;
-            });
-            return { lo: bounds[i], hi, forms: isComplex ? [] : forms };
-        });
-        if (pieces.every(({ forms }) => forms !== undefined)) {
-            return {
-                cuts: cuts.map((c) => c.u),
-                pieces: pieces.map(({ lo, hi, forms }) => ({ lo, hi, forms: forms.map(eval_1.Eval) }))
-            };
-        }
-    }
-    return undefined;
+    return cutLine(asPiecewise(p), X) || cutLine(p, X);
 }
 exports.piecesOfLine = piecesOfLine;
+function cutLine(p, X) {
+    const cuts = hasPiecewise(p) ? breakPoints(p, X) : undefined;
+    if (cuts === undefined) {
+        return undefined;
+    }
+    // the ends of the real domain: log(x) has no value at 0
+    for (const g of fourier_1.hasTrig(p, X) ? [] : solve_inequality_1.domainArgs(p, X)) {
+        for (const u of fourier_1.realZeros(g, X) || []) {
+            const { d } = float_1.zzfloat(u);
+            if (!cuts.some((c) => c.d === d)) {
+                cuts.push({ u, d });
+            }
+        }
+    }
+    cuts.sort((a, b) => a.d - b.d);
+    const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
+    const pieces = bounds.slice(1).map((hi, i) => {
+        const at = bignum_1.double(inside(bounds[i], hi));
+        let isComplex = false; // log(-1) > 0 is neither true nor false
+        const forms = resolvePiecewiseAll(p, (c) => {
+            const truth = truthAt(c, X, at);
+            isComplex = isComplex || (truth === undefined && !assume_1.hasSymbol(eval_1.Eval(subst_1.subst(c, X, at))));
+            return truth;
+        });
+        return { lo: bounds[i], hi, forms: isComplex ? [] : forms && forms.map(eval_1.Eval), isComplex };
+    });
+    return pieces.every(({ forms }) => forms !== undefined)
+        ? { cuts: cuts.map((c) => c.u), pieces: pieces }
+        : undefined;
+}
 // The integral of F from A to B (a and b as numbers, infinite allowed): the
 // interval is split at the break points and `definite` integrates the
 // active branch on every piece. undefined when the break points or the
@@ -344,15 +341,19 @@ exports.piecewiseDefint = piecewiseDefint;
 // break points or a branch cannot be found, or a piece has no finite limit
 // at its break point (log(x) at 0).
 function piecewiseIntegral(F, X) {
-    const cuts = breakPoints(F, X);
-    if (cuts === undefined || cuts.length === 0) {
+    const line = cutLine(F, X);
+    if (line === undefined) {
         return undefined;
     }
-    const bounds = [-Infinity, ...cuts.map((c) => c.d), Infinity];
-    const pieces = cuts.map((_, i) => i).concat(cuts.length).map((i) => pieceAt(F, X, inside(bounds[i], bounds[i + 1])));
-    if (pieces.some((p) => p === undefined)) {
+    // log(x) < 0 beyond the real domain: nothing to integrate there
+    const from = line.pieces.findIndex((p) => !p.isComplex);
+    const to = line.pieces.length - [...line.pieces].reverse().findIndex((p) => !p.isComplex);
+    const cuts = line.cuts.slice(from, to - 1);
+    const used = line.pieces.slice(from, to);
+    if (cuts.length === 0 || used.some(({ forms }) => forms.length !== 1)) {
         return undefined;
     }
+    const pieces = used.map(({ forms }) => forms[0]);
     let current = integral_1.integral(pieces[0], X);
     const pairs = [];
     try {
@@ -360,9 +361,9 @@ function piecewiseIntegral(F, X) {
             if (misc_1.equal(pieces[i], pieces[i + 1])) {
                 return; // a single point (x==0) or the break point of another piece
             }
-            pairs.push([current, list_1.makeList(symbol_1.symbol(defs_1.TESTLT), X, c.u)]);
+            pairs.push([current, list_1.makeList(symbol_1.symbol(defs_1.TESTLT), X, c)]);
             const next = integral_1.integral(pieces[i + 1], X);
-            const K = add_1.subtract(limit_1.limit(current, X, c.u, [-1]), limit_1.limit(next, X, c.u, [1]));
+            const K = add_1.subtract(limit_1.limit(current, X, c, [-1]), limit_1.limit(next, X, c, [1]));
             if (find_1.Find(K, symbol_1.symbol(defs_1.INF))) {
                 throw new Error('no continuous antiderivative');
             }
@@ -375,25 +376,32 @@ function piecewiseIntegral(F, X) {
     return build(pairs, current);
 }
 exports.piecewiseIntegral = piecewiseIntegral;
+// abs and sgn in F as cases, undefined without any. Only where F is real, so
+// abs(log(x)) has the cases log(x) < 0 and log(x) > 0.
+function casesIntegral(F, X) {
+    const P = asPiecewise(F, (a) => assume_1.isReal(a) !== false);
+    return hasPiecewise(P) ? piecewiseIntegral(P, X) : undefined;
+}
+exports.casesIntegral = casesIntegral;
 // aspiecewise(expr): abs, sgn of real arguments and min, max written as cases
 function Eval_aspiecewise(p1) {
     misc_1.checkArgCount(p1, 1);
     return eval_1.Eval(asPiecewise(eval_1.Eval(defs_1.cadr(p1))));
 }
 exports.Eval_aspiecewise = Eval_aspiecewise;
-function asPiecewise(p) {
+function asPiecewise(p, real = (a) => assume_1.isReal(a) === true) {
     if (!defs_1.iscons(p)) {
         return p;
     }
     if (isPiecewise(p)) {
-        return mapPiecewiseValues(p, asPiecewise);
+        return mapPiecewiseValues(p, (v) => asPiecewise(v, real));
     }
-    const args = p.tail().map(asPiecewise);
+    const args = p.tail().map((q) => asPiecewise(q, real));
     const [a] = args;
     const cases = (...list) => list_1.makeList(symbol_1.usr_symbol(NAME), ...list);
     const rel = (name, l, r) => list_1.makeList(symbol_1.symbol(name), l, r);
     const { zero, one, negOne } = defs_1.Constants;
-    if (args.length === 1 && assume_1.isReal(a) === true) {
+    if (args.length === 1 && real(a)) {
         if (defs_1.car(p) === symbol_1.symbol(defs_1.ABS)) {
             return cases(multiply_1.negate(a), rel(defs_1.TESTLT, a, zero), a);
         }

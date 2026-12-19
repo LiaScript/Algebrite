@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.evalAt = exports.invMod = exports.mulMod = exports.reduceMod = exports.realCubicRoots = exports.overCubic = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
+exports.product = exports.findWhere = exports.realTerms = exports.together = exports.realRootLogs = exports.realTrigReciprocal = exports.evalAt = exports.invMod = exports.mulMod = exports.reduceMod = exports.realCubicRoots = exports.overCubic = exports.cubicDenominator = exports.isRationalIn = exports.biquadraticDenominator = exports.ofAbsLinear = exports.trigProductToSum = exports.slope = exports.isFn = exports.factorsOf = exports.tryIntegral = exports.heuristicIntegral = exports.isFinalForm = exports.finished = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
+const run_1 = require("../runtime/run");
 const abs_1 = require("./abs");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
@@ -12,6 +13,7 @@ const denominator_1 = require("./denominator");
 const derivative_1 = require("./derivative");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
+const fourier_1 = require("./fourier");
 const gcd_1 = require("./gcd");
 const integral_1 = require("./integral");
 const integral_algebraic_1 = require("./integral_algebraic");
@@ -319,6 +321,41 @@ function jumpProduct(F, X, depth) {
     return undefined;
 }
 const hasValue = (p) => !find_1.Find(p, symbol_1.symbol(defs_1.INF)) && !find_1.Find(p, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero));
+// F = f(abs(g)), g = a*X+b, as exp(-abs(x)) or abs(abs(x)-c): with H' = f
+// sgn(g)*(H(abs(g))-H(0))/a is continuous at the zero of g. Where f has a
+// pole at 0 it takes any constant.
+function ofAbsLinear(F, X, depth) {
+    const u = symbol_1.usr_symbol(`$a${depth}`);
+    for (const g of fourier_1.argumentsOf([defs_1.ABS], F, X)) {
+        const a = slope(g, X);
+        const size = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.ABS), g));
+        const f = a && eval_1.Eval(subst_1.subst(F, size, u));
+        if (!f || find_1.Find(f, X)) {
+            continue;
+        }
+        const H = assume_1.withSign(u, 'positive', () => tryIntegral(f, u, depth));
+        if (!H) {
+            continue;
+        }
+        let H0 = defs_1.Constants.zero;
+        try {
+            H0 = eval_1.Eval(subst_1.subst(H, u, defs_1.Constants.zero));
+        }
+        catch (e) {
+            run_1.check_esc_flag(); // a pole
+        }
+        const G = hasValue(H0) ? add_1.subtract(H, H0) : H;
+        const sgn = eval_1.Eval(list_1.makeList(symbol_1.symbol(defs_1.SGN), g));
+        const terms = (defs_1.isadd(G) ? G.tail() : [G]).map((t) => {
+            // sgn(g)*abs(g) = g
+            const hasSize = factorsOf(t).some((f) => misc_1.equal(f, u) || (defs_1.ispower(f) && misc_1.equal(defs_1.cadr(f), u) && is_1.isposint(defs_1.caddr(f))));
+            return hasSize ? multiply_1.multiply(g, multiply_1.divide(t, u)) : multiply_1.multiply(sgn, t);
+        });
+        return eval_1.Eval(multiply_1.divide(subst_1.subst(terms.reduce(add_1.add), u, size), a));
+    }
+    return undefined;
+}
+exports.ofAbsLinear = ofAbsLinear;
 function absLinear(F, X) {
     if (!isFn(F, defs_1.ABS)) {
         return undefined;

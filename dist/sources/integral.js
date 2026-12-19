@@ -555,7 +555,7 @@ function integral(F, X, depth = 0) {
     if (fourier_1.steps(F, X).length) {
         const I = integral_steps_1.stepIntegral(F, X, depth);
         if (I || !defs_1.isadd(F)) {
-            return I || openOrStop(F, X, depth);
+            return I || kinkIntegral(F, X, depth) || openOrStop(F, X, depth);
         }
     }
     const real = integral_heuristic_1.realTrigReciprocal(F, X, depth);
@@ -610,7 +610,7 @@ function integral(F, X, depth = 0) {
         }
         const H = integral_heuristic_1.heuristicIntegral(F, X, depth);
         if (H === undefined) {
-            const I = integral_steps_1.waveIntegral(F, X, depth);
+            const I = integral_steps_1.waveIntegral(F, X, depth) || kinkIntegral(F, X, depth);
             if (I) {
                 return I;
             }
@@ -625,6 +625,20 @@ function integral(F, X, depth = 0) {
     return eval_1.Eval(simplify_1.simplify(integ));
 }
 exports.integral = integral;
+// abs and sgn that nothing else can handle, at the top only: the function of
+// abs(g) with one formula, or the cases between the kinks
+function kinkIntegral(F, X, depth) {
+    if (depth > 0 || (!find_1.Find(F, symbol_1.symbol(defs_1.ABS)) && !find_1.Find(F, symbol_1.symbol(defs_1.SGN)))) {
+        return undefined;
+    }
+    try {
+        return integral_heuristic_1.ofAbsLinear(F, X, depth) || piecewise_1.casesIntegral(F, X);
+    }
+    catch (e) {
+        run_1.check_esc_flag();
+        return undefined;
+    }
+}
 // no antiderivative found
 function openOrStop(F, X, depth) {
     if (depth === 0 && hasUnknownFunction(F, X)) {

@@ -658,10 +658,11 @@ function checkKinks(f: string, a: string, b: string, antiderivative = true) {
       run('e=exp(1)');
       const value = (s: string, x = 0) => compileJs(s, ['x'])(x) as number;
       const js = compileJs(f, ['x']);
+      const tolerance = /sgn/.test(f) ? 1e-3 : 1e-5; // Simpson's rule at a jump
       const [lo, hi] = [value(a), value(b)];
       const check = (found: number, from: number, to: number, message: string) => {
         const expected = simpson(js, from, to);
-        t.is(true, Math.abs(found - expected) < 1e-5 * Math.max(1, Math.abs(expected)), `${found}, not ${expected}: ${message}`);
+        t.is(true, Math.abs(found - expected) < tolerance * Math.max(1, Math.abs(expected)), `${found}, not ${expected}: ${message}`);
       };
       const D = run(`defint(${f},x,${a},${b})`) as string;
       t.is(false, /Stop|nil|defint/.test(D), D);
@@ -757,4 +758,25 @@ const waves = ['sin(x)', 'cos(x)', '1/2', 'sin(2*x)', '0', '-cos(x)', 'cos(3*x)'
 for (let k = 0; k < 25; k++) {
   const [u, v] = [pick(waves), pick(waves.slice(0, 2))];
   checkKinks(pick([`max(${u},${v})`, `min(${u},${v})`, `abs(${u}-${v})`]), '-1', '3*pi/2', false);
+}
+
+// abs and sgn of anything else, in one another
+[
+  'abs(abs(x)-1)', 'x*abs(abs(x)-1)', 'abs(abs(abs(x)-2)-1)', 'abs(x^2-2)', 'abs(x^3-x)', 'sgn(x^2-1)', 'sgn(abs(x)-1)', 'exp(-abs(x))', 'exp(-2*abs(x-1))*x',
+  'sqrt(abs(x))', '1/(1+abs(x))', 'x/(1+abs(x))', 'log(1+abs(x))', 'sin(abs(x))', 'cos(abs(x)-1)', 'abs(x)*exp(-abs(x))', 'abs(arctan(x))', 'abs(x^2-1)*exp(x)',
+  'abs(exp(x)-2)', 'abs(x^2-1)+abs(abs(x)-1)', 'abs(x-1)*abs(abs(x)-1)', 'abs(x)^(1/3)', 'abs(x^2-x-1)*sgn(x)',
+].forEach((f) => checkKinks(f, '-5/2', '7/3'));
+['abs(log(x))', 'sgn(log(x))*x', 'abs(log(x)-1/2)', 'abs(sqrt(x)-1)', 'abs(x*log(x))'].forEach((f) => checkKinks(f, '1/3', '4'));
+['floor(x)*abs(x)', 'floor(x)*sgn(x-1/2)', 'abs(x-1/3)*round(x)', 'floor(2*x)*abs(x^2-1)'].forEach((f) => checkSteps(f, '-5/2', '10/3'));
+const nested = (depth: number): string =>
+  depth === 0
+    ? `(${pick(polynomials.filter((p) => /x/.test(p)))})`
+    : pick([
+        () => `abs(${nested(depth - 1)}-${pick(['1', '2', '1/2'])})`,
+        () => `abs(${nested(depth - 1)}-${pick(['1', '2', '1/2'])})`,
+        () => `(${nested(depth - 1)}${pick(['+', '-'])}${nested(depth - 1)})`,
+        () => `sgn(${nested(depth - 1)})*${nested(0)}`,
+      ])();
+for (let k = 0; k < 25; k++) {
+  checkKinks(nested(1 + (k % 3)), '-2', '5/2');
 }
