@@ -58,6 +58,7 @@ import {
 } from './is';
 import { makeList } from './list';
 import { casesIntegral, extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseIntegral } from './piecewise';
+import { modAsFloor } from './mod';
 import { multiply } from './multiply';
 import { numerator } from './numerator';
 import { partition } from './partition';
@@ -600,6 +601,8 @@ export function integral(F: U, X: U, depth = 0): U {
   if (q) {
     return q;
   }
+
+  F = modAsFloor(F, X);
 
   // max(x,1) as cases where the break points are numbers, else with abs
   if (hasExtremum(F, X) && !hasPiecewise(F)) {

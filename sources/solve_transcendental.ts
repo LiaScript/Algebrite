@@ -351,7 +351,7 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
     return lambert;
   }
   if (kinds.includes('other')) {
-    return residues(E, ks, x) || cannot(x);
+    return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
   }
   const u = usr_symbol('solve_u');
 
@@ -409,9 +409,37 @@ function solveInKernel(E: U, x: U, depth: number): U[] {
 
 const MAX_RESIDUES = 10000;
 
+// E = 0 for one mod(g,m), g linear, with a remainder, a modulus or a
+// coefficient that is no integer: g = c + n*m over the reals. undefined for
+// any other shape, and for integers, see residues.
+function realRemainder(E: U, ks: U[], x: U): U[] | undefined {
+  const [k] = ks;
+  const [g, m] = [cadr(k), caddr(k)];
+  const u = usr_symbol('solve_u');
+  const Eu = subst(E, k, u);
+  if (ks.length !== 1 || car(k) !== symbol(MOD) || Find(m, x) || Find(Eu, x) || hasSymbol(m)) {
+    return undefined;
+  }
+  if (!ispolyexpandedform(g, x) || !ispolyexpandedform(Eu, u) || coeff(g, x).length !== 2) {
+    return undefined;
+  }
+  const [b, a] = coeff(g, x);
+  const remainders = exactRoots(Eu, u);
+  if ([a, b, m, ...remainders].every(isinteger) || remainders.some((c) => hasSymbol(c))) {
+    return undefined;
+  }
+  return remainders
+    .filter((c) => {
+      const part = toNumber(divide(c, m));
+      return part >= 0 && part < 1;
+    })
+    .map((c) => periodic(divide(subtract(c, b), a), divide(m, a)));
+}
+
 // E with x only inside of mod(g,m), g a polynomial with integer coefficients:
-// mod takes integers, so x is one, and every residue of the common modulus is
-// tried. undefined for any other shape.
+// the integers x, as in number theory, also for mod(2*x,3) = 1 where x = 1/2
+// is a solution as well. Every residue of the common modulus is tried.
+// undefined for any other shape.
 function residues(E: U, ks: U[], x: U): U[] | undefined {
   const isMod = (k: U) =>
     car(k) === symbol(MOD) &&

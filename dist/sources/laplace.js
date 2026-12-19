@@ -27,6 +27,7 @@ const limit_1 = require("./limit");
 const list_1 = require("./list");
 const log_1 = require("./log");
 const misc_1 = require("./misc");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const piecewise_1 = require("./piecewise");
@@ -66,6 +67,11 @@ function laplace(f, t, s) {
     const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.LAPLACE), f, t, s);
     if (!find_1.Find(f, t)) {
         return multiply_1.divide(f, s);
+    }
+    const steps = mod_1.modAsFloor(f, t);
+    if (steps !== f) {
+        const F = laplace(steps, t, s);
+        return failed(F) ? unevaluated : F;
     }
     if (piecewise_1.hasExtremum(f, t)) {
         const F = laplace(piecewise_1.extremaAsAbs(f, t), t, s);

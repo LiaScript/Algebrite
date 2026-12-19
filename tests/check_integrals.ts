@@ -729,6 +729,7 @@ function checkSteps(f: string, a: string, b: string, cell = 1 / 12) {
   '2^floor(x)', '(-1)^floor(x)', '(-1)^floor(2*x)*x', 'exp(x)*floor(x)', 'exp(floor(x)-x)', 'sin(x)*floor(x)', 'cos(3*x)*round(x)', 'sin(floor(x))', 'sin(x-floor(x))',
   'abs(x-floor(x)-1/2)', 'sgn(x-floor(x)-1/3)', 'floor(x)*cos(x)*exp(-x)',
 ].forEach((f) => checkSteps(f, '-5/2', '10/3'));
+['mod(x,2)', 'x*mod(x,3/2)', 'mod(1-2*x,3)', 'mod(x,-1)^2', 'exp(-x)*mod(x,1)', 'abs(mod(x,1)-1/2)', 'mod(x,1)*sin(x)'].forEach((f) => checkSteps(f, '-5/2', '10/3'));
 ['(-1)^floor(x/pi)*sin(x)', '(-1)^round(x/pi)*cos(x)', 'floor(2*x/pi)*cos(x)'].forEach((f) => checkSteps(f, '-5', '8', Math.PI / 12));
 // abs and sgn of sin and cos
 [

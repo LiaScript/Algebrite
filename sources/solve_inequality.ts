@@ -41,6 +41,7 @@ import { add, subtract } from './add';
 import { facts, hasSymbol, violatesAssumptions } from './assume';
 import { coeff } from './coeff';
 import { derivative } from './derivative';
+import { modAsFloor } from './mod';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { extremaBranches, hasExtremum, hasPiecewise, Line, piecesOfLine } from './piecewise';
 import { power } from './power';
@@ -76,7 +77,7 @@ type Cuts = { zeros: U[]; others: U[] };
 // Several relations: the pieces of the line where all of them hold.
 export function solveInequalities(rels: U[], x: U, n?: U): U {
   const sides = rels.map((rel) => {
-    const E = subtract(Eval(cadr(rel)), Eval(caddr(rel)));
+    const E = modAsFloor(subtract(Eval(cadr(rel)), Eval(caddr(rel))), x);
     // sin(x)^2+cos(x)^2 is a constant
     return { op: car(rel), E: hasTrig(E, x) ? simplify(E) : E };
   });

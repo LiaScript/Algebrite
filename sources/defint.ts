@@ -49,6 +49,7 @@ import { slope } from './integral_heuristic';
 import { kinks, pieces, steps } from './fourier';
 import { extremaAsAbs, extremaAsCases, hasExtremum, hasPiecewise, piecewiseDefint } from './piecewise';
 import { equal, length } from './misc';
+import { modAsFloor } from './mod';
 import { divide, multiply, multiply_all, negate } from './multiply';
 import { power } from './power';
 import { real } from './real';
@@ -105,6 +106,11 @@ function evalDefint(p1: U) {
 
 // the integral of F from A to B with respect to X
 export function definite(F: U, X: U, A: U, B: U): U {
+  const G = modAsFloor(F, X);
+  if (G !== F) {
+    const I = definite(G, X, A, B);
+    return Find(I, symbol(DEFINT)) ? makeList(symbol(DEFINT), F, X, A, B) : I;
+  }
   // constant factors stay outside: integral() gives a/(2+cos(x)) as a
   // complex log, whose branch cut neither limit() nor the jumps below see
   const factors = ismultiply(F) ? F.tail() : [];

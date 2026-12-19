@@ -30,6 +30,7 @@ const power_1 = require("./power");
 const list_1 = require("./list");
 const misc_1 = require("./misc");
 const infinity_1 = require("./infinity");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const rationalize_1 = require("./rationalize");
@@ -136,7 +137,7 @@ function Eval_limit(p1) {
         }
         sides = [is_1.isnegativenumber(direction) ? -1 : 1];
     }
-    return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
+    return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(mod_1.modAsFloor(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))), eval_1.Eval(defs_1.caddr(p1)), A, sides));
 }
 exports.Eval_limit = Eval_limit;
 const VANISHING_DENOMINATOR = 'limit: denominator vanishes while numerator does not — limit is infinite or does not exist';
@@ -1263,7 +1264,7 @@ function hasWave(p, X, A, side) {
 // none), a finite one for floor, ceiling and round (floor(x) at inf is not
 // the constant floor(1000000)), and where the limit is a jump of the
 // function itself, g must come from one side (sgn(x*sin(1/x)) does not).
-// mod is never decided: the evaluator's mod is the one of integers.
+// mod is never decided: only the mod(g,1) of unboundFloors comes here.
 function probeHolds(head, g, X, A, side) {
     let L;
     try {

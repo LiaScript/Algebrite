@@ -56,6 +56,7 @@ import { limit } from './limit';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { checkArgCount, equal, exponential } from './misc';
+import { modAsFloor } from './mod';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
 import { extremaAsAbs, hasExtremum } from './piecewise';
@@ -101,6 +102,11 @@ export function laplace(f: U, t: U, s: U): U {
   const unevaluated = makeList(symbol(LAPLACE), f, t, s);
   if (!Find(f, t)) {
     return divide(f, s);
+  }
+  const steps = modAsFloor(f, t);
+  if (steps !== f) {
+    const F = laplace(steps, t, s);
+    return failed(F) ? unevaluated : F;
   }
   if (hasExtremum(f, t)) {
     const F = laplace(extremaAsAbs(f, t), t, s);

@@ -101,6 +101,7 @@ import { power } from './power';
 import { makeList } from './list';
 import { checkArgCount, equal, exponential, yyexpand } from './misc';
 import { infinitySign, valueAtInfinity } from './infinity';
+import { modAsFloor } from './mod';
 import { divide, inverse, multiply, multiply_all, negate } from './multiply';
 import { numerator } from './numerator';
 import { rationalize } from './rationalize';
@@ -217,7 +218,7 @@ export function Eval_limit(p1: U) {
     sides = [isnegativenumber(direction) ? -1 : 1];
   }
   return withFreeVariables(boundToValue([caddr(p1)]), () =>
-    limit(Eval(cadr(p1)), Eval(caddr(p1)), A, sides)
+    limit(modAsFloor(Eval(cadr(p1)), Eval(caddr(p1))), Eval(caddr(p1)), A, sides)
   );
 }
 
@@ -1413,7 +1414,7 @@ function hasWave(p: U, X: U, A: U, side: number): boolean {
 // none), a finite one for floor, ceiling and round (floor(x) at inf is not
 // the constant floor(1000000)), and where the limit is a jump of the
 // function itself, g must come from one side (sgn(x*sin(1/x)) does not).
-// mod is never decided: the evaluator's mod is the one of integers.
+// mod is never decided: only the mod(g,1) of unboundFloors comes here.
 function probeHolds(head: U, g: U, X: U, A: U, side: number): boolean {
   let L: U;
   try {

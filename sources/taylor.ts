@@ -18,6 +18,7 @@ import { hasExtremum, hasPiecewise } from './piecewise';
 import { power } from './power';
 import { limit, regularizePoles } from './limit';
 import { makeList } from './list';
+import { modAsFloor } from './mod';
 import { divide, multiply } from './multiply';
 import { subst } from './subst';
 import { checkArgCount } from './misc';
@@ -48,7 +49,7 @@ function evalTaylor(p1: U): U {
   p2 = Eval(car(p1));
   const A = p2 === symbol(NIL) ? Constants.zero : p2; // 0: default expansion point
 
-  return taylor(F, X, N, A);
+  return taylor(modAsFloor(F, X), X, N, A);
 }
 
 function taylor(F: U, X: U, N: U, A: U): U {

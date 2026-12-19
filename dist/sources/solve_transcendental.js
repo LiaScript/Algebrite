@@ -276,7 +276,7 @@ function solveInKernel(E, x, depth) {
         return lambert;
     }
     if (kinds.includes('other')) {
-        return residues(E, ks, x) || cannot(x);
+        return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
     }
     const u = symbol_1.usr_symbol('solve_u');
     // several hyperbolic functions, or one next to exp(x): all as exp
@@ -332,9 +332,36 @@ function solveInKernel(E, x, depth) {
     return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
 }
 const MAX_RESIDUES = 10000;
+// E = 0 for one mod(g,m), g linear, with a remainder, a modulus or a
+// coefficient that is no integer: g = c + n*m over the reals. undefined for
+// any other shape, and for integers, see residues.
+function realRemainder(E, ks, x) {
+    const [k] = ks;
+    const [g, m] = [defs_1.cadr(k), defs_1.caddr(k)];
+    const u = symbol_1.usr_symbol('solve_u');
+    const Eu = subst_1.subst(E, k, u);
+    if (ks.length !== 1 || defs_1.car(k) !== symbol_1.symbol(defs_1.MOD) || find_1.Find(m, x) || find_1.Find(Eu, x) || assume_1.hasSymbol(m)) {
+        return undefined;
+    }
+    if (!is_1.ispolyexpandedform(g, x) || !is_1.ispolyexpandedform(Eu, u) || coeff_1.coeff(g, x).length !== 2) {
+        return undefined;
+    }
+    const [b, a] = coeff_1.coeff(g, x);
+    const remainders = exactRoots(Eu, u);
+    if ([a, b, m, ...remainders].every(is_1.isinteger) || remainders.some((c) => assume_1.hasSymbol(c))) {
+        return undefined;
+    }
+    return remainders
+        .filter((c) => {
+        const part = toNumber(multiply_1.divide(c, m));
+        return part >= 0 && part < 1;
+    })
+        .map((c) => periodic(multiply_1.divide(add_1.subtract(c, b), a), multiply_1.divide(m, a)));
+}
 // E with x only inside of mod(g,m), g a polynomial with integer coefficients:
-// mod takes integers, so x is one, and every residue of the common modulus is
-// tried. undefined for any other shape.
+// the integers x, as in number theory, also for mod(2*x,3) = 1 where x = 1/2
+// is a solution as well. Every residue of the common modulus is tried.
+// undefined for any other shape.
 function residues(E, ks, x) {
     const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) &&
         is_1.isinteger(defs_1.caddr(k)) &&

@@ -26,6 +26,7 @@ const integral_heuristic_1 = require("./integral_heuristic");
 const fourier_1 = require("./fourier");
 const piecewise_1 = require("./piecewise");
 const misc_1 = require("./misc");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const power_1 = require("./power");
 const real_1 = require("./real");
@@ -72,6 +73,11 @@ function evalDefint(p1) {
 }
 // the integral of F from A to B with respect to X
 function definite(F, X, A, B) {
+    const G = mod_1.modAsFloor(F, X);
+    if (G !== F) {
+        const I = definite(G, X, A, B);
+        return find_1.Find(I, symbol_1.symbol(defs_1.DEFINT)) ? list_1.makeList(symbol_1.symbol(defs_1.DEFINT), F, X, A, B) : I;
+    }
     // constant factors stay outside: integral() gives a/(2+cos(x)) as a
     // complex log, whose branch cut neither limit() nor the jumps below see
     const factors = defs_1.ismultiply(F) ? F.tail() : [];

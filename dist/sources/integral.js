@@ -25,6 +25,7 @@ const integral_algebraic_1 = require("./integral_algebraic");
 const is_1 = require("./is");
 const list_1 = require("./list");
 const piecewise_1 = require("./piecewise");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const numerator_1 = require("./numerator");
 const partition_1 = require("./partition");
@@ -542,6 +543,7 @@ function integral(F, X, depth = 0) {
     if (q) {
         return q;
     }
+    F = mod_1.modAsFloor(F, X);
     // max(x,1) as cases where the break points are numbers, else with abs
     if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
         return piecewise_1.piecewiseIntegral(piecewise_1.extremaAsCases(F, X), X) || integral(piecewise_1.extremaAsAbs(F, X), X, depth);

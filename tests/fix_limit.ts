@@ -781,7 +781,7 @@ run_test([
   'limit(sgn(a*x),x,0,right)',
   'Stop: limit: could not resolve a jump function',
 
-  // the evaluator's mod is the one of integers
+  // mod(x,2) is x-2*floor(x/2)
   'limit(mod(x,2),x,2,left)',
-  'Stop: limit: could not resolve a jump function',
+  '2',
 ]);

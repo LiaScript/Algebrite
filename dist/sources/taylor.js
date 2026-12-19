@@ -21,6 +21,7 @@ const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const subst_1 = require("./subst");
 const misc_1 = require("./misc");
@@ -46,7 +47,7 @@ function evalTaylor(p1) {
     p1 = defs_1.cdr(p1);
     p2 = eval_1.Eval(defs_1.car(p1));
     const A = p2 === symbol_1.symbol(defs_1.NIL) ? defs_1.Constants.zero : p2; // 0: default expansion point
-    return taylor(F, X, N, A);
+    return taylor(mod_1.modAsFloor(F, X), X, N, A);
 }
 function taylor(F, X, N, A) {
     const k = bignum_1.nativeInt(N);

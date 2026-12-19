@@ -11910,6 +11910,133 @@
     }
   });
 
+  // bazel-out/k8-fastbuild/bin/sources/floor.js
+  var require_floor = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/floor.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.constantFloor = exports.yfloor = exports.Eval_floor = void 0;
+      var assume_1 = require_assume();
+      var defs_1 = require_defs();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var bigfloat_1 = require_bigfloat();
+      var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var mmul_1 = require_mmul();
+      var quantity_1 = require_quantity();
+      var simplify_1 = require_simplify();
+      function Eval_floor(p1) {
+        const arg = eval_1.Eval(defs_1.cadr(p1));
+        return quantity_1.mapQuantity(arg, yfloor) || yfloor(arg);
+      }
+      exports.Eval_floor = Eval_floor;
+      function yfloor(p1) {
+        return yyfloor(p1);
+      }
+      exports.yfloor = yfloor;
+      function yyfloor(p1) {
+        if (!defs_1.isNumericAtom(p1)) {
+          return assume_1.isInteger(p1) ? p1 : constantFloor(p1) || list_1.makeList(symbol_1.symbol(defs_1.FLOOR), p1);
+        }
+        if (defs_1.isdouble(p1)) {
+          return bignum_1.double(Math.floor(p1.d));
+        }
+        if (is_1.isinteger(p1)) {
+          return p1;
+        }
+        let p3 = new defs_1.Num(mmul_1.mdiv(p1.q.a, p1.q.b));
+        if (is_1.isnegativenumber(p1)) {
+          p3 = add_1.add(p3, defs_1.Constants.negOne);
+        }
+        return p3;
+      }
+      function constantFloor(p) {
+        if (assume_1.hasSymbol(p) || defs_1.istensor(p) || defs_1.isstr(p)) {
+          return void 0;
+        }
+        const exact = decimals_1.decimalsToFractions(p);
+        const ns = bigfloat_1.certifiedFloor(exact) || [];
+        const n = ns.length < 2 || is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(exact, ns[1]))) ? ns[ns.length - 1] : void 0;
+        return n && decimals_1.hasDouble(p) ? float_1.zzfloat(n) : n;
+      }
+      exports.constantFloor = constantFloor;
+    }
+  });
+
+  // bazel-out/k8-fastbuild/bin/sources/mod.js
+  var require_mod = __commonJS({
+    "bazel-out/k8-fastbuild/bin/sources/mod.js"(exports) {
+      "use strict";
+      Object.defineProperty(exports, "__esModule", { value: true });
+      exports.modAsFloor = exports.Eval_mod = void 0;
+      var defs_1 = require_defs();
+      var find_1 = require_find();
+      var run_1 = require_run();
+      var symbol_1 = require_symbol();
+      var add_1 = require_add();
+      var assume_1 = require_assume();
+      var bignum_1 = require_bignum();
+      var decimals_1 = require_decimals();
+      var eval_1 = require_eval();
+      var float_1 = require_float();
+      var floor_1 = require_floor();
+      var is_1 = require_is();
+      var list_1 = require_list();
+      var mmul_1 = require_mmul();
+      var multiply_1 = require_multiply();
+      var simplify_1 = require_simplify();
+      function Eval_mod(p1) {
+        const arg1 = eval_1.Eval(defs_1.cadr(p1));
+        let arg2 = eval_1.Eval(defs_1.caddr(p1));
+        return mod(arg1, arg2);
+      }
+      exports.Eval_mod = Eval_mod;
+      function mod(p1, p2) {
+        if (is_1.isZeroAtomOrTensor(p2)) {
+          run_1.stop("mod function: divide by zero");
+        }
+        if (find_1.Find(p1, symbol_1.symbol(defs_1.INF)) || find_1.Find(p2, symbol_1.symbol(defs_1.INF))) {
+          return list_1.makeList(symbol_1.symbol(defs_1.MOD), p1, p2);
+        }
+        if (!defs_1.isNumericAtom(p1) && !assume_1.hasSymbol(p2) && assume_1.isInteger(multiply_1.divide(p1, p2))) {
+          return defs_1.Constants.zero;
+        }
+        const [a, b] = [p1, p2].map((p) => defs_1.isdouble(p) && !isNaN(bignum_1.nativeInt(p)) ? bignum_1.integer(bignum_1.nativeInt(p)) : p);
+        if (is_1.isinteger(a) && is_1.isinteger(b)) {
+          const r = mmul_1.mmod(a.q.a, b.q.a);
+          const flip = !r.isZero() && r.isNegative() !== b.q.a.isNegative();
+          return new defs_1.Num(flip ? r.add(b.q.a) : r);
+        }
+        const isDecimal = decimals_1.hasDouble(a) || decimals_1.hasDouble(b);
+        const [f, g] = [a, b].map(decimals_1.decimalsToFractions);
+        const ratio = multiply_1.divide(f, g);
+        const turns = defs_1.isNumericAtom(ratio) ? floor_1.yfloor(ratio) : floor_1.constantFloor(ratio);
+        if (turns === void 0 || decimals_1.hasDouble(ratio)) {
+          return list_1.makeList(symbol_1.symbol(defs_1.MOD), p1, p2);
+        }
+        const rest = add_1.subtract(f, multiply_1.multiply(g, turns));
+        const value = is_1.isZeroAtomOrTensor(simplify_1.simplify(rest)) ? defs_1.Constants.zero : rest;
+        return isDecimal ? float_1.zzfloat(value) : value;
+      }
+      function modAsFloor(p, X) {
+        const walk = (q) => {
+          if (!defs_1.iscons(q) || !find_1.Find(q, X)) {
+            return q;
+          }
+          const [f, ...args] = [defs_1.car(q), ...q.tail().map(walk)];
+          return f === symbol_1.symbol(defs_1.MOD) ? add_1.subtract(args[0], multiply_1.multiply(args[1], floor_1.yfloor(multiply_1.divide(args[0], args[1])))) : list_1.makeList(f, ...args);
+        };
+        return find_1.Find(p, symbol_1.symbol(defs_1.MOD)) ? eval_1.Eval(walk(p)) : p;
+      }
+      exports.modAsFloor = modAsFloor;
+    }
+  });
+
   // bazel-out/k8-fastbuild/bin/sources/limit.js
   var require_limit = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
@@ -11945,6 +12072,7 @@
       var list_1 = require_list();
       var misc_1 = require_misc();
       var infinity_1 = require_infinity();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var rationalize_1 = require_rationalize();
@@ -12025,7 +12153,7 @@
           }
           sides = [is_1.isnegativenumber(direction) ? -1 : 1];
         }
-        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1)), A, sides));
+        return symbol_1.withFreeVariables(at_1.boundToValue([defs_1.caddr(p1)]), () => limit(mod_1.modAsFloor(eval_1.Eval(defs_1.cadr(p1)), eval_1.Eval(defs_1.caddr(p1))), eval_1.Eval(defs_1.caddr(p1)), A, sides));
       }
       exports.Eval_limit = Eval_limit;
       var VANISHING_DENOMINATOR = "limit: denominator vanishes while numerator does not \u2014 limit is infinite or does not exist";
@@ -13366,6 +13494,7 @@
       var fourier_1 = require_fourier();
       var piecewise_1 = require_piecewise();
       var misc_1 = require_misc();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var power_1 = require_power();
       var real_1 = require_real();
@@ -13390,6 +13519,11 @@
         return symbol_1.withFreeVariables(free(ranges), () => decimals_1.withFractions((G) => ranges.reduce((F, [x], i) => definite(F, eval_1.Eval(x), bounds[i][0], bounds[i][1]), G), eval_1.Eval(defs_1.cadr(p1))));
       }
       function definite(F, X, A, B) {
+        const G = mod_1.modAsFloor(F, X);
+        if (G !== F) {
+          const I = definite(G, X, A, B);
+          return find_1.Find(I, symbol_1.symbol(defs_1.DEFINT)) ? list_1.makeList(symbol_1.symbol(defs_1.DEFINT), F, X, A, B) : I;
+        }
         const factors = defs_1.ismultiply(F) ? F.tail() : [];
         const constants = factors.filter((q) => !find_1.Find(q, X));
         if (constants.length > 0) {
@@ -13414,7 +13548,7 @@
         if (piecewise_1.hasPiecewise(F)) {
           const [a, b] = [toNumber(A), toNumber(B)];
           if (!isNaN(a) && !isNaN(b)) {
-            const pieces = (G, from, to) => definite(G, X, from, to);
+            const pieces = (G2, from, to) => definite(G2, X, from, to);
             return piecewise_1.piecewiseDefint(F, X, [A, a], [B, b], pieces) || unevaluated;
           }
           antiderivative = integral_1.integral(F, X);
@@ -13455,10 +13589,10 @@
         F = realExponentialIntegrals(F, X);
         const dir = Math.sign(toNumber(B) - toNumber(A)) || 0;
         const sides = (side) => dir ? [side * dir] : [-1, 1];
-        const atBound = (G, P, side) => {
-          if (fourier_1.steps(G, X).length && !find_1.Find(P, symbol_1.symbol(defs_1.INF))) {
+        const atBound = (G2, P, side) => {
+          if (fourier_1.steps(G2, X).length && !find_1.Find(P, symbol_1.symbol(defs_1.INF))) {
             try {
-              const value = eval_1.Eval(subst_1.subst(G, X, P));
+              const value = eval_1.Eval(subst_1.subst(G2, X, P));
               if (!find_1.Find(value, list_1.makeList(symbol_1.symbol(defs_1.LOG), defs_1.Constants.zero))) {
                 return value;
               }
@@ -13466,9 +13600,9 @@
               run_1.check_esc_flag();
             }
           }
-          return limit_1.limit(G, X, P, sides(side));
+          return limit_1.limit(G2, X, P, sides(side));
         };
-        const atBounds = (G) => [atBound(G, B, -1), atBound(G, A, 1)];
+        const atBounds = (G2) => [atBound(G2, B, -1), atBound(G2, A, 1)];
         let arg1, arg2;
         try {
           [arg1, arg2] = atBounds(F);
@@ -16120,7 +16254,7 @@
           return lambert;
         }
         if (kinds.includes("other")) {
-          return residues(E, ks, x) || cannot(x);
+          return realRemainder(E, ks, x) || residues(E, ks, x) || cannot(x);
         }
         const u = symbol_1.usr_symbol("solve_u");
         if (ks.length > 1 && kinds.some(isHyperbolic)) {
@@ -16170,6 +16304,27 @@
         return viaKernel(subst_1.subst(E, ks[i], u), u, ks[i], x, depth);
       }
       var MAX_RESIDUES = 1e4;
+      function realRemainder(E, ks, x) {
+        const [k] = ks;
+        const [g, m] = [defs_1.cadr(k), defs_1.caddr(k)];
+        const u = symbol_1.usr_symbol("solve_u");
+        const Eu = subst_1.subst(E, k, u);
+        if (ks.length !== 1 || defs_1.car(k) !== symbol_1.symbol(defs_1.MOD) || find_1.Find(m, x) || find_1.Find(Eu, x) || assume_1.hasSymbol(m)) {
+          return void 0;
+        }
+        if (!is_1.ispolyexpandedform(g, x) || !is_1.ispolyexpandedform(Eu, u) || coeff_1.coeff(g, x).length !== 2) {
+          return void 0;
+        }
+        const [b, a] = coeff_1.coeff(g, x);
+        const remainders = exactRoots(Eu, u);
+        if ([a, b, m, ...remainders].every(is_1.isinteger) || remainders.some((c) => assume_1.hasSymbol(c))) {
+          return void 0;
+        }
+        return remainders.filter((c) => {
+          const part = toNumber(multiply_1.divide(c, m));
+          return part >= 0 && part < 1;
+        }).map((c) => periodic(multiply_1.divide(add_1.subtract(c, b), a), multiply_1.divide(m, a)));
+      }
       function residues(E, ks, x) {
         const isMod = (k) => defs_1.car(k) === symbol_1.symbol(defs_1.MOD) && is_1.isinteger(defs_1.caddr(k)) && is_1.ispolyexpandedform(defs_1.cadr(k), x) && coeff_1.coeff(defs_1.cadr(k), x).every(is_1.isinteger);
         const rest = ks.reduce((acc, k) => subst_1.subst(acc, k, defs_1.Constants.zero), E);
@@ -16905,6 +17060,7 @@
       var assume_1 = require_assume();
       var coeff_1 = require_coeff();
       var derivative_1 = require_derivative();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var piecewise_1 = require_piecewise();
       var power_1 = require_power();
@@ -16926,7 +17082,7 @@
       exports.solveInequality = solveInequality;
       function solveInequalities(rels, x, n) {
         const sides = rels.map((rel) => {
-          const E = add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)));
+          const E = mod_1.modAsFloor(add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel))), x);
           return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
         });
         if (sides.length === 1) {
@@ -17902,6 +18058,7 @@
       var list_1 = require_list();
       var log_1 = require_log();
       var misc_1 = require_misc();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var piecewise_1 = require_piecewise();
@@ -17937,6 +18094,11 @@
         const unevaluated = list_1.makeList(symbol_1.symbol(defs_1.LAPLACE), f, t, s);
         if (!find_1.Find(f, t)) {
           return multiply_1.divide(f, s);
+        }
+        const steps = mod_1.modAsFloor(f, t);
+        if (steps !== f) {
+          const F = laplace(steps, t, s);
+          return failed(F) ? unevaluated : F;
         }
         if (piecewise_1.hasExtremum(f, t)) {
           const F = laplace(piecewise_1.extremaAsAbs(f, t), t, s);
@@ -19775,6 +19937,7 @@
       var is_1 = require_is();
       var list_1 = require_list();
       var piecewise_1 = require_piecewise();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var numerator_1 = require_numerator();
       var partition_1 = require_partition();
@@ -20064,6 +20227,7 @@
         if (q) {
           return q;
         }
+        F = mod_1.modAsFloor(F, X);
         if (piecewise_1.hasExtremum(F, X) && !piecewise_1.hasPiecewise(F)) {
           return piecewise_1.piecewiseIntegral(piecewise_1.extremaAsCases(F, X), X) || integral(piecewise_1.extremaAsAbs(F, X), X, depth);
         }
@@ -28141,64 +28305,6 @@ FACTOR=${p8}`);
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/floor.js
-  var require_floor = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/floor.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.constantFloor = exports.yfloor = exports.Eval_floor = void 0;
-      var assume_1 = require_assume();
-      var defs_1 = require_defs();
-      var symbol_1 = require_symbol();
-      var add_1 = require_add();
-      var bigfloat_1 = require_bigfloat();
-      var bignum_1 = require_bignum();
-      var decimals_1 = require_decimals();
-      var eval_1 = require_eval();
-      var float_1 = require_float();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var mmul_1 = require_mmul();
-      var quantity_1 = require_quantity();
-      var simplify_1 = require_simplify();
-      function Eval_floor(p1) {
-        const arg = eval_1.Eval(defs_1.cadr(p1));
-        return quantity_1.mapQuantity(arg, yfloor) || yfloor(arg);
-      }
-      exports.Eval_floor = Eval_floor;
-      function yfloor(p1) {
-        return yyfloor(p1);
-      }
-      exports.yfloor = yfloor;
-      function yyfloor(p1) {
-        if (!defs_1.isNumericAtom(p1)) {
-          return assume_1.isInteger(p1) ? p1 : constantFloor(p1) || list_1.makeList(symbol_1.symbol(defs_1.FLOOR), p1);
-        }
-        if (defs_1.isdouble(p1)) {
-          return bignum_1.double(Math.floor(p1.d));
-        }
-        if (is_1.isinteger(p1)) {
-          return p1;
-        }
-        let p3 = new defs_1.Num(mmul_1.mdiv(p1.q.a, p1.q.b));
-        if (is_1.isnegativenumber(p1)) {
-          p3 = add_1.add(p3, defs_1.Constants.negOne);
-        }
-        return p3;
-      }
-      function constantFloor(p) {
-        if (assume_1.hasSymbol(p) || defs_1.istensor(p) || defs_1.isstr(p)) {
-          return void 0;
-        }
-        const exact = decimals_1.decimalsToFractions(p);
-        const ns = bigfloat_1.certifiedFloor(exact) || [];
-        const n = ns.length < 2 || is_1.isZeroAtomOrTensor(simplify_1.simplify(add_1.subtract(exact, ns[1]))) ? ns[ns.length - 1] : void 0;
-        return n && decimals_1.hasDouble(p) ? float_1.zzfloat(n) : n;
-      }
-      exports.constantFloor = constantFloor;
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/ceiling.js
   var require_ceiling = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/ceiling.js"(exports) {
@@ -30810,62 +30916,6 @@ FACTOR=${p8}`);
     }
   });
 
-  // bazel-out/k8-fastbuild/bin/sources/mod.js
-  var require_mod = __commonJS({
-    "bazel-out/k8-fastbuild/bin/sources/mod.js"(exports) {
-      "use strict";
-      Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_mod = void 0;
-      var assume_1 = require_assume();
-      var multiply_1 = require_multiply();
-      var defs_1 = require_defs();
-      var run_1 = require_run();
-      var symbol_1 = require_symbol();
-      var bignum_1 = require_bignum();
-      var eval_1 = require_eval();
-      var is_1 = require_is();
-      var list_1 = require_list();
-      var mmul_1 = require_mmul();
-      function Eval_mod(p1) {
-        const arg1 = eval_1.Eval(defs_1.cadr(p1));
-        let arg2 = eval_1.Eval(defs_1.caddr(p1));
-        return mod(arg1, arg2);
-      }
-      exports.Eval_mod = Eval_mod;
-      function mod(p1, p2) {
-        if (is_1.isZeroAtomOrTensor(p2)) {
-          run_1.stop("mod function: divide by zero");
-        }
-        if (!defs_1.isNumericAtom(p1) && is_1.isinteger(p2) && assume_1.isInteger(multiply_1.divide(p1, p2))) {
-          return defs_1.Constants.zero;
-        }
-        if (!defs_1.isNumericAtom(p1) || !defs_1.isNumericAtom(p2)) {
-          return list_1.makeList(symbol_1.symbol(defs_1.MOD), p1, p2);
-        }
-        if (defs_1.isdouble(p1)) {
-          const n = bignum_1.nativeInt(p1);
-          if (isNaN(n)) {
-            run_1.stop("mod function: cannot convert float value to integer");
-          }
-          p1 = bignum_1.integer(n);
-        }
-        if (defs_1.isdouble(p2)) {
-          const n = bignum_1.nativeInt(p2);
-          if (isNaN(n)) {
-            run_1.stop("mod function: cannot convert float value to integer");
-          }
-          p2 = bignum_1.integer(n);
-        }
-        if (!is_1.isinteger(p1) || !is_1.isinteger(p2)) {
-          run_1.stop("mod function: integer arguments expected");
-        }
-        const r = mmul_1.mmod(p1.q.a, p2.q.a);
-        const flip = !r.isZero() && r.isNegative() !== p2.q.a.isNegative();
-        return new defs_1.Num(flip ? r.add(p2.q.a) : r);
-      }
-    }
-  });
-
   // bazel-out/k8-fastbuild/bin/sources/nroots.js
   var require_nroots = __commonJS({
     "bazel-out/k8-fastbuild/bin/sources/nroots.js"(exports) {
@@ -31857,6 +31907,7 @@ FACTOR=${p8}`);
       var power_1 = require_power();
       var limit_1 = require_limit();
       var list_1 = require_list();
+      var mod_1 = require_mod();
       var multiply_1 = require_multiply();
       var subst_1 = require_subst();
       var misc_1 = require_misc();
@@ -31877,7 +31928,7 @@ FACTOR=${p8}`);
         p1 = defs_1.cdr(p1);
         p2 = eval_1.Eval(defs_1.car(p1));
         const A = p2 === symbol_1.symbol(defs_1.NIL) ? defs_1.Constants.zero : p2;
-        return taylor(F, X, N, A);
+        return taylor(mod_1.modAsFloor(F, X), X, N, A);
       }
       function taylor(F, X, N, A) {
         const k = bignum_1.nativeInt(N);

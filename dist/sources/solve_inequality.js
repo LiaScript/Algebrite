@@ -14,6 +14,7 @@ const add_1 = require("./add");
 const assume_1 = require("./assume");
 const coeff_1 = require("./coeff");
 const derivative_1 = require("./derivative");
+const mod_1 = require("./mod");
 const multiply_1 = require("./multiply");
 const piecewise_1 = require("./piecewise");
 const power_1 = require("./power");
@@ -45,7 +46,7 @@ exports.solveInequality = solveInequality;
 // Several relations: the pieces of the line where all of them hold.
 function solveInequalities(rels, x, n) {
     const sides = rels.map((rel) => {
-        const E = add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel)));
+        const E = mod_1.modAsFloor(add_1.subtract(eval_1.Eval(defs_1.cadr(rel)), eval_1.Eval(defs_1.caddr(rel))), x);
         // sin(x)^2+cos(x)^2 is a constant
         return { op: defs_1.car(rel), E: hasTrig(E, x) ? simplify_1.simplify(E) : E };
     });
