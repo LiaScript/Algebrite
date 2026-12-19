@@ -15,7 +15,7 @@ import { denominator } from './denominator';
 import { numerator } from './numerator';
 import { hasPiecewise } from './piecewise';
 import { power } from './power';
-import { limit, regularizePoles } from './limit';
+import { hasExtremum, limit, regularizePoles } from './limit';
 import { makeList } from './list';
 import { divide, multiply } from './multiply';
 import { subst } from './subst';
@@ -56,7 +56,8 @@ function taylor(F: U, X: U, N: U, A: U): U {
     return makeList(symbol(TAYLOR), F, X, N, A);
   }
   // the branches of a piecewise must agree at A, derivative by derivative
-  const byLimit = hasPiecewise(F) && isdouble(zzfloat(A));
+  const hasCases = hasPiecewise(F) || (hasExtremum(F, X) && isdouble(zzfloat(subst(F, X, A))));
+  const byLimit = hasCases && isdouble(zzfloat(A));
   try {
     return regularTaylor(F, X, k, A, (f) => (byLimit ? finiteLimit(f, X, A) : Eval(subst(f, X, A))));
   } catch (e) {

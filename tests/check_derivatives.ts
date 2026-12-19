@@ -10,7 +10,7 @@ type Point = number[];
 type F = (...p: Point) => number;
 
 // the calls that stay unevaluated; a line fails as soon as there is a result
-const UNSOLVED = ['d(max(x,y),x)', 'd(mod(x,y),x)', 'd(besselj(y,x),y)', 'd(hermite(y,x*y),y)', 'd(x!,x)'];
+const UNSOLVED = ['d(mod(x,y),x)', 'd(besselj(y,x),y)', 'd(hermite(y,x*y),y)', 'd(digamma(x),x)'];
 
 // f'(0) is the sum of W[k-1]*(f(k*h)-f(-k*h))/h, up to h^10
 const W = [5 / 6, -5 / 21, 5 / 84, -5 / 504, 1 / 1260];
@@ -27,7 +27,7 @@ function derivative(f: F, orders: number[], p: Point): number {
 }
 
 const POINTS: Point[] = [
-  [0.7, 1.2, 0.5], [1.3, 0.6, 1.7], [-0.4, 0.9, 1.1], [0.8, -1.1, 0.37], [-0.6, -0.7, -1.4], [0.45, 0.35, -0.55],
+  [0.7, 1.2, 0.55], [1.3, 0.6, 1.7], [-0.4, 0.9, 1.1], [0.8, -1.1, 0.37], [-0.6, -0.7, -1.37], [0.45, 0.35, -0.55],
 ];
 
 const flat = (list: any): number[] => (Array.isArray(list) ? [].concat(...list.map(flat)) : [list]);
@@ -37,8 +37,8 @@ function check(call: string, expected: (p: Point) => any) {
   test(call, (t) => {
     run('e=exp(1)');
     // the derivative of an impulse is 0 beside it, too
-    const result = (run(call) as string).replace(/d\(dirac\(([^()]*)\),\w\)/g, 'dirac($1)');
-    const open = /Stop|nil|d\(/.test(result);
+    const result = (run(call) as string).replace(/d\(dirac\(((?:[^()]|\([^()]*\))*)\),\w\)/g, 'dirac($1)');
+    const open = /Stop|nil|\bd\(/.test(result);
     if (UNSOLVED.includes(call)) {
       t.is(true, open, `solved now, take it out of UNSOLVED: ${result}`);
       return;
@@ -134,6 +134,7 @@ function randomFunction(depth: number): string {
     () => `(${u()})/(2+(${u()})^2)`,
     () => `${pick(['sin', 'cos', 'tanh', 'arctan', 'arcsinh', 'sinh', 'exp', 'abs', 'erf'])}(${u()})`,
     () => `sqrt(1+(${u()})^2)`,
+    () => `${pick(['max', 'min'])}(${u()},${u()})`,
     () => `log(${pick(['abs(', '1+abs('])}${u()}))`,
     () => `(${u()})^${pick(['2', '3', '(-1)', '(-2)'])}`,
     () => `(1+(${u()})^2)^(${u()})`,
@@ -146,6 +147,7 @@ setup_test(() => {
     'x^y', 'y^(x*y)', '(1+x^2)^(y*z)', '2^(x*y)', 'cos(x-y)^2', 'tan(x*y/3)', 'exp(-x^2-y^2)*z', 'x*exp(y/z)', 'sinh(x)*cosh(y*z)', 'arcsin(x*y/3)',
     'arccos(x/2)*y', 'arccosh(2+x^2*y^2)', 'arctanh(x*y/4)', 'tanh(x-y*z)', 'abs(x*y)', 'abs(x)^3*y', 'sgn(x)*y^2', 'log(abs(x*y),2)', 'log(y^2+1,x^2+3)',
     'erf(x/y)', 'erfc(x*y)', 'Si(x*y)', 'fresnels(x*y)', 'fresnelc(x-y)', 'besselj(2,x*y)', 'besselj(0,x+y^2)', 'lambertw(x^2*y^2)', 'piecewise(x*y,x<y,x^2)', 'x^(1/3)*y^(2/3)',
+    'max(x,y)', 'min(x,y)', 'max(x*y,z,x^2)', 'min(x,y^2,z,1)', 'max(x,0.5)^2*y', 'exp(min(x,x^3))', 'abs(max(x,-y))', 'max(x,min(y,z))',
     'sin(x)^2*cos(y)^3', 'exp(sin(x*y))', '(x*y+z)^4', 'sqrt(x*y+3)/z', '7', 'z', 'x^2*y-x^2*y',
   ];
   smooth.forEach((f) => {
@@ -154,7 +156,13 @@ setup_test(() => {
     checkHessian(f, ['x', 'y']);
     checkLaplacian(f, XYZ);
   });
-  [['max(x,y)', 'x'], ['mod(x,y)', 'x'], ['besselj(y,x)', 'y'], ['hermite(y,x*y)', 'y'], ['x!', 'x']].forEach(([f, v]) => checkD(f, [v]));
+  [['mod(x,y)', 'x'], ['besselj(y,x)', 'y'], ['hermite(y,x*y)', 'y'], ['digamma(x)', 'x']].forEach(([f, v]) => checkD(f, [v]));
+  // the second derivative needs the trigamma function
+  ['x!', '(2*x)!*y', '(x*y)!/x!', 'Gamma(x+y)', '(x+y)!/(x!*y!)', 'binomial(x,y)', 'binomial(x,2)'].forEach((f) => {
+    ['x', 'y'].forEach((v) => checkD(f, [v]));
+    checkGradient(f, XYZ);
+  });
+  checkD('x!*y!', ['x', 'y']);
   ['x^4*y^3', 'sin(x*y)*z', 'exp(x-2*y)'].forEach((f) => checkD(f, ['x', 'y', 'y', 'x']));
   checkD('x*y^2*z^3', ['z', 'x', 'y']);
   checkJacobian(['x*cos(y)', 'x*sin(y)'], ['x', 'y']);

@@ -4,6 +4,7 @@ import {
   caddr,
   cadr,
   car,
+  Cons,
   Constants,
   INF,
   iscons,
@@ -82,9 +83,12 @@ function branches(p: U): { pairs: Branch[]; otherwise?: U } {
   return { pairs, otherwise: args.length % 2 ? args[args.length - 1] : undefined };
 }
 
-// the same value in every branch and otherwise is that value
+// the last branches with the same value as otherwise need no condition
 function build(pairs: Branch[], otherwise?: U): U {
-  if (otherwise !== undefined && pairs.every(([v]) => equal(v, otherwise))) {
+  while (otherwise !== undefined && pairs.length && equal(pairs[pairs.length - 1][0], otherwise)) {
+    pairs = pairs.slice(0, -1);
+  }
+  if (otherwise !== undefined && pairs.length === 0) {
     return otherwise;
   }
   const args = ([] as U[]).concat(...pairs);
@@ -350,8 +354,7 @@ export function piecewiseIntegral(F: U, X: U): U | undefined {
   return build(pairs, current);
 }
 
-// aspiecewise(expr): abs, sgn of real arguments and min, max of two
-// arguments written as cases
+// aspiecewise(expr): abs, sgn of real arguments and min, max written as cases
 export function Eval_aspiecewise(p1: U): U {
   checkArgCount(p1, 1);
   return Eval(asPiecewise(Eval(cadr(p1))));
@@ -362,7 +365,7 @@ function asPiecewise(p: U): U {
     return p;
   }
   const args = p.tail().map(asPiecewise);
-  const [a, b] = args;
+  const [a] = args;
   const cases = (...list: U[]) => makeList(usr_symbol(NAME), ...list);
   const rel = (name: string, l: U, r: U) => makeList(symbol(name), l, r);
   const { zero, one, negOne } = Constants;
@@ -374,8 +377,18 @@ function asPiecewise(p: U): U {
       return cases(negOne, rel(TESTLT, a, zero), zero, rel(TESTEQ, a, zero), one);
     }
   }
-  if (args.length === 2 && (car(p) === symbol(MIN) || car(p) === symbol(MAX))) {
-    return cases(a, rel(car(p) === symbol(MIN) ? TESTLE : TESTGE, a, b), b);
-  }
-  return makeList(car(p), ...args);
+  const q = makeList(car(p), ...args);
+  return args.length > 1 && (car(p) === symbol(MIN) || car(p) === symbol(MAX)) ? extremumCases(q) : q;
+}
+
+// min(a,b,...) or max(a,b,...): every argument against the later ones is
+// enough, an earlier one that wins was taken before
+export function extremumCases(p: U): U {
+  const args = (p as Cons).tail();
+  const relation = symbol(car(p) === symbol(MIN) ? TESTLE : TESTGE);
+  const cases = args.slice(0, -1).map((a, i): U[] => {
+    const wins = args.slice(i + 1).map((b) => makeList(relation, a, b));
+    return [a, wins.length > 1 ? makeList(symbol(AND), ...wins) : wins[0]];
+  });
+  return makeList(usr_symbol(NAME), ...[].concat(...cases), args[args.length - 1]);
 }

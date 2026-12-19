@@ -10,6 +10,7 @@ import {
   car,
   CEILING,
   Constants,
+  Cons,
   COS,
   E,
   ERF,
@@ -24,6 +25,8 @@ import {
   isrational,
   issymbol,
   LOG,
+  MAX,
+  MIN,
   noexpand,
   MOD,
   NIL,
@@ -279,6 +282,15 @@ function limitGuarded(F: U, X: U, A: U, sides: number[]): U {
           ? 'limit: the limit does not exist: piecewise keeps switching between branches with different limits'
           : 'limit: could not decide which branch of piecewise holds for large values'
       );
+    }
+  }
+  if (hasExtremum(F, X)) {
+    const G = sides.map((side) => Eval(resolveExtrema(F, X, A, side)));
+    if (G.every((g) => equal(g, G[0]))) {
+      F = G[0];
+    } else {
+      const Ls = sides.map((side, k) => limit(G[k], X, A, [side]));
+      return equal(Ls[0], Ls[1]) ? Ls[0] : stop('limit: left and right limits differ — limit does not exist');
     }
   }
   F = unboundFloors(F, X, A, sides);
@@ -1449,6 +1461,49 @@ function resolveJumps(p: U, X: U, A: U, side: number, beside: number): U {
     }
   }
   return makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
+}
+
+const isExtremum = (p: U) => car(p) === symbol(MIN) || car(p) === symbol(MAX);
+
+// a min or max of X
+export function hasExtremum(p: U, X: U): boolean {
+  return iscons(p) && Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+}
+
+// p with every min and max of X without the arguments that lose beside A:
+// max(x,x^2) is x^2 left of 0 and x right of it. What cannot be compared
+// there (another symbol) stays.
+function resolveExtrema(p: U, X: U, A: U, side: number): U {
+  if (!hasExtremum(p, X)) {
+    return p;
+  }
+  const args = (p as Cons).tail().map((q) => resolveExtrema(q, X, A, side));
+  if (!isExtremum(p)) {
+    return makeList(car(p), ...args);
+  }
+  const sign = car(p) === symbol(MAX) ? 1 : -1;
+  const kept = args.reduce((acc: U[], a) => {
+    const rest = acc.filter((b) => signBeside(subtract(a, b), X, A, side) !== sign);
+    const loses = rest.some((b) => signBeside(subtract(b, a), X, A, side) === sign);
+    return loses ? rest : [...rest, a];
+  }, []);
+  return kept.length === 1 ? kept[0] : makeList(car(p), ...kept);
+}
+
+// 1, -1 or undefined: the certified sign of g just beside A, or for all
+// large x
+function signBeside(g: U, X: U, A: U, side: number): number | undefined {
+  if (isInfinite(A)) {
+    const positive = eventually(makeList(symbol(TESTGT), g, Constants.zero), X, A);
+    return positive === undefined ? undefined : positive ? 1 : -1;
+  }
+  try {
+    const v = Eval(subst(g, X, add(A, rational(side, 1000000))));
+    const sign = isdouble(v) ? Math.sign(v.d) : constantSign(v);
+    return sign && (!Find(g, X) || probeHolds(symbol(SGN), g, X, A, side)) ? sign : undefined;
+  } catch (e) {
+    return undefined;
+  }
 }
 
 // With jump functions present the value at the point says nothing about the

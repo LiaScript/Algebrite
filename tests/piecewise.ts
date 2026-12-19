@@ -489,7 +489,7 @@ run_test([
   'piecewise(2*x,x<0,1,x<=2,0)',
 
   'd(p,x,2)',
-  'piecewise(2,x<0,0,x<=2,0)',
+  'piecewise(2,x<0,0)',
 
   'd(p,y)',
   '0',
@@ -875,7 +875,7 @@ run_test([
   'piecewise(x^2,x<0,x,x<=2,4)',
 ]);
 
-// ---- aspiecewise: abs, sgn, min and max of two as cases
+// ---- aspiecewise: abs, sgn, min and max as cases
 run_test([
   'aspiecewise(abs(x))',
   'piecewise(-x,x<0,x)',
@@ -888,6 +888,14 @@ run_test([
 
   'aspiecewise(max(x,2))',
   'piecewise(x,x>=2,2)',
+
+  // y is the largest when x is not and y >= z
+  'aspiecewise(max(x,y,z))',
+  'piecewise(x,and(x>=y,x>=z),y,y>=z,z)',
+
+  // a last case with the value of the default is dropped
+  'piecewise(x,x<y,0,x<z,0)',
+  'piecewise(x,x<y,0)',
 
   'aspiecewise(x^2)',
   'x^2',

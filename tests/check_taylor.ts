@@ -100,11 +100,13 @@ setup_test(() => {
     ['cos(sqrt(abs(x)))', 0], ['x*abs(x)', 1], ['abs(x)^3', 2], ['log(x)*(x-1)/(x-1)', 2, '1'], ['sqrt((1-cos(x))/x^2)', 2], ['exp(-1/x^2)', 3], ['piecewise(x^3,x<0,x^4)', 2], ['piecewise(sin(x),x<1,x)', 3, '1/2'],
     ['lambertw(x)', 3], ['lambertw(x)', 6], ['lambertw(sin(x))', 3], ['lambertw(x)', 2, '1'], ['x/lambertw(x)', 3], ['(lambertw(x)-x)/x^2', 2], ['1/lambertw(x)', 2],
     ['besselj(0,x)', 5], ['besselj(1,x)', 5], ['besselj(3,2*x)', 5], ['besselj(0,sqrt(abs(x)))', 0], ['besselj(1,x)/x', 4], ['1/besselj(1,x)', 3], ['(1-besselj(0,x))/x^2', 3], ['besselj(0,x-1)', 3, '1'], ['besselj(1,x)', 3, '2'],
+    ['max(x,x^2)', 3, '2'], ['max(x,x^2)', 3, '1/2'], ['exp(max(x,-1))*x', 3], ['min(x^3,x^4)', 2], ['x!', 1], ['x!', 1, '2'],
     ['sqrt(1-cos(x^2))', 2], ['floor(x)', 2, '1/2'],
   ];
   list.forEach(([f, n, a]) => checkTaylor(f, n, a));
   const none: [string, number, string?][] = [
     ['abs(x)', 1], ['abs(x)', 3], ['x*abs(x)', 2], ['abs(x)^3', 3], ['sqrt(x^2)', 2], ['sgn(x-1)', 1, '1'], ['abs(sin(x))', 1, 'pi'], ['sqrt(x)', 3], ['x^(3/2)', 2], ['log(x)', 3], ['x*log(x)', 1], ['exp(1/x)', 3], ['sin(1/x)', 1], ['x^2*sin(1/x)', 2], ['arcsin(x)', 1, '1'],
+    ['max(x,x^2)', 1], ['max(x,x^2)', 2, '1'], ['min(x,1)^2', 1, '1'], ['min(x^3,x^4)', 3],
     ['piecewise(x^2,x<0,x^3)', 2], ['piecewise(0,x<1,1)', 1, '1'], ['abs(x)/x', 1], ['(1+abs(x)^3)/x', 2], ['log(x)/x', 1], ['log(x)', 0], ['sqrt(1-cos(x))', 1],
   ];
   none.forEach(([f, n, a]) => checkNoSeries(f, n, a));

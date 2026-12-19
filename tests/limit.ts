@@ -373,3 +373,54 @@ run_test([
   'limit(d(lambertw(x),x,2),x,0)',
   '-2',
 ]);
+
+// max and min: the argument that wins beside the point, on each side
+run_test([
+  // x^2/x
+  'limit(max(x,x^2)/x,x,inf)',
+  'inf',
+
+  'limit(max(x,x^2,x^3)/x^3,x,inf)',
+  '1',
+
+  'limit(max(x,0)/x,x,0,1)',
+  '1',
+
+  'limit(max(x,0)/x,x,0,-1)',
+  '0',
+
+  'limit(max(x,0)/x,x,0)',
+  'Stop: limit: left and right limits differ — limit does not exist',
+
+  // slopes 1 and 2 of x and x^2 at 1
+  'limit((max(x,x^2)-1)/(x-1),x,1,-1)',
+  '1',
+
+  'limit((max(x,x^2)-1)/(x-1),x,1,1)',
+  '2',
+
+  // sin(x) > x for x < 0, sin(x)-x = -x^3/6+...
+  'limit((max(sin(x),x)-x)/x^3,x,0,left)',
+  '-1/6',
+
+  'limit((max(sin(x),x)-x)/x^3,x,0,right)',
+  '0',
+
+  // the same limit on both sides
+  'limit(max(sin(x),x)/x,x,0)',
+  '1',
+
+  // not decided: the other symbols stay
+  'limit(max(x,y)*sin(x)/x,x,0)',
+  'max(0,y)',
+
+  'limit(max(1/x,a),x,inf)',
+  'max(0,a)',
+
+  'limit(max(x,a),x,inf)',
+  'inf',
+
+  // Euler's constant with a minus sign
+  'limit((x!-1)/x,x,0)',
+  'digamma(1)',
+]);

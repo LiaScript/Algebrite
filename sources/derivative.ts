@@ -21,6 +21,7 @@ import {
   DERIVATIVE,
   ERF,
   ERFC,
+  FACTORIAL,
   HERMITE,
   INTEGRAL,
   isadd,
@@ -29,6 +30,8 @@ import {
   issymbol,
   istensor,
   LOG,
+  MAX,
+  MIN,
   MULTIPLY,
   NIL,
   POWER,
@@ -43,7 +46,7 @@ import {
 } from '../runtime/defs';
 import { Find } from '../runtime/find';
 import { check_esc_flag, stop } from '../runtime/run';
-import { symbol } from "../runtime/symbol";
+import { symbol, usr_symbol } from "../runtime/symbol";
 import { checkArgCount, equal, exponential, length, lessp } from '../sources/misc';
 import { add, add_all, subtract } from './add';
 import { at, evalAtValue } from './at';
@@ -62,7 +65,7 @@ import { isposint, isZeroAtomOrTensor } from './is';
 import { makeList } from './list';
 import { logarithm } from './log';
 import { divide, inverse, multiply, multiply_all, negate } from './multiply';
-import { isPiecewise, mapPiecewiseValues } from './piecewise';
+import { extremumCases, isPiecewise, mapPiecewiseValues } from './piecewise';
 import { power } from './power';
 import { sgn } from './sgn';
 import { simplify } from './simplify';
@@ -286,6 +289,13 @@ function d_scalar_scalar_1(p1: U, p2: Sym): U {
       return Find(cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
     case symbol(BESSELY):
       return Find(cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
+    case symbol(FACTORIAL):
+      return dfactorial(p1, p2);
+    case symbol(MIN):
+    case symbol(MAX):
+      // limit() takes the winning argument first; where it cannot tell, a jump
+      // would stop it
+      return regularAtZero ? dfunction(p1, p2) : derivative(Eval(extremumCases(p1)), p2);
     default:
     // pass through
   }
@@ -529,6 +539,13 @@ function dhermite(p1: U, p2: Sym): U {
     multiply(derivative(x, p2), multiply(integer(2), n)),
     hermite(x, add(n, Constants.negOne))
   );
+}
+
+// x! = Gamma(x+1)
+function dfactorial(p1: U, p2: Sym): U {
+  const x = cadr(p1);
+  const digamma = Eval(makeList(usr_symbol('digamma'), add(x, Constants.one)));
+  return multiply(multiply(p1, digamma), derivative(x, p2));
 }
 
 function derf(p1: U, p2: Sym): U {

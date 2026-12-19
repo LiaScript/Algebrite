@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+exports.hasExtremum = exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const assume_1 = require("./assume");
@@ -199,6 +199,16 @@ function limitGuarded(F, X, A, sides) {
             run_1.stop(oscillates
                 ? 'limit: the limit does not exist: piecewise keeps switching between branches with different limits'
                 : 'limit: could not decide which branch of piecewise holds for large values');
+        }
+    }
+    if (hasExtremum(F, X)) {
+        const G = sides.map((side) => eval_1.Eval(resolveExtrema(F, X, A, side)));
+        if (G.every((g) => misc_1.equal(g, G[0]))) {
+            F = G[0];
+        }
+        else {
+            const Ls = sides.map((side, k) => limit(G[k], X, A, [side]));
+            return misc_1.equal(Ls[0], Ls[1]) ? Ls[0] : run_1.stop('limit: left and right limits differ — limit does not exist');
         }
     }
     F = unboundFloors(F, X, A, sides);
@@ -1304,6 +1314,47 @@ function resolveJumps(p, X, A, side, beside) {
         }
     }
     return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
+}
+const isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
+// a min or max of X
+function hasExtremum(p, X) {
+    return defs_1.iscons(p) && find_1.Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+}
+exports.hasExtremum = hasExtremum;
+// p with every min and max of X without the arguments that lose beside A:
+// max(x,x^2) is x^2 left of 0 and x right of it. What cannot be compared
+// there (another symbol) stays.
+function resolveExtrema(p, X, A, side) {
+    if (!hasExtremum(p, X)) {
+        return p;
+    }
+    const args = p.tail().map((q) => resolveExtrema(q, X, A, side));
+    if (!isExtremum(p)) {
+        return list_1.makeList(defs_1.car(p), ...args);
+    }
+    const sign = defs_1.car(p) === symbol_1.symbol(defs_1.MAX) ? 1 : -1;
+    const kept = args.reduce((acc, a) => {
+        const rest = acc.filter((b) => signBeside(add_1.subtract(a, b), X, A, side) !== sign);
+        const loses = rest.some((b) => signBeside(add_1.subtract(b, a), X, A, side) === sign);
+        return loses ? rest : [...rest, a];
+    }, []);
+    return kept.length === 1 ? kept[0] : list_1.makeList(defs_1.car(p), ...kept);
+}
+// 1, -1 or undefined: the certified sign of g just beside A, or for all
+// large x
+function signBeside(g, X, A, side) {
+    if (isInfinite(A)) {
+        const positive = eventually(list_1.makeList(symbol_1.symbol(defs_1.TESTGT), g, defs_1.Constants.zero), X, A);
+        return positive === undefined ? undefined : positive ? 1 : -1;
+    }
+    try {
+        const v = eval_1.Eval(subst_1.subst(g, X, add_1.add(A, bignum_1.rational(side, 1000000))));
+        const sign = defs_1.isdouble(v) ? Math.sign(v.d) : assume_1.constantSign(v);
+        return sign && (!find_1.Find(g, X) || probeHolds(symbol_1.symbol(defs_1.SGN), g, X, A, side)) ? sign : undefined;
+    }
+    catch (e) {
+        return undefined;
+    }
 }
 // With jump functions present the value at the point says nothing about the
 // limit, and L'Hopital does not apply. Each side is solved on its own, with

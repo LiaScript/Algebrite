@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+exports.extremumCases = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
 const defs_1 = require("../runtime/defs");
 const find_1 = require("../runtime/find");
 const run_1 = require("../runtime/run");
@@ -52,9 +52,12 @@ function branches(p) {
     }
     return { pairs, otherwise: args.length % 2 ? args[args.length - 1] : undefined };
 }
-// the same value in every branch and otherwise is that value
+// the last branches with the same value as otherwise need no condition
 function build(pairs, otherwise) {
-    if (otherwise !== undefined && pairs.every(([v]) => misc_1.equal(v, otherwise))) {
+    while (otherwise !== undefined && pairs.length && misc_1.equal(pairs[pairs.length - 1][0], otherwise)) {
+        pairs = pairs.slice(0, -1);
+    }
+    if (otherwise !== undefined && pairs.length === 0) {
         return otherwise;
     }
     const args = [].concat(...pairs);
@@ -301,8 +304,7 @@ function piecewiseIntegral(F, X) {
     return build(pairs, current);
 }
 exports.piecewiseIntegral = piecewiseIntegral;
-// aspiecewise(expr): abs, sgn of real arguments and min, max of two
-// arguments written as cases
+// aspiecewise(expr): abs, sgn of real arguments and min, max written as cases
 function Eval_aspiecewise(p1) {
     misc_1.checkArgCount(p1, 1);
     return eval_1.Eval(asPiecewise(eval_1.Eval(defs_1.cadr(p1))));
@@ -313,7 +315,7 @@ function asPiecewise(p) {
         return p;
     }
     const args = p.tail().map(asPiecewise);
-    const [a, b] = args;
+    const [a] = args;
     const cases = (...list) => list_1.makeList(symbol_1.usr_symbol(NAME), ...list);
     const rel = (name, l, r) => list_1.makeList(symbol_1.symbol(name), l, r);
     const { zero, one, negOne } = defs_1.Constants;
@@ -325,8 +327,18 @@ function asPiecewise(p) {
             return cases(negOne, rel(defs_1.TESTLT, a, zero), zero, rel(defs_1.TESTEQ, a, zero), one);
         }
     }
-    if (args.length === 2 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX))) {
-        return cases(a, rel(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE, a, b), b);
-    }
-    return list_1.makeList(defs_1.car(p), ...args);
+    const q = list_1.makeList(defs_1.car(p), ...args);
+    return args.length > 1 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX)) ? extremumCases(q) : q;
 }
+// min(a,b,...) or max(a,b,...): every argument against the later ones is
+// enough, an earlier one that wins was taken before
+function extremumCases(p) {
+    const args = p.tail();
+    const relation = symbol_1.symbol(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE);
+    const cases = args.slice(0, -1).map((a, i) => {
+        const wins = args.slice(i + 1).map((b) => list_1.makeList(relation, a, b));
+        return [a, wins.length > 1 ? list_1.makeList(symbol_1.symbol(defs_1.AND), ...wins) : wins[0]];
+    });
+    return list_1.makeList(symbol_1.usr_symbol(NAME), ...[].concat(...cases), args[args.length - 1]);
+}
+exports.extremumCases = extremumCases;

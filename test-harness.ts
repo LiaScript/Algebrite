@@ -223,6 +223,18 @@ function area(f: (u: number) => number, b: number): number {
   return (sum * h) / 9;
 }
 
+// Stirling's series, after moving t up to 20
+function gamma(t: number): number {
+  return t < 20
+    ? gamma(t + 1) / t
+    : Math.sqrt((2 * Math.PI) / t) * (t / Math.E) ** t * Math.exp(1 / (12 * t) - 1 / (360 * t ** 3) + 1 / (1260 * t ** 5));
+}
+function digamma(t: number): number {
+  return t < 20
+    ? digamma(t + 1) - 1 / t
+    : Math.log(t) - 1 / (2 * t) - 1 / (12 * t ** 2) + 1 / (120 * t ** 4) - 1 / (252 * t ** 6);
+}
+
 const { sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor } = Math;
 const JS: { [name: string]: unknown } = {
   ...{ sin, cos, tan, sinh, cosh, tanh, exp, log, sqrt, abs, floor },
@@ -247,6 +259,12 @@ const JS: { [name: string]: unknown } = {
     }
     return w;
   },
+  max: Math.max,
+  min: Math.min,
+  Gamma: gamma,
+  factorial: (t: number) => gamma(t + 1),
+  digamma,
+  binomial: (n: number, k: number) => gamma(n + 1) / (gamma(k + 1) * gamma(n - k + 1)),
   // Bessel's integral, the midpoint rule is exact here up to rounding
   besselj: (n: number, t: number) => {
     const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
@@ -269,7 +287,10 @@ const JS: { [name: string]: unknown } = {
 // that Algebrite has no part in. A list gives an array.
 export function compileJs(s: string, variables: string[]): (...values: number[]) => any {
   // -x^2 is -(x^2), which ** refuses without parentheses
-  const js = s.replace(/(^|[([,*/+<>=-])-/g, '$1-1*').replace(/\^/g, '**');
+  const js = s
+    .replace(/(\w+|\([^()]*\))!(?!=)/g, 'factorial($1)')
+    .replace(/(^|[([,*/+<>=-])-/g, '$1-1*')
+    .replace(/\^/g, '**');
   const f = new Function(...variables, ...Object.keys(JS), `return ${js}`);
   return (...values) => f(...values, ...Object.values(JS));
 }

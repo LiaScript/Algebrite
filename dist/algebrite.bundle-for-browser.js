@@ -11679,7 +11679,7 @@
     "bazel-out/k8-fastbuild/bin/sources/limit.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
+      exports.hasExtremum = exports.regularizePoles = exports.limit = exports.Eval_limit = exports.zeroPowerExponent = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var assume_1 = require_assume();
@@ -11838,6 +11838,15 @@
               return Ls[0];
             }
             run_1.stop(oscillates ? "limit: the limit does not exist: piecewise keeps switching between branches with different limits" : "limit: could not decide which branch of piecewise holds for large values");
+          }
+        }
+        if (hasExtremum(F, X)) {
+          const G = sides.map((side) => eval_1.Eval(resolveExtrema(F, X, A, side)));
+          if (G.every((g) => misc_1.equal(g, G[0]))) {
+            F = G[0];
+          } else {
+            const Ls = sides.map((side, k) => limit(G[k], X, A, [side]));
+            return misc_1.equal(Ls[0], Ls[1]) ? Ls[0] : run_1.stop("limit: left and right limits differ \u2014 limit does not exist");
           }
         }
         F = unboundFloors(F, X, A, sides);
@@ -12720,6 +12729,40 @@
           }
         }
         return list_1.makeList(head, ...p.tail().map((q) => resolveJumps(q, X, A, side, beside)));
+      }
+      var isExtremum = (p) => defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX);
+      function hasExtremum(p, X) {
+        return defs_1.iscons(p) && find_1.Find(p, X) && (isExtremum(p) || p.tail().some((q) => hasExtremum(q, X)));
+      }
+      exports.hasExtremum = hasExtremum;
+      function resolveExtrema(p, X, A, side) {
+        if (!hasExtremum(p, X)) {
+          return p;
+        }
+        const args = p.tail().map((q) => resolveExtrema(q, X, A, side));
+        if (!isExtremum(p)) {
+          return list_1.makeList(defs_1.car(p), ...args);
+        }
+        const sign = defs_1.car(p) === symbol_1.symbol(defs_1.MAX) ? 1 : -1;
+        const kept = args.reduce((acc, a) => {
+          const rest = acc.filter((b) => signBeside(add_1.subtract(a, b), X, A, side) !== sign);
+          const loses = rest.some((b) => signBeside(add_1.subtract(b, a), X, A, side) === sign);
+          return loses ? rest : [...rest, a];
+        }, []);
+        return kept.length === 1 ? kept[0] : list_1.makeList(defs_1.car(p), ...kept);
+      }
+      function signBeside(g, X, A, side) {
+        if (isInfinite(A)) {
+          const positive = eventually(list_1.makeList(symbol_1.symbol(defs_1.TESTGT), g, defs_1.Constants.zero), X, A);
+          return positive === void 0 ? void 0 : positive ? 1 : -1;
+        }
+        try {
+          const v = eval_1.Eval(subst_1.subst(g, X, add_1.add(A, bignum_1.rational(side, 1e6))));
+          const sign = defs_1.isdouble(v) ? Math.sign(v.d) : assume_1.constantSign(v);
+          return sign && (!find_1.Find(g, X) || probeHolds(symbol_1.symbol(defs_1.SGN), g, X, A, side)) ? sign : void 0;
+        } catch (e) {
+          return void 0;
+        }
       }
       function limitWithJumps(F, X, A, sides) {
         const a = float_1.zzfloat(A);
@@ -20836,6 +20879,11 @@
             return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
           case symbol_1.symbol(defs_1.BESSELY):
             return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
+          case symbol_1.symbol(defs_1.FACTORIAL):
+            return dfactorial(p1, p2);
+          case symbol_1.symbol(defs_1.MIN):
+          case symbol_1.symbol(defs_1.MAX):
+            return regularAtZero ? dfunction(p1, p2) : derivative(eval_1.Eval(piecewise_1.extremumCases(p1)), p2);
           default:
         }
         if (defs_1.car(p1) === symbol_1.symbol(defs_1.INTEGRAL)) {
@@ -20968,6 +21016,11 @@
         const x = defs_1.caddr(p1);
         return multiply_1.multiply(multiply_1.multiply(derivative(x, p2), multiply_1.multiply(bignum_1.integer(2), n)), hermite_1.hermite(x, add_1.add(n, defs_1.Constants.negOne)));
       }
+      function dfactorial(p1, p2) {
+        const x = defs_1.cadr(p1);
+        const digamma = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol("digamma"), add_1.add(x, defs_1.Constants.one)));
+        return multiply_1.multiply(multiply_1.multiply(p1, digamma), derivative(x, p2));
+      }
       function derf(p1, p2) {
         const deriv = derivative(defs_1.cadr(p1), p2);
         return multiply_1.multiply(multiply_1.multiply(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(power_1.power(defs_1.cadr(p1), bignum_1.integer(2)), defs_1.Constants.negOne)), power_1.power(defs_1.Constants.Pi(), bignum_1.rational(-1, 2))), bignum_1.integer(2)), deriv);
@@ -21026,7 +21079,7 @@
     "bazel-out/k8-fastbuild/bin/sources/piecewise.js"(exports) {
       "use strict";
       Object.defineProperty(exports, "__esModule", { value: true });
-      exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
+      exports.extremumCases = exports.Eval_aspiecewise = exports.piecewiseIntegral = exports.piecewiseDefint = exports.resolvePiecewiseAll = exports.resolvePiecewise = exports.activeBranch = exports.mapPiecewise = exports.mapPiecewiseValues = exports.Eval_piecewise = exports.hasPiecewise = exports.isPiecewise = void 0;
       var defs_1 = require_defs();
       var find_1 = require_find();
       var run_1 = require_run();
@@ -21064,7 +21117,10 @@
         return { pairs, otherwise: args.length % 2 ? args[args.length - 1] : void 0 };
       }
       function build(pairs, otherwise) {
-        if (otherwise !== void 0 && pairs.every(([v]) => misc_1.equal(v, otherwise))) {
+        while (otherwise !== void 0 && pairs.length && misc_1.equal(pairs[pairs.length - 1][0], otherwise)) {
+          pairs = pairs.slice(0, -1);
+        }
+        if (otherwise !== void 0 && pairs.length === 0) {
           return otherwise;
         }
         const args = [].concat(...pairs);
@@ -21291,7 +21347,7 @@
           return p;
         }
         const args = p.tail().map(asPiecewise);
-        const [a, b] = args;
+        const [a] = args;
         const cases = (...list) => list_1.makeList(symbol_1.usr_symbol(NAME), ...list);
         const rel = (name, l, r) => list_1.makeList(symbol_1.symbol(name), l, r);
         const { zero, one, negOne } = defs_1.Constants;
@@ -21303,11 +21359,19 @@
             return cases(negOne, rel(defs_1.TESTLT, a, zero), zero, rel(defs_1.TESTEQ, a, zero), one);
           }
         }
-        if (args.length === 2 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX))) {
-          return cases(a, rel(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE, a, b), b);
-        }
-        return list_1.makeList(defs_1.car(p), ...args);
+        const q = list_1.makeList(defs_1.car(p), ...args);
+        return args.length > 1 && (defs_1.car(p) === symbol_1.symbol(defs_1.MIN) || defs_1.car(p) === symbol_1.symbol(defs_1.MAX)) ? extremumCases(q) : q;
       }
+      function extremumCases(p) {
+        const args = p.tail();
+        const relation = symbol_1.symbol(defs_1.car(p) === symbol_1.symbol(defs_1.MIN) ? defs_1.TESTLE : defs_1.TESTGE);
+        const cases = args.slice(0, -1).map((a, i) => {
+          const wins = args.slice(i + 1).map((b) => list_1.makeList(relation, a, b));
+          return [a, wins.length > 1 ? list_1.makeList(symbol_1.symbol(defs_1.AND), ...wins) : wins[0]];
+        });
+        return list_1.makeList(symbol_1.usr_symbol(NAME), ...[].concat(...cases), args[args.length - 1]);
+      }
+      exports.extremumCases = extremumCases;
     }
   });
 
@@ -30751,7 +30815,8 @@ FACTOR=${p8}`);
         if (isNaN(k)) {
           return list_1.makeList(symbol_1.symbol(defs_1.TAYLOR), F, X, N, A);
         }
-        const byLimit = piecewise_1.hasPiecewise(F) && defs_1.isdouble(float_1.zzfloat(A));
+        const hasCases = piecewise_1.hasPiecewise(F) || limit_1.hasExtremum(F, X) && defs_1.isdouble(float_1.zzfloat(subst_1.subst(F, X, A)));
+        const byLimit = hasCases && defs_1.isdouble(float_1.zzfloat(A));
         try {
           return regularTaylor(F, X, k, A, (f) => byLimit ? finiteLimit(f, X, A) : eval_1.Eval(subst_1.subst(f, X, A)));
         } catch (e) {

@@ -375,3 +375,52 @@ run_test([
   'd(besselj(n,x*y),y)',
   '-n*besselj(n,x*y)/y+x*besselj(-1+n,x*y)',
 ]);
+
+// x! = Gamma(x+1); max and min as cases, one side's slope where two
+// arguments are equal
+run_test([
+  'd(x!,x)',
+  'digamma(x+1)*x!',
+
+  'd((2*x)!,x)',
+  '2*digamma(2*x+1)*(2*x)!',
+
+  // at 0: -0.5772156649, minus Euler's constant
+  'float(at(d(x!,x),x,0))',
+  '-0.577216...',
+
+  'd(x!,y)',
+  '0',
+
+  'integral(x!*digamma(x+1),x)',
+  'x!',
+
+  'd(max(x,3),x)',
+  'piecewise(1,x>=3,0)',
+
+  'd(min(x^2,x),x)',
+  'piecewise(2*x,x^2<=x,1)',
+
+  'd(max(x,y,z),y)',
+  'piecewise(0,and(x>=y,x>=z),1,y>=z,0)',
+
+  // the same slope in both cases
+  'd(max(x+1,x+y),x)',
+  '1',
+
+  'd(max(x,y),z)',
+  '0',
+
+  // the integral of the derivative: max(3,1)-max(0,1)
+  'defint(d(max(x,1),x),x,0,3)',
+  '2',
+
+  'x=3',
+  '',
+
+  'd(max(x,1)^2,x)',
+  '6',
+
+  'clear(x)',
+  '',
+]);

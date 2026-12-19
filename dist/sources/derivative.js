@@ -234,6 +234,13 @@ function d_scalar_scalar_1(p1, p2) {
             return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbesselj(p1, p2);
         case symbol_1.symbol(defs_1.BESSELY):
             return find_1.Find(defs_1.cadr(p1), p2) ? dfunction(p1, p2) : dbessely(p1, p2);
+        case symbol_1.symbol(defs_1.FACTORIAL):
+            return dfactorial(p1, p2);
+        case symbol_1.symbol(defs_1.MIN):
+        case symbol_1.symbol(defs_1.MAX):
+            // limit() takes the winning argument first; where it cannot tell, a jump
+            // would stop it
+            return regularAtZero ? dfunction(p1, p2) : derivative(eval_1.Eval(piecewise_1.extremumCases(p1)), p2);
         default:
         // pass through
     }
@@ -412,6 +419,12 @@ function dhermite(p1, p2) {
     const n = defs_1.cadr(p1);
     const x = defs_1.caddr(p1);
     return multiply_1.multiply(multiply_1.multiply(derivative(x, p2), multiply_1.multiply(bignum_1.integer(2), n)), hermite_1.hermite(x, add_1.add(n, defs_1.Constants.negOne)));
+}
+// x! = Gamma(x+1)
+function dfactorial(p1, p2) {
+    const x = defs_1.cadr(p1);
+    const digamma = eval_1.Eval(list_1.makeList(symbol_1.usr_symbol('digamma'), add_1.add(x, defs_1.Constants.one)));
+    return multiply_1.multiply(multiply_1.multiply(p1, digamma), derivative(x, p2));
 }
 function derf(p1, p2) {
     const deriv = derivative(defs_1.cadr(p1), p2);
