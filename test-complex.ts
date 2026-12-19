@@ -84,6 +84,7 @@ const FUNCTIONS: { [name: string]: (z: Complex, y?: Complex) => Complex } = {
   Ei: real((u) => 0.5772156649015329 + Math.log(Math.abs(u)) + area((x) => Math.expm1(x) / x, u, 2000)),
   digamma: real((u) => (u === 1 ? -0.5772156649015329 : NaN)),
   besselj: ([n], [x]) => [area((u) => Math.cos(n * u - x * Math.sin(u)), Math.PI, 60) / Math.PI, 0],
+  besseli: ([n], [x]) => [area((u) => Math.cos(n * u) * Math.exp(x * Math.cos(u)), Math.PI, 60) / Math.PI, 0],
 };
 
 // what Algebrite prints, as a function of its variables

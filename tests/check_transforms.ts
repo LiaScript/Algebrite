@@ -28,7 +28,7 @@ const valuesFor = (input: string, positive: boolean) =>
 const UNSOLVED = [
   'laplace(abs(t-floor(t)-1/2),t,s)', 'laplace(abs(tan(t)),t,s)', 'laplace(floor(a*t),t,s)', 'laplace(abs(sin(a*t+1)),t,s)', 'fourier(max(cos(x),0),x,w)',
   'invlaplace(1/(1-exp(-s)),s,t)', 'invlaplace(1/(s*(1+exp(-s)+exp(-2*s))),s,t)', 'invlaplace(1/(s+1-exp(-s)),s,t)',
-  'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)', 'invlaplace(1/sqrt(s^2-1),s,t)', 'invlaplace(1/(s^3+s+1)^2,s,t)',
+  'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)', 'invlaplace(1/(s^3+s+1)^2,s,t)',
   'fouriercoeff(cosh(x),x,k)',
 ];
 
@@ -226,7 +226,7 @@ setup_test(() => {
     't^2*sin(t)^2', 'sin(t)^2*cos(3*t+1)', 'sin(t)^4', 'cosh(t)*sinh(t)*cos(t)', 'sinh(t)^3*exp(-t)', '(1+sin(t))^2*exp(-t)',
     'sqrt(2*t)', 't^2*sqrt(t)', '2^(t+1)*cos(t)', '4^(-t)*sqrt(t)', 'sqrt(t)+log(3*t)', 't*log(t)', 'exp(-t)*log(t)',
     'sin(t)^2/t', 'sin(t)*exp(-t)/t', 'sin(t)*cos(2*t)/t', 'sinh(t)/t', '(1-cos(t))/t^2', 'sin(t)^2/t^2', 'sinh(t)^2/t', 't*(1-exp(-t))/t^2', '(cos(t)-cos(2*t))/t',
-    'erf(2*t)', 'erfc(t)', 'exp(t)*erf(t)', 'besselj(0,2*t)', 'besselj(2,3*t)', 't*besselj(1,t)', 'exp(-2*t^2+t)', 't*exp(-t^2)', 'exp(-t^2-t+1)',
+    'erf(2*t)', 'erfc(t)', 'exp(t)*erf(t)', 'besselj(0,2*t)', 'besselj(2,3*t)', 'besseli(0,t)', 'besseli(2,t/2)', 't*besseli(1,t)', 'exp(-3*t)*besseli(3,2*t)', 't*besselj(1,t)', 'exp(-2*t^2+t)', 't*exp(-t^2)', 'exp(-t^2-t+1)',
     'abs(t-1)*sin(t)', 't*abs(1-t)*exp(-t)', 'abs(1-t)^3', 'sgn(t-1)*sgn(2-t)*t', 'abs(t-1)*abs(t-2)', 'abs(t-1)-abs(t-2)', 'sin(t)*(heaviside(t)-heaviside(t-pi))',
     'cos(t)*dirac(t-2)*exp(t)', 'cos(t)*dirac(t)', 'dirac(t+1)', 'sin(t)*dirac(t+1)', 't*heaviside(t+1)', 'heaviside(1-t)*exp(t)',
     'max(1-t,0)', 'min(t,1)', 'max(t,1)', 'max(min(t,2-t),0)', 'max(t^2,1)', 'abs(t^2-1)', 'min(t,1)*exp(-t)', 'max(t-1,0)^2', 'max(exp(-t),1/2)', 'abs(abs(t-2)-1)', 'min(t^2,min(4,6-t))', 'max(1-t,0)*sin(t)', 't*max(t^2,1)', '5*min(t,1)+t', 'max(sin(t),0)',
@@ -258,7 +258,7 @@ setup_test(() => {
     '1/((s^2+2*s+2)*(1-exp(-s)))', 'exp(-3*s)/(s*(1-exp(-s)))', 'exp(-s/3)/(s^2*(1+exp(-s)))', '1/(s*(1-exp(-s))^2)', 'exp(-4*s)/((s^2+1)*(1-exp(-s))^3)', '(1-exp(-s))/(s*(1-exp(-4*s)))', '1/(s*(1-2*exp(-s)))', '(1-exp(-s))/((s^2+2*s+5)*s*(1+exp(-s)))',
     '1/(1-exp(-s))', '1/(s*(1+exp(-s)+exp(-2*s)))', '1/(s+1-exp(-s))',
     '1/(s^4+1)^2', 's^5/(s^4+1)^2', '1/(s^4+1)^3', '1/(s*(s^4+1)^2)', '(s^3+1)/(s^4+3*s^2+1)^2', '1/(s^4-4*s^2+1)^2', 's^2/(s^4+s^2-3)^2', '1/(2*s^4-s^2+3)^2', 'exp(-s)/(s^4+1)^2',
-    '1/(s^2+1)^(3/2)', 's/(s^2+1)^(3/2)', '1/(s^2+2*s+5)^(5/2)', '1/(3*s^2+4)^(3/2)', '1/((s+1)*sqrt(s))', '1/(sqrt(s)*(2*s+3))', '1/sqrt(s^2-1)', '1/(s^3+s+1)^2',
+    '1/(s^2+1)^(3/2)', 's/(s^2+1)^(3/2)', '1/(s^2+2*s+5)^(5/2)', '1/(3*s^2+4)^(3/2)', '1/((s+1)*sqrt(s))', '1/(sqrt(s)*(2*s+3))', '1/sqrt(s^2-1)', 's/sqrt(s^2-1)', 's/(s^2-1)^(3/2)', '1/(4*s^2-9)^(5/2)', '1/sqrt(s^2+2*s)', '1/(sqrt(s)*sqrt(s+1))', '1/(sqrt(2*s+1)*sqrt(s+3))', 'exp(1/s)/s', 'exp(1/(2*s))/s^3', 'exp(-s)/sqrt(s^2-1)', '1/(s^3+s+1)^2',
     'exp(s^2/16)*erfc(s/4)', 'exp(s^2/4+s)*erfc(s/2+1)', 'exp(s^2/16)*erfc(s/4)/s',
   ].forEach((F) => invlaplace(F));
   ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)', '1/(s^4+a^4)', '1/((s^4+3*s^2+1)*(s+a))', 's/(s^4-a)', 's/(s^4+a^2*s^2+a^4)', 'log((s+a)/(s+b))', 'log(s+a)/s', 'arctan(a/s)', '1/sqrt(s^2+a^2)', 'exp(-a/s)/s', 'exp(-a*sqrt(s))/s', 'exp(-a*sqrt(s))/sqrt(s)', '1/(s*sqrt(s+a))', '1/(s*(1-exp(-a*s)))', 'a/((1-exp(-pi*s/a))*(s^2+a^2))', '1/((s+a)*(1+exp(-b*s)))'].forEach((F) => invlaplace(F, true));

@@ -172,10 +172,16 @@ function table(dep, s, t) {
         return dep.length === 2 ? logOverPower(defs_1.cadr(l), others(dep, l), s, t) : null;
     }
     // 1/(b2*((s-h)^2+a^2))^(n+1/2) ->
-    // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2))
-    const g = dep[0];
+    // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2)), -a^2: besseli
+    // 1/(sqrt(s)*sqrt(s+1)) is 1/sqrt(s^2+s)
+    const rising = (p) => {
+        const lin = isFn(p, defs_1.POWER) ? laplace_1.linear(defs_1.cadr(p), s) : null;
+        return !!lin && assume_1.isPositive(lin[0]) === true;
+    };
+    const joined = dep.length === 2 && dep.every(rising) && misc_1.equal(defs_1.caddr(dep[0]), defs_1.caddr(dep[1]));
+    const g = joined ? power_1.power(misc_1.yyexpand(multiply_1.multiply(defs_1.cadr(dep[0]), defs_1.cadr(dep[1]))), defs_1.caddr(dep[0])) : dep[0];
     const n = isFn(g, defs_1.POWER) ? bignum_1.nativeInt(add_1.subtract(bignum_1.rational(-1, 2), defs_1.caddr(g))) : NaN;
-    if (dep.length !== 1 || !(n >= 0 && n <= 20) || !is_1.ispolyexpandedform(defs_1.cadr(g), s)) {
+    if ((dep.length !== 1 && !joined) || !(n >= 0 && n <= 20) || !is_1.ispolyexpandedform(defs_1.cadr(g), s)) {
         return null;
     }
     const b = coeff_1.coeff(defs_1.cadr(g), s);
@@ -184,21 +190,24 @@ function table(dep, s, t) {
     }
     const h = multiply_1.divide(b[1], multiply_1.multiply(bignum_1.integer(-2), b[2]));
     const w2 = add_1.subtract(multiply_1.divide(b[0], b[2]), power_1.power(h, bignum_1.integer(2)));
-    if (assume_1.isPositive(w2) !== true) {
+    const isJ = assume_1.isPositive(w2);
+    if (!isJ && assume_1.isNegative(w2) !== true) {
         return null;
     }
-    const a = sqrt(w2);
+    const a = sqrt(isJ ? w2 : multiply_1.negate(w2));
     const odd = product(Array.from({ length: n }, (_, k) => bignum_1.integer(2 * k + 1)));
-    const J = multiply_1.multiply(power_1.power(multiply_1.divide(t, a), bignum_1.integer(n)), call(defs_1.BESSELJ, bignum_1.integer(n), multiply_1.multiply(a, t)));
+    const J = multiply_1.multiply(power_1.power(multiply_1.divide(t, a), bignum_1.integer(n)), call(isJ ? defs_1.BESSELJ : defs_1.BESSELI, bignum_1.integer(n), multiply_1.multiply(a, t)));
     return multiply_1.divide(multiply_1.multiply(misc_1.exponential(multiply_1.multiply(h, t)), J), multiply_1.multiply(odd, power_1.power(b[2], multiply_1.negate(defs_1.caddr(g)))));
 }
 function overExp(u, rest, s, t) {
-    // exp(-a/s)/s^(n+1) -> (t/a)^(n/2)*besselj(n,2*sqrt(a*t))
+    // exp(-a/s)/s^(n+1) -> (t/a)^(n/2)*besselj(n,2*sqrt(a*t)), a < 0: besseli
     const k = exponentOfS(rest, s);
-    const a = multiply_1.negate(multiply_1.multiply(u, s));
+    const u1 = multiply_1.multiply(u, s);
+    const isJ = assume_1.isNegative(u1);
+    const a = isJ ? multiply_1.negate(u1) : u1;
     const n = k && -bignum_1.nativeInt(k) - 1;
     if (!find_1.Find(a, s) && assume_1.isPositive(a) === true && n >= 0) {
-        const J = call(defs_1.BESSELJ, bignum_1.integer(n), multiply_1.multiply(bignum_1.integer(2), sqrt(multiply_1.multiply(a, t))));
+        const J = call(isJ ? defs_1.BESSELJ : defs_1.BESSELI, bignum_1.integer(n), multiply_1.multiply(bignum_1.integer(2), sqrt(multiply_1.multiply(a, t))));
         return multiply_1.multiply(power_1.power(multiply_1.divide(t, a), bignum_1.rational(n, 2)), J);
     }
     // exp(-b*sqrt(s)), also over sqrt(s) and s

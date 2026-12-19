@@ -2,6 +2,7 @@ import { car, Cons, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { symbol } from '../runtime/symbol';
 import { Eval_arccot } from './arctan';
+import { Eval_besseli } from './besseli';
 import { Eval } from './eval';
 import { Eval_fourier, Eval_fouriercoeff, Eval_fourierseries, Eval_invfourier } from './fourier';
 import { Eval_gamma } from './gamma';
@@ -83,6 +84,7 @@ export function softBuiltin(name: string): ((p1: U) => U) | undefined {
       gamma: Eval_gamma,
       zeta: Eval_zeta,
       bernoulli: Eval_bernoulli,
+      besseli: Eval_besseli,
       beta: Eval_beta,
       chebyshevt: evalChebyshev('chebyshevt'),
       chebyshevu: evalChebyshev('chebyshevu'),

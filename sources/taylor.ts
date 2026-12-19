@@ -1,4 +1,4 @@
-import { ABS, BESSELJ, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, iscons, isdouble, LIMIT, LOG, NIL, ROUND, SGN, TAYLOR, U } from '../runtime/defs';
+import { ABS, BESSELI, BESSELJ, BESSELY, cadr, car, cdr, Constants, DIRAC, INF, iscons, isdouble, LIMIT, LOG, NIL, ROUND, SGN, Sym, TAYLOR, U } from '../runtime/defs';
 import { stop } from '../runtime/run';
 import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from "../runtime/symbol";
@@ -116,12 +116,12 @@ function seriesAt(F: U, X: U, k: number, A: U): U {
   }
 }
 
-// besselj(n,x) starts with x^n
+// besselj(n,x) and besseli(n,x) start with x^n
 function hasSymbolicOrder(p: U, X: U): boolean {
   return (
     iscons(p) &&
     Find(p, X) &&
-    (([BESSELJ, BESSELY].some((f) => car(p) === symbol(f)) && hasSymbol(cadr(p))) ||
+    (([symbol(BESSELJ), symbol(BESSELY), usr_symbol(BESSELI)].includes(car(p) as Sym) && hasSymbol(cadr(p))) ||
       p.tail().some((q) => hasSymbolicOrder(q, X)))
   );
 }

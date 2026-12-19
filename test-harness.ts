@@ -281,6 +281,10 @@ const JS: { [name: string]: unknown } = {
     const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
     return angles.reduce((sum, u) => sum + cos(n * u - t * sin(u)), 0) / 60;
   },
+  besseli: (n: number, t: number) => {
+    const angles = Array.from({ length: 60 }, (_, k) => ((k + 0.5) * Math.PI) / 60);
+    return angles.reduce((sum, u) => sum + cos(n * u) * exp(t * cos(u)), 0) / 60;
+  },
   erf: (t: number) => (2 / sqrt(Math.PI)) * area((u) => exp(-u * u), t),
   erfc: (t: number) => 1 - (2 / sqrt(Math.PI)) * area((u) => exp(-u * u), t),
   Si: (t: number) => area((u) => sin(u) / u, t),

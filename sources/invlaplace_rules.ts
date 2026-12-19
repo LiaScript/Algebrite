@@ -1,5 +1,6 @@
 import {
   ARCTAN,
+  BESSELI,
   BESSELJ,
   cadr,
   caddr,
@@ -27,7 +28,7 @@ import { Find } from '../runtime/find';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { abs } from './abs';
 import { add, subtract } from './add';
-import { isPositive, withSign } from './assume';
+import { isNegative, isPositive, withSign } from './assume';
 import { integer, nativeInt, rational } from './bignum';
 import { coeff } from './coeff';
 import { definite } from './defint';
@@ -42,7 +43,7 @@ import { invlaplace, linear, overQuadratic } from './laplace';
 import { limit } from './limit';
 import { makeList } from './list';
 import { logarithm } from './log';
-import { equal, exponential } from './misc';
+import { equal, exponential, yyexpand } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { power } from './power';
 import { quarticPower } from './quartic_power';
@@ -216,10 +217,16 @@ function table(dep: U[], s: U, t: U): U | null {
     return dep.length === 2 ? logOverPower(cadr(l), others(dep, l), s, t) : null;
   }
   // 1/(b2*((s-h)^2+a^2))^(n+1/2) ->
-  // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2))
-  const g = dep[0];
+  // exp(h*t)*(t/a)^n*besselj(n,a*t)/(1*3*...*(2*n-1)*b2^(n+1/2)), -a^2: besseli
+  // 1/(sqrt(s)*sqrt(s+1)) is 1/sqrt(s^2+s)
+  const rising = (p: U) => {
+    const lin = isFn(p, POWER) ? linear(cadr(p), s) : null;
+    return !!lin && isPositive(lin[0]) === true;
+  };
+  const joined = dep.length === 2 && dep.every(rising) && equal(caddr(dep[0]), caddr(dep[1]));
+  const g = joined ? power(yyexpand(multiply(cadr(dep[0]), cadr(dep[1]))), caddr(dep[0])) : dep[0];
   const n = isFn(g, POWER) ? nativeInt(subtract(rational(-1, 2), caddr(g))) : NaN;
-  if (dep.length !== 1 || !(n >= 0 && n <= 20) || !ispolyexpandedform(cadr(g), s)) {
+  if ((dep.length !== 1 && !joined) || !(n >= 0 && n <= 20) || !ispolyexpandedform(cadr(g), s)) {
     return null;
   }
   const b = coeff(cadr(g), s);
@@ -228,22 +235,25 @@ function table(dep: U[], s: U, t: U): U | null {
   }
   const h = divide(b[1], multiply(integer(-2), b[2]));
   const w2 = subtract(divide(b[0], b[2]), power(h, integer(2)));
-  if (isPositive(w2) !== true) {
+  const isJ = isPositive(w2);
+  if (!isJ && isNegative(w2) !== true) {
     return null;
   }
-  const a = sqrt(w2);
+  const a = sqrt(isJ ? w2 : negate(w2));
   const odd = product(Array.from({ length: n }, (_, k) => integer(2 * k + 1)));
-  const J = multiply(power(divide(t, a), integer(n)), call(BESSELJ, integer(n), multiply(a, t)));
+  const J = multiply(power(divide(t, a), integer(n)), call(isJ ? BESSELJ : BESSELI, integer(n), multiply(a, t)));
   return divide(multiply(exponential(multiply(h, t)), J), multiply(odd, power(b[2], negate(caddr(g)))));
 }
 
 function overExp(u: U, rest: U, s: U, t: U): U | null {
-  // exp(-a/s)/s^(n+1) -> (t/a)^(n/2)*besselj(n,2*sqrt(a*t))
+  // exp(-a/s)/s^(n+1) -> (t/a)^(n/2)*besselj(n,2*sqrt(a*t)), a < 0: besseli
   const k = exponentOfS(rest, s);
-  const a = negate(multiply(u, s));
+  const u1 = multiply(u, s);
+  const isJ = isNegative(u1);
+  const a = isJ ? negate(u1) : u1;
   const n = k && -nativeInt(k) - 1;
   if (!Find(a, s) && isPositive(a) === true && n >= 0) {
-    const J = call(BESSELJ, integer(n), multiply(integer(2), sqrt(multiply(a, t))));
+    const J = call(isJ ? BESSELJ : BESSELI, integer(n), multiply(integer(2), sqrt(multiply(a, t))));
     return multiply(power(divide(t, a), rational(n, 2)), J);
   }
   // exp(-b*sqrt(s)), also over sqrt(s) and s

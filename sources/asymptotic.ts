@@ -1,4 +1,5 @@
 import {
+  BESSELI,
   Constants,
   INF,
   LOG,
@@ -320,6 +321,9 @@ function logOf(p: U, X: U): Log | undefined {
   if (isfactorial(p) || isFn(p, 'gamma') || isFn(p, 'Gamma')) {
     return stirling(p, X);
   }
+  if (isFn(p, BESSELI) && !Find(cadr(p), X)) {
+    return bessel(p, X);
+  }
   if (ispower(p)) {
     const [b, e] = [cadr(p), caddr(p)];
     const g = logOf(b, X);
@@ -384,6 +388,28 @@ function stirling(p: U, X: U): Log | undefined {
   return { log, sign: 1 };
 }
 
+// I_n(g) = exp(g)/sqrt(2*pi*g)*(1 - a1 + a2 - a3 + O(1/g^4)),
+// a_k = a_(k-1)*(4n^2-(2k-1)^2)/(8k*g)
+function bessel(p: U, X: U): Log | undefined {
+  const g = valueOf(caddr(p), X);
+  const L = g && growsToInfinity(g) && logOfSeries(g);
+  const inverse = g && powerOf(g, Constants.negOne);
+  if (!L || !inverse) {
+    return undefined;
+  }
+  const mu = multiply(integer(4), power(cadr(p), integer(2)));
+  let a = constant(Constants.one);
+  let S = a;
+  for (let k = 1; k <= 3; k++) {
+    a = scale(product(a, inverse), divide(subtract(integer((2 * k - 1) ** 2), mu), integer(8 * k)));
+    S = sum(S, a);
+  }
+  const square = product(inverse, inverse);
+  const correction = logOfSeries(sum(S, { terms: [], err: product(square, square).terms[0].o }));
+  const front = add(logarithm(integer(2)), logarithm(symbol(PI)));
+  return correction && { log: [scale(L, rational(-1, 2)), constant(divide(front, integer(-2))), correction].reduce(sum, g), sign: 1 };
+}
+
 // the limit of a series: a value, +-inf, or undefined
 function limitOf(s: Series): U | undefined {
   const zero: Order = [0, 0];
@@ -444,7 +470,7 @@ export function asymptoticLimit(F: U, X: U): U | undefined {
 
 const equalsMinusInf = (p: U) => ismultiply(p) && negate(p) === symbol(INF);
 
-// X inside a factorial, gamma or digamma, where the general methods of limit()
+// X inside a factorial, gamma, digamma or besseli, where the general methods of limit()
 // cannot differentiate or substitute, or in an exponent: L'Hopital takes long
 // on 27^X*exp(2*X)/X^X
 export function growsFast(p: U, X: U): boolean {
@@ -453,7 +479,7 @@ export function growsFast(p: U, X: U): boolean {
     Find(p, X) &&
     (isfactorial(p) ||
       (ispower(p) && Find(caddr(p), X)) ||
-      ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma'].some((name) => isFn(p, name)) ||
+      ['gamma', 'Gamma', 'digamma', 'harmonic', 'polygamma', BESSELI].some((name) => isFn(p, name)) ||
       p.tail().some((q) => growsFast(q, X)))
   );
 }

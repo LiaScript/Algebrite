@@ -334,7 +334,9 @@ function single(g, t, s) {
         return powerOfT(defs_1.cadr(g), defs_1.caddr(g), t, s) || bellCurve(g, t, s);
     }
     const positive = (p) => test_1.cmp_values(p, defs_1.Constants.zero) === 1;
-    const special = f === symbol_1.symbol(defs_1.BESSELJ) ? defs_1.caddr(g) : defs_1.cadr(g);
+    const isI = f === symbol_1.usr_symbol(defs_1.BESSELI);
+    const isBessel = isI || f === symbol_1.symbol(defs_1.BESSELJ);
+    const special = isBessel ? defs_1.caddr(g) : defs_1.cadr(g);
     const lin = linear(special, t);
     if (lin === null) {
         return null;
@@ -352,10 +354,12 @@ function single(g, t, s) {
         if (f === symbol_1.symbol(defs_1.ERFC)) {
             return multiply_1.divide(add_1.subtract(defs_1.Constants.one, gaussErfc(multiply_1.divide(s, multiply_1.multiply(bignum_1.integer(2), a)))), s);
         }
-        const n = f === symbol_1.symbol(defs_1.BESSELJ) ? bignum_1.nativeInt(defs_1.cadr(g)) : NaN;
+        const n = isBessel ? bignum_1.nativeInt(defs_1.cadr(g)) : NaN;
         if (n >= 0) {
-            const root = power_1.power(add_1.add(power_1.power(s, bignum_1.integer(2)), power_1.power(a, bignum_1.integer(2))), bignum_1.rational(1, 2));
-            return multiply_1.divide(power_1.power(multiply_1.divide(add_1.subtract(root, s), a), bignum_1.integer(n)), root);
+            const a2 = power_1.power(a, bignum_1.integer(2));
+            const root = power_1.power(add_1.add(power_1.power(s, bignum_1.integer(2)), isI ? multiply_1.negate(a2) : a2), bignum_1.rational(1, 2));
+            const difference = isI ? add_1.subtract(s, root) : add_1.subtract(root, s);
+            return multiply_1.divide(power_1.power(multiply_1.divide(difference, a), bignum_1.integer(n)), root);
         }
     }
     // sin/cos(a t + c) = sin/cos(a t) cos(c) +/- cos/sin(a t) sin(c)

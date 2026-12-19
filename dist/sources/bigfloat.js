@@ -387,10 +387,10 @@ class Fixed {
     // sum_k (+-1)^k t_k/d(k) with t_0 = first and t_k = t_(k-1)*step/m(k).
     // The cancellation for a large argument is caught by the precision check
     // of bigFloat.
-    series(first, step, m, d, alternating) {
-        // the largest term: about exp(x), with step = x^2 in the alternating ones
+    series(first, step, m, d, alternating, quadratic = alternating) {
+        // the largest term: about exp(x), with step = x^2 in the quadratic ones
         const size = Math.abs(this.toNumber(step));
-        this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
+        this.checkSize((quadratic ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
         let term = first;
         let sum = first.divide(d(0));
         for (let k = 1; !term.isZero(); k++) {
@@ -624,7 +624,8 @@ function evaluate(p, f) {
                 return f.mul(x(), sum);
             }
             // J_n(x) = (x/2)^n/n! sum (-1)^k (x^2/4)^k/(k! (n+1)...(n+k)),
-            // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
+            // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x); I_n without the signs
+            case defs_1.BESSELI:
             case defs_1.BESSELY:
             case defs_1.BESSELJ: {
                 const order = defs_1.cadr(p);
@@ -633,7 +634,7 @@ function evaluate(p, f) {
                 }
                 const n = Math.abs(order.a.toJSNumber());
                 const z = evaluate(defs_1.caddr(p), f);
-                const large = z.isZero() ? undefined : f.hankel(n, z.abs());
+                const large = name === defs_1.BESSELI || z.isZero() ? undefined : f.hankel(n, z.abs());
                 if (name === defs_1.BESSELY) {
                     if (z.isZero()) {
                         throw new Error(POLE);
@@ -654,8 +655,8 @@ function evaluate(p, f) {
                 for (let k = 2; k <= n; k++) {
                     first = first.divide(k);
                 }
-                const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, true);
-                return order.a.isNegative() && n % 2 ? J.negate() : J;
+                const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, name !== defs_1.BESSELI, true);
+                return name !== defs_1.BESSELI && order.a.isNegative() && n % 2 ? J.negate() : J;
             }
         }
         throw new Error(`no arbitrary precision for ${name}`);

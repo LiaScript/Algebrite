@@ -445,6 +445,7 @@ const vanishing: [string, number, number][] = [
   ['1-cos(x^2)', 1 / 2, 4],
   ['arcsin(x)', 1, 1],
   ['besselj(1,x)', 1 / 2, 1],
+  ['besseli(0,x)-1', 1 / 4, 2],
   ['1-sqrt(1-x^2)', 1 / 2, 2]
 ];
 const random = randomNumbers(20261219);

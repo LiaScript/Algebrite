@@ -7,6 +7,7 @@ import {
   ARCSINH,
   ARCTAN,
   ARCTANH,
+  BESSELI,
   BESSELJ,
   BESSELY,
   caddr,
@@ -472,11 +473,12 @@ class Fixed {
     step: Big,
     m: (k: number) => number,
     d: (k: number) => number,
-    alternating: boolean
+    alternating: boolean,
+    quadratic = alternating
   ): Big {
-    // the largest term: about exp(x), with step = x^2 in the alternating ones
+    // the largest term: about exp(x), with step = x^2 in the quadratic ones
     const size = Math.abs(this.toNumber(step));
-    this.checkSize((alternating ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
+    this.checkSize((quadratic ? Math.sqrt(size) : size) * Math.LOG10E, 1e4);
     let term = first;
     let sum = first.divide(d(0));
     for (let k = 1; !term.isZero(); k++) {
@@ -717,7 +719,8 @@ function evaluate(p: U, f: Fixed): Big {
         return f.mul(x(), sum);
       }
       // J_n(x) = (x/2)^n/n! sum (-1)^k (x^2/4)^k/(k! (n+1)...(n+k)),
-      // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x)
+      // J_(-n) = (-1)^n J_n, J_n(-x) = (-1)^n J_n(x); I_n without the signs
+      case BESSELI:
       case BESSELY:
       case BESSELJ: {
         const order = cadr(p);
@@ -726,7 +729,7 @@ function evaluate(p: U, f: Fixed): Big {
         }
         const n = Math.abs(order.a.toJSNumber());
         const z = evaluate(caddr(p), f);
-        const large = z.isZero() ? undefined : f.hankel(n, z.abs());
+        const large = name === BESSELI || z.isZero() ? undefined : f.hankel(n, z.abs());
         if (name === BESSELY) {
           if (z.isZero()) {
             throw new Error(POLE);
@@ -747,8 +750,8 @@ function evaluate(p: U, f: Fixed): Big {
         for (let k = 2; k <= n; k++) {
           first = first.divide(k);
         }
-        const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, true);
-        return order.a.isNegative() && n % 2 ? J.negate() : J;
+        const J = f.series(first, f.mul(z, z).divide(4), (k) => k * (n + k), () => 1, name !== BESSELI, true);
+        return name !== BESSELI && order.a.isNegative() && n % 2 ? J.negate() : J;
       }
     }
     throw new Error(`no arbitrary precision for ${name}`);

@@ -115,11 +115,11 @@ function seriesAt(F, X, k, A) {
         }
     }
 }
-// besselj(n,x) starts with x^n
+// besselj(n,x) and besseli(n,x) start with x^n
 function hasSymbolicOrder(p, X) {
     return (defs_1.iscons(p) &&
         find_1.Find(p, X) &&
-        (([defs_1.BESSELJ, defs_1.BESSELY].some((f) => defs_1.car(p) === symbol_1.symbol(f)) && assume_1.hasSymbol(defs_1.cadr(p))) ||
+        (([symbol_1.symbol(defs_1.BESSELJ), symbol_1.symbol(defs_1.BESSELY), symbol_1.usr_symbol(defs_1.BESSELI)].includes(defs_1.car(p)) && assume_1.hasSymbol(defs_1.cadr(p))) ||
             p.tail().some((q) => hasSymbolicOrder(q, X))));
 }
 function finiteLimit(F, X, A) {

@@ -96,7 +96,7 @@ setup_test(() => {
     // derivatives that are 0/0 at the point
     ['cos(sqrt(abs(x)))', 0], ['x*abs(x)', 1], ['abs(x)^3', 2], ['log(x)*(x-1)/(x-1)', 2, '1'], ['sqrt((1-cos(x))/x^2)', 2], ['exp(-1/x^2)', 3], ['piecewise(x^3,x<0,x^4)', 2], ['piecewise(sin(x),x<1,x)', 3, '1/2'],
     ['lambertw(x)', 3], ['lambertw(x)', 6], ['lambertw(sin(x))', 3], ['lambertw(x)', 2, '1'], ['x/lambertw(x)', 3], ['(lambertw(x)-x)/x^2', 2], ['1/lambertw(x)', 2],
-    ['besselj(0,x)', 5], ['besselj(1,x)', 5], ['besselj(3,2*x)', 5], ['besselj(0,sqrt(abs(x)))', 0], ['besselj(1,x)/x', 4], ['1/besselj(1,x)', 3], ['(1-besselj(0,x))/x^2', 3], ['besselj(0,x-1)', 3, '1'], ['besselj(1,x)', 3, '2'],
+    ['besselj(0,x)', 5], ['besselj(1,x)', 5], ['besselj(3,2*x)', 5], ['besselj(0,sqrt(abs(x)))', 0], ['besselj(1,x)/x', 4], ['1/besselj(1,x)', 3], ['(1-besselj(0,x))/x^2', 3], ['besselj(0,x-1)', 3, '1'], ['besselj(1,x)', 3, '2'], ['besseli(0,x)', 5], ['besseli(3,2*x)', 5], ['x/besseli(1,x)', 3], ['besseli(0,x-1)', 3, '1'], ['besseli(1,x)', 3, '2'],
     ['max(x,x^2)', 3, '2'], ['max(x,x^2)', 3, '1/2'], ['exp(max(x,-1))*x', 3], ['min(x^3,x^4)', 2], ['x!', 1], ['x!', 1, '2'],
     ['sqrt(1-cos(x^2))', 2], ['sqrt(1-cos(x^2))', 6], ['sqrt(x^4+x^6)', 6], ['(x^6+x^7)^(1/3)', 4], ['x/sqrt(1-cos(x^2))', 3], ['exp(sqrt(x^4+x^5))', 4], ['sqrt((1-sin(x))^2+(x-pi/2)^4)', 4, 'pi/2'], ['cos(sqrt(abs(x^2+x^3)))', 3], ['cosh(sqrt(1-cos(x)))', 4], ['cos(abs(x)*(1+x))', 3], ['sin(abs(x))/abs(x)', 4], ['x*sin(sqrt(x^2+x^3))*sqrt(1-cos(x))', 4], ['floor(x)', 2, '1/2'], ['x^2*round(x)*exp(x)', 3, '2/3'],
   ];

@@ -1,5 +1,6 @@
 import {
   ABS,
+  BESSELI,
   BESSELJ,
   caddr,
   cadddr,
@@ -391,7 +392,9 @@ function single(g: U, t: U, s: U): U | null {
     return powerOfT(cadr(g), caddr(g), t, s) || bellCurve(g, t, s);
   }
   const positive = (p: U) => cmp_values(p, Constants.zero) === 1;
-  const special = f === symbol(BESSELJ) ? caddr(g) : cadr(g);
+  const isI = f === usr_symbol(BESSELI);
+  const isBessel = isI || f === symbol(BESSELJ);
+  const special = isBessel ? caddr(g) : cadr(g);
   const lin = linear(special, t);
   if (lin === null) {
     return null;
@@ -409,10 +412,12 @@ function single(g: U, t: U, s: U): U | null {
     if (f === symbol(ERFC)) {
       return divide(subtract(Constants.one, gaussErfc(divide(s, multiply(integer(2), a)))), s);
     }
-    const n = f === symbol(BESSELJ) ? nativeInt(cadr(g)) : NaN;
+    const n = isBessel ? nativeInt(cadr(g)) : NaN;
     if (n >= 0) {
-      const root = power(add(power(s, integer(2)), power(a, integer(2))), rational(1, 2));
-      return divide(power(divide(subtract(root, s), a), integer(n)), root);
+      const a2 = power(a, integer(2));
+      const root = power(add(power(s, integer(2)), isI ? negate(a2) : a2), rational(1, 2));
+      const difference = isI ? subtract(s, root) : subtract(root, s);
+      return divide(power(divide(difference, a), integer(n)), root);
     }
   }
 

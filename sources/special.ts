@@ -1,4 +1,5 @@
 import {
+  BESSELI,
   caddr,
   cadr,
   car,
@@ -19,6 +20,7 @@ import { stop } from '../runtime/run';
 import { symbol, usr_symbol } from '../runtime/symbol';
 import { add, subtract } from './add';
 import { double, integer, nativeInt, rational } from './bignum';
+import { besseli } from './besseli';
 import { Eval } from './eval';
 import { zzfloat } from './float';
 import { isinteger, isnegativeterm, isposint, isZeroAtomOrTensor } from './is';
@@ -137,6 +139,20 @@ export function specialDerivative(p: U, dx: (q: U) => U, atZero: boolean): U | u
     return isZeroAtomOrTensor(dx(n))
       ? multiply(Eval(call('polygamma', add(n, Constants.one), caddr(p))), dx(caddr(p)))
       : undefined;
+  }
+  if (name === BESSELI) {
+    // I0' = I1, In' = I(n-1) - n/x*In = (I(n-1)+I(n+1))/2
+    const [n, x] = [cadr(p), caddr(p)];
+    if (!isZeroAtomOrTensor(dx(n))) {
+      return undefined;
+    }
+    const I = (k: number) => besseli(x, add(n, integer(k)));
+    const slope = isZeroAtomOrTensor(n)
+      ? I(1)
+      : atZero && isposint(n)
+      ? divide(add(I(-1), I(1)), integer(2))
+      : subtract(I(-1), multiply(divide(n, x), p));
+    return multiply(slope, dx(x));
   }
   if (name === 'lambertw') {
     if (!isZeroAtomOrTensor(dx(caddr(p)))) {

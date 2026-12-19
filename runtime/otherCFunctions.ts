@@ -334,6 +334,72 @@ function hankel(n: number, x: number): [number, number] | undefined {
   return [scale * (P * cosC - Q * sinC), scale * (P * sinC + Q * cosC)];
 }
 
+// I_n(x), n an integer: Hankel's expansion for large x, exp(x)/sqrt(2 pi x)
+// times sum (-1)^k a_k, else the power series. All its terms are positive, so
+// it loses no digits, also for large x; scaled against over- and underflow.
+export function besselI(n: number, x: number): number {
+  n = Math.abs(n);
+  const a = Math.abs(x);
+  const sign = x < 0 && n % 2 ? -1 : 1;
+  if (a === 0) {
+    return n === 0 ? 1 : 0;
+  }
+  if (a === Infinity || n === Infinity) {
+    return n === Infinity ? 0 : sign * Infinity;
+  }
+  // the size exp(r+n*log(x/(n+r)))/sqrt(2 pi r), r = sqrt(n^2+x^2)
+  const r = Math.hypot(n, a);
+  const size = r + n * Math.log(a / (n + r)) - Math.log(2 * Math.PI * r) / 2;
+  if (size > 712) {
+    return sign * Infinity;
+  }
+  if (size < -760) {
+    return 0;
+  }
+  if (a >= 25) {
+    let term = 1;
+    let sum = 1;
+    for (let k = 1; Math.abs(term) > 1e-17; k++) {
+      const next = (term * ((2 * k - 1) ** 2 - 4 * n * n)) / (k * 8 * a);
+      if (Math.abs(next) >= Math.abs(term)) {
+        sum = NaN;
+        break;
+      }
+      term = next;
+      sum += term;
+    }
+    if (!Number.isNaN(sum)) {
+      return sign * Math.exp(a / 2) * (sum / Math.sqrt(2 * Math.PI * a)) * Math.exp(a / 2);
+    }
+  }
+  const [BIG, LOG_BIG] = [2 ** 800, 800];
+  let scale = 0; // the value is sum*2^scale
+  let term = 1;
+  for (let k = 1; k <= n; k++) {
+    check_esc_flag();
+    term *= a / 2 / k;
+    if (term < 1 / BIG) {
+      term *= BIG;
+      scale -= LOG_BIG;
+    } else if (term > BIG) {
+      term /= BIG;
+      scale += LOG_BIG;
+    }
+  }
+  let sum = term;
+  for (let k = 1; term > 1e-17 * sum; k++) {
+    check_esc_flag();
+    term *= (a / 2 / k) * (a / 2 / (n + k));
+    sum += term;
+    if (sum > BIG) {
+      sum /= BIG;
+      term /= BIG;
+      scale += LOG_BIG;
+    }
+  }
+  return sign * sum * 2 ** (scale / 2) * 2 ** (scale / 2);
+}
+
 // int_a^b f by the tanh-sinh (double exponential) rule, the step halved
 // until two levels agree to 1e-15 of int abs(f); exponentially accurate for
 // an f analytic on [a,b], oscillating ones need the finer levels.

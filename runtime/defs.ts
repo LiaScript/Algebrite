@@ -243,6 +243,7 @@ export const ARCTAN = 'arctan';
 export const ARCTANH = 'arctanh';
 export const ARG = 'arg';
 export const ATOMIZE = 'atomize';
+export const BESSELI = 'besseli';
 export const BESSELJ = 'besselj';
 export const BESSELY = 'bessely';
 export const BINDING = 'binding';

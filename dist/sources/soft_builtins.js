@@ -5,6 +5,7 @@ const defs_1 = require("../runtime/defs");
 const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const arctan_1 = require("./arctan");
+const besseli_1 = require("./besseli");
 const eval_1 = require("./eval");
 const fourier_1 = require("./fourier");
 const gamma_1 = require("./gamma");
@@ -58,6 +59,7 @@ function softBuiltin(name) {
             gamma: gamma_1.Eval_gamma,
             zeta: zeta_1.Eval_zeta,
             bernoulli: zeta_1.Eval_bernoulli,
+            besseli: besseli_1.Eval_besseli,
             beta: special_1.Eval_beta,
             chebyshevt: special_1.evalChebyshev('chebyshevt'),
             chebyshevu: special_1.evalChebyshev('chebyshevu'),

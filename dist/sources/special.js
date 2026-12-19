@@ -9,6 +9,7 @@ const run_1 = require("../runtime/run");
 const symbol_1 = require("../runtime/symbol");
 const add_1 = require("./add");
 const bignum_1 = require("./bignum");
+const besseli_1 = require("./besseli");
 const eval_1 = require("./eval");
 const float_1 = require("./float");
 const is_1 = require("./is");
@@ -111,6 +112,20 @@ function specialDerivative(p, dx, atZero) {
         return is_1.isZeroAtomOrTensor(dx(n))
             ? multiply_1.multiply(eval_1.Eval(call('polygamma', add_1.add(n, defs_1.Constants.one), defs_1.caddr(p))), dx(defs_1.caddr(p)))
             : undefined;
+    }
+    if (name === defs_1.BESSELI) {
+        // I0' = I1, In' = I(n-1) - n/x*In = (I(n-1)+I(n+1))/2
+        const [n, x] = [defs_1.cadr(p), defs_1.caddr(p)];
+        if (!is_1.isZeroAtomOrTensor(dx(n))) {
+            return undefined;
+        }
+        const I = (k) => besseli_1.besseli(x, add_1.add(n, bignum_1.integer(k)));
+        const slope = is_1.isZeroAtomOrTensor(n)
+            ? I(1)
+            : atZero && is_1.isposint(n)
+                ? multiply_1.divide(add_1.add(I(-1), I(1)), bignum_1.integer(2))
+                : add_1.subtract(I(-1), multiply_1.multiply(multiply_1.divide(n, x), p));
+        return multiply_1.multiply(slope, dx(x));
     }
     if (name === 'lambertw') {
         if (!is_1.isZeroAtomOrTensor(dx(defs_1.caddr(p)))) {
