@@ -559,4 +559,20 @@ run_test([
   'laplace(abs(sin(w*t)),t,s)',
   'laplace(abs(sin(t)+cos(pi*t)),t,s)',
   'laplace(abs(cos(pi*t)+sin(t)),t,s)',
+
+  // the copies of one period, added up to floor(t/T)
+  'invlaplace(1/(s*(exp(s)-1)),s,t)',
+  'floor(t)',
+  'invlaplace(laplace(abs(sin(t)),t,s),s,t)',
+  '(-1)^(floor(t/pi))*sin(t)',
+  'invlaplace(laplace(t*floor(t),t,s),s,t)',
+  't*floor(t)',
+  // the square wave
+  'invlaplace(tanh(s)/s,s,t)',
+  '(-1)^(floor(1/2*t))',
+  // a period of unknown sign, impulses
+  'invlaplace(1/(s*(1-exp(-a*s))),s,t)',
+  'invlaplace(1/(s*(1-exp(-a*s))),s,t)',
+  'invlaplace(1/(1-exp(-s)),s,t)',
+  'invlaplace(1/(1-exp(-s)),s,t)',
 ]);

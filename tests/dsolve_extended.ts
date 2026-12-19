@@ -823,4 +823,8 @@ run_test([
 
   'dsolve([d(x(t),t)=-x(t)+heaviside(t+a),d(y(t),t)=x(t)],[x(t),y(t)],x(0)=0,y(0)=0)',
   'Stop: dsolve: the position of a jump before t = 0 must be a number',
+
+  // a rectified sine: resonance with its second harmonic
+  "dsolve(d(y(x),x,2)+4*y(x)=abs(sin(x)),y(x),y(0)=0,y'(0)=0)",
+  '1/6*(-sin(2*x)-2*floor(x/pi)*sin(2*x)+2*(-1)^(floor(x/pi))*sin(x))',
 ]);

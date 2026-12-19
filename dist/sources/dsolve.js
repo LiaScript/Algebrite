@@ -405,7 +405,11 @@ function firstOrderLinear(f, y, x, conds) {
     }
     const [a, b] = lin;
     const mu = expOf(integral_1.integral(multiply_1.negate(a), x), x);
-    const sol = multiply_1.divide(add_1.add(integral_1.integral(multiply_1.multiply(mu, b), x), constant(1)), mu);
+    const I = tryIntegral(multiply_1.multiply(mu, b), x);
+    // abs(sin(x)), floor(x): through laplace
+    const sol = I || find_1.Find(a, x) || !(fourier_1.kinks(b, x).length || fourier_1.steps(b, x).length || piecewise_1.hasExtremum(b, x))
+        ? multiply_1.divide(add_1.add(I || integral_1.integral(multiply_1.multiply(mu, b), x), constant(1)), mu)
+        : constantCoefficients([multiply_1.negate(a), defs_1.Constants.one], b, x);
     return fitAll([sol], x, 1, conds);
 }
 // y' = g(x) h(y)
@@ -793,7 +797,9 @@ function jumpArguments(p, x) {
 function startOf(qs, x) {
     const jumps = qs
         .reduce((acc, q) => [...acc, ...fourier_1.argumentsOf([defs_1.SGN, defs_1.ABS, defs_1.DIRAC], piecewise_1.extremaAsAbs(q, x), x)], [])
-        .map((u) => fourier_1.zeros(u, x, multiply_1.negate(symbol_1.symbol(defs_1.INF)), defs_1.Constants.zero));
+        // laplace only takes those with trig functions when they are periodic, and
+        // floor(x/T) in the solution goes on before 0
+        .map((u) => { var _a; return (_a = fourier_1.zeros(u, x, multiply_1.negate(symbol_1.symbol(defs_1.INF)), defs_1.Constants.zero)) !== null && _a !== void 0 ? _a : (fourier_1.hasTrig(u, x) ? [] : null); });
     if (jumps.includes(null)) {
         return null;
     }
@@ -1022,6 +1028,8 @@ function keepSatisfying(sols, x, conds) {
 function atOrder(sol, x, c) {
     let d = defs_1.istensor(sol) ? sol.tensor.elem[c.index] : sol; // a system
     d = beforeJump(d, x, c.at);
+    // constant beside x0, the jumps of the terms cancel there
+    d = eval_1.Eval(fourier_1.steps(d, x).reduce((p, step) => subst_1.subst(p, step, eval_1.Eval(subst_1.subst(step, x, c.at))), d));
     for (let i = 0; i < c.order; i++) {
         d = derivative_1.derivative(d, x);
     }

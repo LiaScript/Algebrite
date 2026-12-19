@@ -21,6 +21,7 @@ const integral_1 = require("./integral");
 const integral_heuristic_1 = require("./integral_heuristic");
 const integral_algebraic_1 = require("./integral_algebraic");
 const is_1 = require("./is");
+const invlaplace_periodic_1 = require("./invlaplace_periodic");
 const invlaplace_rules_1 = require("./invlaplace_rules");
 const limit_1 = require("./limit");
 const list_1 = require("./list");
@@ -417,6 +418,10 @@ function invlaplace(F, s, t) {
         const open = F.tail().filter((_, k) => isOpen(results[k]));
         const group = open.length > 1 ? invlaplace_rules_1.byRules(sum(open), s, t) : null;
         return group ? add_1.add(sum(results.filter((f) => !isOpen(f))), group) : sum(results);
+    }
+    const f0 = invlaplace_periodic_1.repeated(F, s, t);
+    if (f0) {
+        return f0;
     }
     // exp(-t0 s + c) G(s) -> exp(c) heaviside(t - t0) g(t - t0), t0 >= 0;
     // an impulse in g is only delayed, dirac(t - t0) needs no heaviside

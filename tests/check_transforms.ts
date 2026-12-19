@@ -27,6 +27,7 @@ const valuesFor = (input: string, positive: boolean) =>
 // the call has a result: take it out then, the result is checked from there on.
 const UNSOLVED = [
   'laplace(abs(t-floor(t)-1/2),t,s)', 'laplace(abs(tan(t)),t,s)', 'laplace(floor(a*t),t,s)', 'laplace(abs(sin(a*t+1)),t,s)', 'fourier(max(cos(x),0),x,w)',
+  'invlaplace(1/(1-exp(-s)),s,t)', 'invlaplace(1/(s*(1+exp(-s)+exp(-2*s))),s,t)', 'invlaplace(1/(s+1-exp(-s)),s,t)',
   'invlaplace(1/(s^4+s+1),s,t)', 'invlaplace(1/(s^4+1)^2,s,t)', 'invlaplace(1/(s*sqrt(s^2+1)),s,t)',
   'fourier(exp(-x^2)*heaviside(x),x,w)',
   'fouriercoeff(cosh(x),x,k)',
@@ -252,9 +253,14 @@ setup_test(() => {
     'log(s)/s', 'log(2*s)/s^2', 'log(s+1)/(s+1)^3', 'log(s+1)/s', 'log(2*s+3)/(s-1)', 'log(1+1/s)/s', 'log(1+1/s^2)', 'log((s^2+4)/(s^2+1))', 's*log(1+1/s^2)', 'log(1+1/s^2)/s', 'exp(-2*s)*log(1+1/s)',
     'arctan(2/(s+1))', 'pi/2-arctan(s)', 'arctan(s)', 'arctan(1/s)/s', 's*arctan(1/s)', '1/(s*sqrt(s+1))', '1/(sqrt(s)*(s-1))', 'sqrt(s)/(s-1)', '1/(s^2*sqrt(s+1))',
     's/sqrt(s^2+1)', '3/sqrt(2*s^2+4*s+10)', 'exp(-2/s)/s', 'exp(-1/s)/s^2', 'exp(-1/(2*s))/s^3', 'exp(-sqrt(s))', 'exp(-2*sqrt(s))/s', 'exp(-sqrt(s))/sqrt(s)',
+    // periodic, also in the form of simplify
+    '1/(s*(1-exp(-s)))', 'exp(-s)/(s*(1-exp(-s)))', '1/(s*(exp(s)-1))', '(1+exp(-pi*s))/((s^2+1)*(1-exp(-pi*s)))', '(1+exp(pi*s))/(-1-s^2+exp(pi*s)+s^2*exp(pi*s))', '1/((1-exp(-pi*s))*(s^2+1))',
+    'tanh(s)/s', '1/(s*cosh(s))', '1/(s*sinh(s))', 'tanh(s/2)/s^2', '1/(s^2*(1-exp(-2*s)))', '1/((s+1)*(1-exp(-s)))', '1/((s+1)*(1-exp(-s)/2))', '1/((s^2+1)*(1-exp(-s)))', '1/((s+1)^2*(1-exp(-s)))',
+    '1/((s^2+2*s+2)*(1-exp(-s)))', 'exp(-3*s)/(s*(1-exp(-s)))', 'exp(-s/3)/(s^2*(1+exp(-s)))', '1/(s*(1-exp(-s))^2)', 'exp(-4*s)/((s^2+1)*(1-exp(-s))^3)', '(1-exp(-s))/(s*(1-exp(-4*s)))', '1/(s*(1-2*exp(-s)))', '(1-exp(-s))/((s^2+2*s+5)*s*(1+exp(-s)))',
+    '1/(1-exp(-s))', '1/(s*(1+exp(-s)+exp(-2*s)))', '1/(s+1-exp(-s))',
     'exp(s^2/16)*erfc(s/4)', 'exp(s^2/4+s)*erfc(s/2+1)', 'exp(s^2/16)*erfc(s/4)/s',
   ].forEach((F) => invlaplace(F));
-  ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)', '1/(s^4+a^4)', '1/((s^4+3*s^2+1)*(s+a))', 's/(s^4-a)', 's/(s^4+a^2*s^2+a^4)', 'log((s+a)/(s+b))', 'log(s+a)/s', 'arctan(a/s)', '1/sqrt(s^2+a^2)', 'exp(-a/s)/s', 'exp(-a*sqrt(s))/s', 'exp(-a*sqrt(s))/sqrt(s)', '1/(s*sqrt(s+a))'].forEach((F) => invlaplace(F, true));
+  ['exp(-a*s)/s', 'exp(-a*s)/(s^2+b^2)', 'exp(-a*s)', '1/(s^2+a^2)^2', '1/(s^2-a)', '1/(s^4+a^4)', '1/((s^4+3*s^2+1)*(s+a))', 's/(s^4-a)', 's/(s^4+a^2*s^2+a^4)', 'log((s+a)/(s+b))', 'log(s+a)/s', 'arctan(a/s)', '1/sqrt(s^2+a^2)', 'exp(-a/s)/s', 'exp(-a*sqrt(s))/s', 'exp(-a*sqrt(s))/sqrt(s)', '1/(s*sqrt(s+a))', '1/(s*(1-exp(-a*s)))', 'a/((1-exp(-pi*s/a))*(s^2+a^2))', '1/((s+a)*(1+exp(-b*s)))'].forEach((F) => invlaplace(F, true));
 
   [
     '1', 'x', 'x^2', 'x^3-x', 'dirac(x)', 'dirac(x-1)', 'dirac(2*x+1)', 'x*dirac(x-1)', 'cos(x)*dirac(x-1)',

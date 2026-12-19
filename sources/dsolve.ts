@@ -61,7 +61,7 @@ import {
 } from './dsolve_ansatz';
 import { evalExactly, zzfloat } from './float';
 import { imag } from './imag';
-import { argumentsOf, zeros } from './fourier';
+import { argumentsOf, hasTrig, kinks, steps, zeros } from './fourier';
 import { integral } from './integral';
 import { constantSign, isNegative, isPositive, isReal, withSign } from './assume';
 import { iseveninteger, ispolyexpandedform, isZeroAtomOrTensor } from './is';
@@ -70,7 +70,7 @@ import { makeList } from './list';
 import { equal, exponential } from './misc';
 import { divide, multiply, negate } from './multiply';
 import { numerator } from './numerator';
-import { extremaAsAbs } from './piecewise';
+import { extremaAsAbs, hasExtremum } from './piecewise';
 import { power } from './power';
 import { rationalize } from './rationalize';
 import { real } from './real';
@@ -538,7 +538,12 @@ function firstOrderLinear(f: U, y: U, x: U, conds: Condition[]): U[] | null {
   }
   const [a, b] = lin;
   const mu = expOf(integral(negate(a), x), x);
-  const sol = divide(add(integral(multiply(mu, b), x), constant(1)), mu);
+  const I = tryIntegral(multiply(mu, b), x);
+  // abs(sin(x)), floor(x): through laplace
+  const sol =
+    I || Find(a, x) || !(kinks(b, x).length || steps(b, x).length || hasExtremum(b, x))
+      ? divide(add(I || integral(multiply(mu, b), x), constant(1)), mu)
+      : constantCoefficients([negate(a), Constants.one], b, x);
   return fitAll([sol], x, 1, conds);
 }
 
@@ -957,7 +962,9 @@ function jumpArguments(p: U, x: U): U[] {
 function startOf(qs: U[], x: U): U | null {
   const jumps = qs
     .reduce((acc: U[], q) => [...acc, ...argumentsOf([SGN, ABS, DIRAC], extremaAsAbs(q, x), x)], [])
-    .map((u) => zeros(u, x, negate(symbol(INF)), Constants.zero));
+    // laplace only takes those with trig functions when they are periodic, and
+    // floor(x/T) in the solution goes on before 0
+    .map((u) => zeros(u, x, negate(symbol(INF)), Constants.zero) ?? (hasTrig(u, x) ? [] : null));
   if (jumps.includes(null)) {
     return null;
   }
@@ -1217,6 +1224,8 @@ function keepSatisfying(sols: U[], x: U, conds: Condition[]): U[] {
 function atOrder(sol: U, x: U, c: Condition): U {
   let d = istensor(sol) ? sol.tensor.elem[c.index] : sol; // a system
   d = beforeJump(d, x, c.at);
+  // constant beside x0, the jumps of the terms cancel there
+  d = Eval(steps(d, x).reduce((p, step) => subst(p, step, Eval(subst(step, x, c.at))), d));
   for (let i = 0; i < c.order; i++) {
     d = derivative(d, x);
   }

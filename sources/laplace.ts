@@ -50,6 +50,7 @@ import { integral } from './integral';
 import { trigProductToSum } from './integral_heuristic';
 import { hasEasyFactors } from './integral_algebraic';
 import { isinteger, isplusone, ispolyexpandedform, isZeroAtomOrTensor } from './is';
+import { repeated } from './invlaplace_periodic';
 import { byRules, higherDegree } from './invlaplace_rules';
 import { limit } from './limit';
 import { makeList } from './list';
@@ -485,6 +486,11 @@ export function invlaplace(F: U, s: U, t: U): U {
     const open = F.tail().filter((_: U, k: number) => isOpen(results[k]));
     const group = open.length > 1 ? byRules(sum(open), s, t) : null;
     return group ? add(sum(results.filter((f: U) => !isOpen(f))), group) : sum(results);
+  }
+
+  const f0 = repeated(F, s, t);
+  if (f0) {
+    return f0;
   }
 
   // exp(-t0 s + c) G(s) -> exp(c) heaviside(t - t0) g(t - t0), t0 >= 0;
